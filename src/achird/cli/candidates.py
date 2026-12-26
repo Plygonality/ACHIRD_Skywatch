@@ -78,12 +78,12 @@ def add_evidence(store, args):
 
 
 def set_status(store, args):
-    store.transition(args.id, args.status, args.reason, args.actor, [int(i) for i in args.evidence or []])
+    store.transition(args.id, args.status, args.reason, args.actor, args.evidence or [])
     print(f"{args.id}: {store.get(args.id)['status']}")
 
 
 def classify(store, args):
-    store.classify(args.id, args.cls, args.justification, args.actor, [int(i) for i in args.evidence or []])
+    store.classify(args.id, args.cls, args.justification, args.actor, args.evidence or [])
     print(f"{args.id}: {store.get(args.id)['scientific_class']}")
 
 
@@ -153,13 +153,13 @@ def register(add, common) -> None:
     x.add_argument("status")
     x.add_argument("--reason", required=True)
     x.add_argument("--actor", required=True)
-    x.add_argument("--evidence", nargs="*")
+    x.add_argument("--evidence", nargs="*", type=int)
     x = sub("classify", classify)
     x.add_argument("id")
     x.add_argument("cls")
     x.add_argument("--justification", required=True)
     x.add_argument("--actor", required=True)
-    x.add_argument("--evidence", nargs="*")
+    x.add_argument("--evidence", nargs="*", type=int)
     x = sub("note", add_note)
     x.add_argument("id")
     x.add_argument("text")

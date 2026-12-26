@@ -449,7 +449,7 @@ class CandidateStore:
     def transition(
         self, cid: str, to: str | S, reason: str, actor: str = SOFTWARE, evidence_ids: Iterable[int] = ()
     ) -> None:
-        to = S(to)
+        to = _member(S, to, "status")
         cand = self.get(cid)
         cur = S(cand["status"])
         ev_ids = list(evidence_ids)
@@ -537,7 +537,7 @@ class CandidateStore:
         actor: str = SOFTWARE,
         evidence_ids: Iterable[int] = (),
     ) -> None:
-        cls = ScientificClass(scientific_class)
+        cls = _member(ScientificClass, scientific_class, "class")
         cand = self.get(cid)
         ev_ids = list(evidence_ids)
         check_classification(cand, cls, actor, ev_ids)
@@ -591,14 +591,18 @@ class CandidateStore:
         return path
 
 
+def _member(vocabulary, value, what: str):
+    """The member of a vocabulary with this value, or an error that lists the allowed ones."""
+    try:
+        return vocabulary(value)
+    except ValueError as exc:
+        allowed = [member.value for member in vocabulary]
+        raise InvalidDataError(f"Unknown {what} {value!r}; allowed: {allowed}.") from exc
+
+
 def _checked(f: Find) -> tuple[DataKind, float | None, float | None]:
     """The data kind and position of a find, or an error that says what is wrong with it."""
-    try:
-        kind = DataKind(f.data_kind)
-    except ValueError as exc:
-        raise InvalidDataError(
-            f"Unknown data kind {f.data_kind!r}; allowed: {[k.value for k in DataKind]}."
-        ) from exc
+    kind = _member(DataKind, f.data_kind, "data kind")
     if not f.key or not f.source_sha256 or not f.reason.strip():
         raise InvalidDataError(
             "A find needs a key, the checksum of its source and the reason why it was selected."

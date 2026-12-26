@@ -1,5 +1,45 @@
 # Architecture
 
+```mermaid
+flowchart LR
+    A[Archives<br/>MAST, ESO, ALMA ...] -->|achird download<br/>checksum + sidecar| B[(Raw data<br/>read-only)]
+    B --> C{Adapter<br/>per observatory}
+    C --> D[Observation / LightCurve /<br/>Spectrum1D / SpectralCube<br/>+ provenance, DQ, WCS, units]
+    D --> E[Image pipeline<br/>background → detection →<br/>photometry → anomaly rank]
+    D --> F[Time-domain]
+    D --> G[Spectroscopy]
+    E --> H[Validation<br/>inspection, injection-recovery]
+    E --> I[Cross-match<br/>catalogues]
+    E --> J[Multi-wavelength /<br/>multi-epoch]
+    H & I & J --> K[(Candidate database<br/>SQLite, audited)]
+    R[achird radio<br/>LOFAR, Apertif, ALMA ...] --> K
+    T[achird hunter<br/>Roman catalogues] --> K
+    K --> L[Reports & dossiers<br/>MD HTML PDF CSV ECSV FITS JSON]
+```
+
+## The parts
+
+| Package | What it does |
+|---|---|
+| `achird.core` | errors, provenance and hashing, DQ dictionaries and masking, vocabularies, configuration |
+| `achird.models` | one data model for all observatories: `Observation`, `LightCurve`, `Spectrum1D`, `SpectralCube`, with units, uncertainties, DQ flags, WCS and provenance |
+| `achird.acquisition` | searches MAST (and, experimentally, ObsCore archives); downloads with checksum, resume, read-only storage and a provenance record |
+| `achird.adapters` | reads Roman, JWST, Hubble, Euclid, Rubin, TESS, ESO, ALMA or generic FITS: one adapter per observatory, a registry and auto-detection |
+| `achird.processing`, `achird.detection`, `achird.photometry` | background, PSF measurement, PSF-matched detection, segmentation and aperture photometry with uncertainties, morphology |
+| `achird.anomaly` | ensemble anomaly ranking (Isolation Forest, LOF, robust Mahalanobis) and physical rule flags |
+| `achird.pipeline` | `analyze`: the image pipeline that joins the previous two rows |
+| `achird.validation` | injection-recovery completeness, positional and photometric accuracy, false positives; artefact inspection with evidence codes; matching and binomial statistics |
+| `achird.crossmatch` | Gaia, SIMBAD, Pan-STARRS, 2MASS, AllWISE, unWISE, SDSS, NVSS, FIRST, ROSAT, any VizieR table or local catalogue, with uncertainty-scaled radii, proper motion, coverage, failure states and a cache |
+| `achird.multiwavelength` | association of bands with upper limits, forced photometry, change between two epochs, difference images |
+| `achird.time_domain` | Lomb-Scargle, box least squares, flares and dips, variability metrics |
+| `achird.spectroscopy` | continuum, line detection, fitting and identification, moment maps of cubes |
+| `achird.candidates` | SQLite catalogue of candidates with stable IDs, an enforced workflow, evidence and classification guards; nothing is deleted |
+| `achird.reporting` | figures, reports and dossiers per candidate in Markdown, HTML and PDF |
+| `achird.cli`, `achird.workflows` | command line, end-to-end workflows and the demo |
+| `achird.tools` | the sub tools: which there are, and how `achird` starts them |
+| `achird.transient_hunter` | [Achird Transient Hunter](../src/achird/transient_hunter/README.md) (`achird hunter`): unattended search of new Roman catalogues, with checks against known objects, a dashboard and phone alerts |
+| `achird_radio`, in `toolbox/` | [Achird Radio](../toolbox/README.md) (`achird radio`): calibration, imaging, line cubes, polarisation, variables, transients and bursts in radio data, matched with other wavelengths. A package of its own, because part of it is C++ |
+
 ## 1. How data enters
 
 ```mermaid
@@ -43,7 +83,7 @@ classDiagram
       wcs, wcs_kind
       unit, pixel_scale_arcsec: SourcedValue
       psf_fwhm_arcsec, beam, wavelength_um
-      data_kind: OBSERVATION|UNVERIFIED|SIMULATED|SYNTHETIC
+      data_kind: OBSERVATION|UNVERIFIED|SIMULATION|SYNTHETIC
       provenance: ProvenanceRecord
       issues: ValidationIssue[]
     }

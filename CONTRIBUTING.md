@@ -5,14 +5,7 @@ are reviewed for correctness **and** scientific integrity.
 
 ## Set up
 
-```bash
-git clone https://github.com/Plygonality/ACHIRD_Skywatch.git
-cd ACHIRD_Skywatch
-python -m venv .venv
-```
-
-Activate the environment (Windows PowerShell: `.venv\Scripts\Activate.ps1`;
-macOS/Linux: `source .venv/bin/activate`), then:
+[Clone the repository and activate a virtual environment](docs/installation.md#install), then:
 
 ```bash
 python -m pip install -e ".[dev,archives,transient-hunter]"

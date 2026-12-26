@@ -4,6 +4,30 @@ A complete runnable walk-through: [`examples/python_api.py`](../examples/python_
 (`python examples/python_api.py out_folder`, offline, synthetic data).
 All functions have docstrings: `help(achird.pipeline.analyze)`.
 
+## In short
+
+```python
+import achird
+from achird.pipeline import AnalysisConfig, analyze
+from achird.validation.injection import InjectionConfig, run_injection_recovery
+from achird.crossmatch import crossmatch
+from achird.candidates import CandidateStore
+
+obs = achird.open_dataset("jw01234001001_02101_00001_nrcb1_cal.fits")
+print(obs.summary()["data_kind"], obs.unit, obs.pixel_scale_or_none())
+
+result = analyze(obs, AnalysisConfig(threshold_sigma=3.0))
+result.write("runs/jwst1")                      # catalogue, figures, reports
+print(result.candidates[["ra", "dec", "snr", "anomaly_rank", "rule_flags"]])
+
+completeness = run_injection_recovery(obs, InjectionConfig(n_trials=3), baseline=result)
+print(completeness["overall"], completeness["flux_at_50pct_completeness"])
+
+xm = crossmatch(result.candidates, ["gaia_dr3", "simbad"], obs_epoch=2023.5)   # network
+store = CandidateStore("my_candidates.db")
+ids = store.add_from_analysis(result)
+```
+
 ## Opening data
 ```python
 import achird

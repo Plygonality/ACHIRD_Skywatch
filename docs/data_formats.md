@@ -16,13 +16,22 @@ labelled `OBSERVATION` only if a sidecar is present **and** its sha256 matches t
 `manifest.jsonl` in the download folder has one such record per line.
 
 ## Analysis outputs
+
+The folder that you give with `--out`, for example `runs/img1`:
+
 | File | Format | Content |
 |---|---|---|
 | `catalog.csv/.ecsv/.fits` | table | every source; ECSV/FITS keep units and metadata (`ASTSRC`, `ASTSHA`, `ASTKIND`, `ASTUNIT` in FITS) |
 | `candidates.csv/.ecsv` | table | selected candidates + `review_status`, `artefact_evidence`, `inspection_codes` |
 | `inspection.json` | JSON | evidence per candidate (code, severity, message, value, threshold) |
 | `run_record.json` | JSON | input file + sha256, observation summary, settings, PSF, background method, DQ policy, versions, `column_docs` |
-| `report.md/.html/.pdf` | document | human-readable report |
+| `overview.png` | image | the image with sources and numbered candidates |
+| `cutouts/cand_001.png` … | image | science, DQ and S/N panels per candidate |
+| `report.md/.html/.pdf` | document | human-readable report; the HTML file contains its images |
+
+Raw data stays where you put it (read-only). ACHIRD refuses to write outputs
+into the folder that holds the input file. The other commands write reports of
+their own: see [part G of the guide](click_by_click_guide.md#g-generating-reports).
 
 ## Catalogue cache
 `$ACHIRD_CACHE_DIR` (default `~/.achird/cache/catalogs`): one ECSV per query plus

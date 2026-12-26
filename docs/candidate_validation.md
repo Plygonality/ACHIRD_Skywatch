@@ -79,6 +79,8 @@ do not have the real noise correlation of resampled mosaics.
 | → PUBLICATION_READY | person | — |
 | any → REJECTED / INCONCLUSIVE | anyone, with a reason | — |
 
+Every step needs a reason.
+
 ## 4. Scientific classes
 
 `DETECTED_SIGNAL` → `TECHNICALLY_VALIDATED_CANDIDATE` → `KNOWN_ASTRONOMICAL_OBJECT`
@@ -90,3 +92,37 @@ do not have the real noise correlation of resampled mosaics.
 * Above `UNCATALOGUED_CANDIDATE`, or `UNUSUAL_KNOWN_OBJECT`: a named person.
 * `UNCATALOGUED_CANDIDATE`: status ≥ VALIDATED, cited crossmatch evidence, at least one `NO_MATCH`, no `MATCHED`/`AMBIGUOUS`, and no `QUERY_FAILED`.
 * `CONFIRMED_DISCOVERY`: `PUBLICATION_READY`, independent review, and `external_reference` evidence (e.g. a refereed paper or a spectroscopic classification report).
+
+## 5. The list of candidates
+
+Each candidate gets a stable ID (`AC-` + 12 hex digits from the file checksum
+and position) and an internal designation (`ACHIRD-CAND Jhhmmss.ss±ddmmss.s`,
+not an IAU name). The database refuses deletions.
+
+All ACHIRD tools use the same list. These commands add candidates to it:
+
+| Command | Adds |
+|---|---|
+| `achird discover` | unusual sources in an image |
+| `achird radio workflow run transient_timedomain` | radio sources that appear or vary, and single pulses |
+| `achird hunter run` | sources that appeared, vanished or changed in Roman's catalogues |
+| `achird candidates add TABLE` | rows that you select from any catalogue, for example radio sources with a very steep spectrum |
+
+The list is the file `.achird/candidates.db` in your home folder. Set `ACHIRD_DB`
+to keep it somewhere else, or give a command `--db FILE` for a separate one.
+Finds in simulated data stay out of it: they go in a database in the folder of
+the run. A file `achird_candidates.db` in the current folder, which earlier
+versions made there, is still used.
+
+```bash
+achird candidates list
+achird candidates show AC-1CCB9E9D971B
+achird candidates evidence AC-1CCB9E9D971B --kind manual_review --summary "Cutout looks stellar" --actor "Emil van Dam"
+achird candidates set-status AC-1CCB9E9D971B VALIDATED --reason "Reviewed" --actor "Emil van Dam" --evidence 2 5
+achird candidates set-status AC-1CCB9E9D971B REJECTED --reason "Cosmic ray" --actor "Emil van Dam"
+achird candidates add runs/bootes/spectra/alpha.ecsv --where "alpha < -1.3" --reason "Very steep radio spectrum" --observatory LOFAR
+```
+
+Two tools that find the same object give two candidates. `achird candidates list`
+shows both positions; ACHIRD does not merge them by itself.
+[Data formats](data_formats.md#candidate-database-sqlite) describes the tables.

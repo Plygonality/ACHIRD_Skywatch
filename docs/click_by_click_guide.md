@@ -29,7 +29,7 @@ synthetic demo data; your times, paths and IDs will differ.
 ### A1. Open the repository page
 1. **Do:** open a web browser and go to
    `https://github.com/Plygonality/ACHIRD_Skywatch`.
-2. **You should see:** a list of folders (`src`, `docs`, `tests`, …) and below it this README.
+2. **You should see:** a list of folders (`src`, `docs`, `tests`, …) and below it the README.
 3. **Error:** "404 — page not found" means the address is mistyped or the repository is not public yet. Check the address; if it is right, ask the owner for access.
 
 ### A2. Choose: ZIP download or Git clone
@@ -141,7 +141,7 @@ python -m pip install -e ".[archives]"
 Add `,roman` (`".[archives,roman]"`) if you will read Roman ASDF files, or use
 `".[all]"` for everything, including `achird hunter`. For radio data
 (`achird radio`), run `powershell -ExecutionPolicy Bypass -File install_windows.ps1`
-instead; [its README](../toolbox/README.md#windows) explains what that needs.
+instead; [Installation](installation.md#windows) explains what that needs and lists all the optional parts.
 *You should see:* a long list ending in `Successfully installed ... achird-0.1.1 ...`.
 *Errors:*
 * `ERROR: Package 'achird' requires a different Python` → Python older than 3.11 inside the venv: delete `.venv`, recreate it with `py -3.12 -m venv .venv`.
@@ -270,7 +270,7 @@ fallback used"). An `ERROR (...)` line means the step stopped; the message
 says why. Exit codes: 0 OK, 1 invalid input, 2 refused or error, 3 network.
 
 ### D6. Locate the files
-Open `runs\epoch1` in File Explorer (or the VS Code sidebar). See [README §18](../README.md#18-output-directory-structure) for what each file is.
+Open `runs\epoch1` in File Explorer (or the VS Code sidebar). [Data formats](data_formats.md#analysis-outputs) explains each file.
 
 ### D7. Open the report and candidate images
 Double-click `runs\epoch1\report.html` (opens in your browser; it works offline). Also open
@@ -386,6 +386,10 @@ Writes `dossiers\AC-3381708120E7.md/.html/.pdf` with everything known about the 
 | Candidate catalogue | `achird candidates --db my_candidates.db report --out catalogue` | `catalogue\candidates.csv/.ecsv/.fits/.json` + `candidate_catalogue.md/.html/.pdf` |
 | Single export | `achird candidates --db my_candidates.db export cands.csv` | `.csv`, `.json`, `.ecsv` or `.fits` by extension |
 | Light curve / spectrum | `achird timeseries FILE --out DIR`, `achird spectrum FILE --out DIR` | `*_report.*` + PNG + CSV/JSON |
+| Cross-match report | `achird crossmatch CANDIDATES.csv --out DIR` | see E5 |
+| Dossier of one candidate | see E7 | `.md/.html/.pdf` with its full history |
+
+Every report repeats the scientific disclaimer, names the data kind, and states the method and its limitations.
 
 PDF files open in any PDF reader; HTML files contain their images, so you can email a single file.
 CSV opens in spreadsheets; ECSV and FITS keep units and metadata (open with Python/astropy or TOPCAT).
@@ -394,22 +398,7 @@ CSV opens in spreadsheets; ECSV and FITS keep units and metadata (open with Pyth
 
 ## H. Troubleshooting
 
-| Problem | You see | Fix |
-|---|---|---|
-| Missing dependency | `OptionalDependencyError: ... pip install achird[archives]` | `python -m pip install -e ".[archives]"` (the extra named in the message) |
-| Wrong Python version | `requires a different Python: 3.10 not in '>=3.11'` | install 3.12; recreate the venv with `py -3.12 -m venv .venv` |
-| Several Pythons | `achird` works in one terminal but not another | activate the venv (B6); `where python` (CMD/PowerShell) should point into `.venv` |
-| Command not found | `'achird' is not recognized` | activate the venv, or use `python -m achird.cli ...` |
-| Invalid file | `AdapterNotFoundError` / `UnsupportedProductError` | use a calibrated product (C1 step 4); or `--adapter generic_fits` |
-| Corrupt file | `IntegrityError` / FITS read errors | re-download; `achird verify FILE` |
-| Missing metadata | `WCS-MISSING`, `UNIT-MISSING` warnings | expected for some products; sky coordinates/cross-match are then unavailable |
-| Archive access | `Access denied (403)` | proprietary; token only if entitled (C3) |
-| Network | `ERROR (...) If this is a network problem…`, exit 3 | check internet/proxy; retry; catalogue results are cached in `.achird\cache` |
-| Out of memory | `MemoryError` or the computer becomes very slow | analyse a single detector (`_cal`/`_flt`) instead of a big mosaic; close other programs; 16 GB+ for large mosaics |
-| Failed download | `Download failed after 3 retries` | rerun the same command (it resumes) |
-| Wrong usage | `achird: error: the following arguments are required: --out` | read `achird COMMAND --help`; paths with spaces need quotes: `"C:\My Data\file.fits"` |
-| Writes refused | `Refusing to write outputs into the folder that holds the input data` | choose an `--out` folder outside `data\raw` (raw data stays untouched) |
-| Refusal to classify | `ScientificGuardError` | this is intentional: the evidence rules are explained in the message |
+[Troubleshooting](troubleshooting.md) lists the messages that you can get, with what to do about them. The steps in this guide also say which errors can occur there.
 
 Still stuck? Open an issue on GitHub (*Issues → New issue → Bug report*) with
 the command, the full output with `-v`, `achird doctor` output and your OS.

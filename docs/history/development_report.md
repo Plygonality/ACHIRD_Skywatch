@@ -13,7 +13,7 @@ evidence) and what was **not verified**.
 
 | Phase | Deliverable | State |
 |---|---|---|
-| 1 | Audit of the three predecessor repositories (`docs/REPOSITORY_AUDIT.md`) | done |
+| 1 | Audit of the three predecessor repositories ([docs/history/REPOSITORY_AUDIT.md](REPOSITORY_AUDIT.md)) | done |
 | 2 | Data model, provenance, DQ dictionaries, adapter interface, config, logging | done |
 | 3 | Roman, JWST, Hubble adapters | done (tested on documented layouts / roman_datamodels fakes) |
 | 4 | Image analysis engine | done |

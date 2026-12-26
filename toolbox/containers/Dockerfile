@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Everything the toolbox needs, including WSClean and AOFlagger. Build from the repository root:
-#   docker build -f toolbox/containers/Dockerfile -t achird-radio:0.1.1 .
+#   docker build -f toolbox/containers/Dockerfile -t achird-radio:0.1.2 .
 # Behind a proxy that signs TLS connections with its own certificate, add  --secret id=ca,src=/path/to/ca-bundle.crt
 # The certificate is used during the build and does not end up in the image.
 #
@@ -24,7 +24,7 @@ RUN --mount=type=secret,id=ca cd toolbox && with-ca /opt/uv/bin/uv sync --frozen
 
 FROM ubuntu:26.04
 LABEL org.opencontainers.image.title="Achird Radio" \
-      org.opencontainers.image.version="0.1.1" \
+      org.opencontainers.image.version="0.1.2" \
       org.opencontainers.image.licenses="MIT"
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       ca-certificates python3 libgomp1 wsclean aoflagger casacore-tools casacore-data && rm -rf /var/lib/apt/lists/*

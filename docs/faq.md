@@ -12,12 +12,14 @@
 
 **Does it work with Roman data before launch?** It reads Roman L2/L3 ASDF products via `roman_datamodels` and was tested with that package's fake products; simulated Roman data are labelled SIMULATION.
 
-**Is there a graphical interface?** Not yet. Reports are HTML/PDF; the CLI is documented step by step. A local web GUI is on the roadmap.
+**Is there a graphical interface?** Not yet. Reports are HTML/PDF; the CLI is documented step by step. A local web GUI is on the [roadmap](roadmap.md).
 
-**Was AI used to build this?** Yes. ACHIRD was developed with AI assistance under the direction of Emil van Dam; see the development report.
+**Was AI used to build this?** Yes. ACHIRD was developed with AI assistance under the direction of Emil van Dam; see the [development report](history/development_report.md).
 
 **Why are Achird Radio and Achird Transient Hunter sub tools?** Radio telescopes need other methods than cameras, and watching an archive by itself is another job than analysing one image. They are separate parts, so you can leave them out, but they run as `achird radio` and `achird hunter` and put what they find in the same list.
 
 **Where is my list of candidates?** In `.achird/candidates.db` in your home folder. `achird candidates list` shows it and names the file. Set `ACHIRD_DB` to keep it somewhere else.
+
+**Where does ACHIRD come from?** It joins three earlier Roman projects by the same author (NGRST-Discovery-Toolkit, RomanRecover and RomanArtifactLens) into one framework for many observatories. Their code was ported, tested and extended; the original repositories are unchanged. The [audit](history/REPOSITORY_AUDIT.md) describes them.
 
 **How do I cite it?** Use `CITATION.cff` and cite the catalogues and libraries used.

@@ -103,7 +103,7 @@ Released together with Achird Radio 0.1.0, whose changes are in
 ## [0.1.0] — 2026-12-12
 
 First release of the ACHIRD monorepo. Built with AI-assisted development
-under the direction of Emil van Dam; see `docs/development_report.md`.
+under the direction of Emil van Dam; see `docs/history/development_report.md`.
 
 ### Added
 - Shared data model (`Observation`, `LightCurve`, `Spectrum1D`, `SpectralCube`)
@@ -137,4 +137,4 @@ under the direction of Emil van Dam; see `docs/development_report.md`.
 
 ### Legacy repositories
 NGRST-Discovery-Toolkit, RomanRecover and RomanArtifactLens are unchanged;
-their relevant code was ported. See `docs/REPOSITORY_AUDIT.md`.
+their relevant code was ported. See `docs/history/REPOSITORY_AUDIT.md`.

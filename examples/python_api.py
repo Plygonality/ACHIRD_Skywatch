@@ -42,7 +42,8 @@ print("report:", written.get("report_html"))
 # 3. Look for artefact evidence at each candidate.
 inspections = inspect_candidates(result)
 for ins in inspections[:5]:
-    print(f"  ({ins.x:7.1f},{ins.y:7.1f}) {ins.status}  artefact evidence: {ins.artefact_evidence}  {ins.codes}")
+    print(f"  ({ins.x:7.1f},{ins.y:7.1f}) {ins.status}", end="  ")
+    print(f"artefact evidence: {ins.artefact_evidence}  {ins.codes}")
 
 # 4. Measure completeness and accuracy by injecting artificial sources.
 inj = run_injection_recovery(obs, InjectionConfig(n_per_trial=30, n_trials=2), baseline=result)

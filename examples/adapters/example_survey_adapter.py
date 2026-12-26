@@ -39,7 +39,9 @@ class ExampleSurveyAdapter(ObservatoryAdapter):
         with fc.open_fits(path) as (hdul, sha, nbytes):
             sci = fc.find_hdu(hdul, "IMAGE")
             if sci is None:
-                raise UnsupportedProductError(f"{path.name}: no IMAGE extension; is this an EST calibrated image?")
+                raise UnsupportedProductError(
+                    f"{path.name}: no IMAGE extension; is this an EST calibrated image?"
+                )
             primary = hdul[0].header
             return build_image_observation(
                 path, sha256=sha, nbytes=nbytes, science_hdu=sci, adapter=self,

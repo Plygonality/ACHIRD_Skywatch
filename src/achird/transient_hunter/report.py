@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import json
 import time
+from itertools import cycle
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -21,7 +22,8 @@ li{margin:2px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b0b
 border-radius:10px;font-size:12px}.w{border:1px solid #777;border-radius:12px;padding:10px 14px}"""
 
 
-COLOURS = ("#fff", "#aaa", "#777", "#ccc", "#999", "#666")  # one per filter
+# one per imaging filter of Roman; two more greys would look like the others
+COLOURS = ("#fff", "#aaa", "#777", "#ccc", "#999", "#666", "#e8a33d", "#5aa9e6")
 
 
 def build(store, cfg: dict, home: Path) -> None:
@@ -128,7 +130,7 @@ def curve(bands: dict[str, dict]) -> str:
     def to_y(m):
         return 20 + 170 * (m - m0) / (m1 - m0)
 
-    colour = dict(zip(sorted(bands), COLOURS))
+    colour = dict(zip(sorted(bands), cycle(COLOURS)))
     out = ['<svg viewBox="0 0 640 230" role="img" aria-label="Light curve">']
     for m in (m0 + 0.3, m1 - 0.3):
         out.append(f'<text x="4" y="{to_y(m) + 4:.0f}" fill="#aaa" font-size="12">{m:.2f}</text>')

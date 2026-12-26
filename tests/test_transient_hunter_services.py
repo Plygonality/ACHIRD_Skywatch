@@ -449,3 +449,30 @@ def test_doctor_checks_a_known_transient(hunter, tns, monkeypatch, capsys, name,
     assert "OK    MAST catalogue: 42 sources in e0" in out
     assert (f"AT {name} at 0.00 arcsec" in out) and ("FAIL" in out) == bool(code)
     assert not (hunter.home / "doctor.parquet").exists()
+
+
+# ---------------------------------------------------------------- dashboard
+
+
+@pytest.mark.parametrize("n", [1, 6, 7, 8, 12])
+def test_the_dashboard_shows_a_candidate_in_every_filter(tmp_path, n):
+    """Roman has eight imaging filters. More of them must not break the dashboard either."""
+    report = importlib.import_module("achird.transient_hunter.report")
+    filters = ["F062", "F087", "F106", "F129", "F146", "F158", "F184", "F213", "X1", "X2", "X3", "X4"][:n]
+    store = importlib.import_module("achird.transient_hunter.store").Store(tmp_path)
+    for name in filters:
+        cand = dict(
+            ra=150.1, dec=2.1, filter=name, program=1049, kind="appeared", delta_mag=2.0, lower_limit=True,
+            sigma=30.0, host_arcsec=None, flags=[], last_nondetection=None, score=5.0,
+            lc=[
+                dict(mjd=61000.0, name="a", mag=None, err=None, limit=26.0),
+                dict(mjd=61010.0, name="b", mag=24.0, err=0.1, limit=26.0),
+            ],
+        )  # fmt: skip
+        store.upsert(cand, "new")
+    report.build(store, config.load(config.init(tmp_path)), tmp_path)
+    page = (tmp_path / "dashboard.html").read_text("utf-8")
+    assert page.count("<article") == 1
+    legend = re.findall(r'<circle cx="582" cy="\d+" r="4" fill="(#\w+)"/><text [^>]*>(\w+)</text>', page)
+    assert [name for _, name in legend] == sorted(filters)
+    assert len({colour for colour, _ in legend}) == min(n, 8)

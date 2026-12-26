@@ -2,6 +2,16 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Achird Transient Hunter had colours for six filters, but Roman has eight
+  imaging filters. A candidate in seven or eight of them made every cycle fail,
+  and the dashboard was not updated any more.
+- `achird candidates set-status` and `classify` explain an unknown status or
+  class, or an evidence number that is not a number, and exit with code 2.
+  Before, they stopped with a Python traceback.
+
 ## [0.1.1] — 2026-12-26
 
 ACHIRD and its sub tools now have one version number. Before, ACHIRD was 0.2.0

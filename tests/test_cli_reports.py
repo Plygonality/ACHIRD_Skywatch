@@ -239,3 +239,32 @@ def test_add_rows_of_a_table(capsys, tmp_path):
         main([*db, "dossier", f"AC-{cid}", "--out", str(tmp_path / "d")]) == 0
         and main([*db, "report", "--out", str(tmp_path / "r")]) == 0
     )
+
+
+def test_a_wrong_status_class_or_evidence_number_is_explained(capsys, tmp_path):
+    from achird.candidates import CandidateStore, Find
+
+    db = str(tmp_path / "c.db")
+    store = CandidateStore(db)
+    find = Find(key="k", reason="odd", data_kind="UNVERIFIED", source_file="f.fits", source_sha256="0" * 64)
+    store.add([find], "test", "run 1")
+    [cid] = store.list()["candidate_id"]
+    common = ("candidates", "--db", db)
+
+    assert main([*common, "set-status", cid, "rejectd", "--reason", "x", "--actor", "Emil"]) == 2
+    err = capsys.readouterr().err
+    assert "ERROR (InvalidDataError): Unknown status 'rejectd'" in err and "'REJECTED'" in err
+
+    assert main([*common, "classify", cid, "STAR", "--justification", "x", "--actor", "Emil"]) == 2
+    err = capsys.readouterr().err
+    assert "ERROR (InvalidDataError): Unknown class 'STAR'" in err and "'KNOWN_ASTRONOMICAL_OBJECT'" in err
+
+    for command in (
+        ["set-status", cid, "SCREENED", "--reason"],
+        ["classify", cid, "DETECTED_SIGNAL", "--justification"],
+    ):
+        with pytest.raises(SystemExit) as stop:
+            main([*common, *command, "x", "--actor", "Emil", "--evidence", "two"])
+        assert stop.value.code == 2 and "invalid int value: 'two'" in capsys.readouterr().err
+
+    assert store.get(cid)["status"] == "DETECTED" and len(store.history(cid)) == 1

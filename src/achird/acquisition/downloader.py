@@ -209,94 +209,20 @@ def download(
     name = safe_filename(filename or Path(urlparse(url).path).name)
     final = dest_dir / name
     if final.exists() and not overwrite:
-        sidecar = sidecar_path(final)
-        if sidecar.exists():
-            rec = json.loads(sidecar.read_text())
-            # name of the field before the software was renamed
-            rec.setdefault("achird_version", rec.get("astron_version"))
-            sha, _ = _hash(final)
-            if sha == rec.get("sha256"):
-                logger.info("Already downloaded and verified: %s", final)
-                return DownloadRecord(**{k: rec.get(k) for k in DownloadRecord.__dataclass_fields__})
-        raise ArchiveError(
-            f"{final} exists without a matching acquisition record; remove it or pass overwrite=True."
-        )
+        return _earlier_download(final)
     part = final.with_name(final.name + ".part")
-    session = session or _session()
-    headers = {}
-    env = TOKEN_ENV.get(host)
-    if bearer_token:
-        headers["Authorization"] = f"Bearer {bearer_token}"
-    elif env and os.environ.get(env):
-        headers["Authorization"] = f"Bearer {os.environ[env]}"
-    resumed = False
-    attempt = 0
-    while True:
-        attempt += 1
-        start = part.stat().st_size if (resume and part.exists()) else 0
-        h = dict(headers)
-        if start:
-            h["Range"] = f"bytes={start}-"
-        try:
-            resp = session.get(url, headers=h, stream=True, timeout=timeout, allow_redirects=False)
-            hops = 0
-            while getattr(resp, "status_code", 200) in (301, 302, 303, 307, 308) and hops < 5:
-                loc = urljoin(url, resp.headers.get("Location", ""))
-                new_host = check_url(loc, allow_host)
-                if new_host != host:
-                    h.pop("Authorization", None)  # never forward a token to another host
-                resp = session.get(loc, headers=h, stream=True, timeout=timeout, allow_redirects=False)
-                hops += 1
-            code = resp.status_code
-            if code in (401, 403):
-                raise ArchiveError(
-                    f"Access denied ({code}) for {url}. The product may be proprietary; "
-                    f"set {env or 'the archive token'} if you are entitled to it. ACHIRD does not "
-                    "bypass access controls."
-                )
-            if code == 404:
-                raise ArchiveError(f"Not found (404): {url}")
-            if code == 416:  # range not satisfiable: .part already complete
-                break
-            if code not in (200, 206):
-                raise ArchiveError(f"HTTP {code} for {url}")
-            mode = "ab" if (start and code == 206) else "wb"
-            resumed = resumed or mode == "ab"
-            with open(part, mode) as fh:
-                for chunk in resp.iter_content(chunk_size=1 << 20):
-                    if chunk:
-                        fh.write(chunk)
-            break
-        except ArchiveError:
-            raise
-        except Exception as exc:  # noqa: BLE001 - network errors are retried with back-off
-            if attempt > retries:
-                raise ArchiveError(f"Download failed after {retries} retries: {exc}") from exc
-            wait = 2**attempt
-            logger.warning("Download error (%s); retrying in %ss (partial data kept for resume).", exc, wait)
-            time.sleep(wait)
+    token = bearer_token or (os.environ.get(TOKEN_ENV[host]) if host in TOKEN_ENV else None)
+    resumed = _fetch_with_retries(
+        session or _session(), url, part, token, allow_host, resume=resume, timeout=timeout, retries=retries
+    )
     sha, size = _hash(part)
     if expected_size is not None and size != int(expected_size):
         raise IntegrityError(
             f"{name}: size {size} != expected {expected_size}. Partial file kept as {part.name} for resume."
         )
-    verified = False
     if expected_checksum:
-        algo = hashlib.new(checksum_algorithm)
-        with open(part, "rb") as fh:
-            for block in iter(lambda: fh.read(1 << 20), b""):
-                algo.update(block)
-        if algo.hexdigest().lower() != expected_checksum.lower():
-            part.unlink()
-            raise IntegrityError(f"{name}: {checksum_algorithm} mismatch; corrupted download removed.")
-        verified = True
-    fmt = sniff_format(part)
-    if fmt not in allowed_formats:
-        part.unlink()
-        raise IntegrityError(
-            f"{name}: content looks like {fmt}, not one of {allowed_formats} "
-            "(an HTML error page or login form is a common cause). File removed."
-        )
+        _check_checksum(part, name, expected_checksum, checksum_algorithm)
+    fmt = _check_format(part, name, allowed_formats)
     os.replace(part, final)
     os.chmod(final, stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)  # raw data is read-only
     rec = DownloadRecord(
@@ -310,7 +236,7 @@ def download(
         utc=utc_now(),
         resumed=resumed,
         expected_checksum=expected_checksum,
-        checksum_verified=verified,
+        checksum_verified=bool(expected_checksum),
         access_rights=access_rights,
         query=query,
     )
@@ -320,6 +246,105 @@ def download(
         fh.write(json.dumps(data) + "\n")
     logger.info("Downloaded %s (%d bytes, sha256 %s…)", final.name, size, sha[:12])
     return rec
+
+
+def _earlier_download(final: Path) -> DownloadRecord:
+    """The record of a file that was downloaded before and has not changed since."""
+    sidecar = sidecar_path(final)
+    if sidecar.exists():
+        rec = json.loads(sidecar.read_text())
+        # name of the field before the software was renamed
+        rec.setdefault("achird_version", rec.get("astron_version"))
+        sha, _ = _hash(final)
+        if sha == rec.get("sha256"):
+            logger.info("Already downloaded and verified: %s", final)
+            return DownloadRecord(**{k: rec.get(k) for k in DownloadRecord.__dataclass_fields__})
+    raise ArchiveError(
+        f"{final} exists without a matching acquisition record; remove it or pass overwrite=True."
+    )
+
+
+def _fetch_with_retries(
+    session, url: str, part: Path, token: str | None, allow_host, *, resume: bool, timeout, retries: int
+) -> bool:
+    """Download into ``part``. Returns whether any attempt continued a partial file."""
+    resumed = False
+    attempt = 0
+    while True:
+        attempt += 1
+        start = part.stat().st_size if (resume and part.exists()) else 0
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
+        if start:
+            headers["Range"] = f"bytes={start}-"
+        try:
+            resp = _get(session, url, headers, allow_host, timeout)
+            _check_status(resp.status_code, url)
+            if resp.status_code == 416:  # range not satisfiable: .part already complete
+                return resumed
+            mode = "ab" if (start and resp.status_code == 206) else "wb"
+            resumed = resumed or mode == "ab"
+            with open(part, mode) as fh:
+                for chunk in resp.iter_content(chunk_size=1 << 20):
+                    if chunk:
+                        fh.write(chunk)
+            return resumed
+        except ArchiveError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - network errors are retried with back-off
+            if attempt > retries:
+                raise ArchiveError(f"Download failed after {retries} retries: {exc}") from exc
+            wait = 2**attempt
+            logger.warning("Download error (%s); retrying in %ss (partial data kept for resume).", exc, wait)
+            time.sleep(wait)
+
+
+def _get(session, url: str, headers: dict[str, str], allow_host, timeout):
+    """GET that follows redirects to allowed hosts only."""
+    host = check_url(url, allow_host)
+    resp = session.get(url, headers=headers, stream=True, timeout=timeout, allow_redirects=False)
+    hops = 0
+    while getattr(resp, "status_code", 200) in (301, 302, 303, 307, 308) and hops < 5:
+        loc = urljoin(url, resp.headers.get("Location", ""))
+        if check_url(loc, allow_host) != host:
+            headers.pop("Authorization", None)  # never forward a token to another host
+        resp = session.get(loc, headers=headers, stream=True, timeout=timeout, allow_redirects=False)
+        hops += 1
+    return resp
+
+
+def _check_status(code: int, url: str) -> None:
+    if code in (401, 403):
+        env = TOKEN_ENV.get((urlparse(url).hostname or "").lower())
+        raise ArchiveError(
+            f"Access denied ({code}) for {url}. The product may be proprietary; "
+            f"set {env or 'the archive token'} if you are entitled to it. ACHIRD does not "
+            "bypass access controls."
+        )
+    if code == 404:
+        raise ArchiveError(f"Not found (404): {url}")
+    if code not in (200, 206, 416):
+        raise ArchiveError(f"HTTP {code} for {url}")
+
+
+def _check_checksum(part: Path, name: str, expected: str, algorithm: str) -> None:
+    algo = hashlib.new(algorithm)
+    with open(part, "rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            algo.update(block)
+    if algo.hexdigest().lower() != expected.lower():
+        part.unlink()
+        raise IntegrityError(f"{name}: {algorithm} mismatch; corrupted download removed.")
+
+
+def _check_format(part: Path, name: str, allowed_formats: tuple[str, ...]) -> str:
+    fmt = sniff_format(part)
+    if fmt not in allowed_formats:
+        part.unlink()
+        raise IntegrityError(
+            f"{name}: content looks like {fmt}, not one of {allowed_formats} "
+            "(an HTML error page or login form is a common cause). File removed."
+        )
+    return fmt
 
 
 def _hash(path: Path) -> tuple[str, int]:

@@ -19,6 +19,20 @@ from achird_radio.core.errors import ExternalToolError, InvalidDataError
 from achird_radio.core.external import ToolResult, ToolRunner
 
 
+def _options(*pairs: tuple[str, object]) -> list[str]:
+    """The flags that have a value, each followed by it."""
+    given = [(flag, v) for flag, v in pairs if v is not None]
+    return [x for flag, v in given for x in (flag, f"{v:g}" if isinstance(v, float) else str(v))]
+
+
+def _switches(*pairs: tuple[str, bool]) -> list[str]:
+    return [flag for flag, on in pairs if on]
+
+
+def _short(value: float | None, unit: str = "") -> str | None:
+    return None if value is None else f"{value:g}{unit}"
+
+
 @dataclass(frozen=True)
 class WSCleanConfig:
     size: int = 2048
@@ -89,70 +103,52 @@ class WSCleanConfig:
 
     def arguments(self, name: str) -> list[str]:
         self.check()
-        a = [
-            "-name",
-            name,
-            "-size",
-            str(self.size),
-            str(self.size),
-            "-scale",
-            f"{self.scale_arcsec:g}asec",
-            "-weight",
-            *self.weight.split(),
-            "-pol",
-            self.pol.lower(),
-            "-gridder",
-            self.gridder,
+        size = str(self.size)
+        return [
+            *("-name", name, "-size", size, size, "-scale", f"{self.scale_arcsec:g}asec"),
+            *("-weight", *self.weight.split(), "-pol", self.pol.lower(), "-gridder", self.gridder),
+            *_options(("-data-column", self.column or None)),
+            *(self._clean_arguments() if self.niter > 0 else ()),
+            *_options(("-channels-out", self.channels_out if self.channels_out > 1 else None)),
+            *_switches(("-join-channels", self.join_channels)),
+            *_options(("-fit-spectral-pol", self.fit_spectral_pol)),
+            *_switches(
+                ("-join-polarizations", self.join_polarizations),
+                ("-squared-channel-joining", self.squared_channel_joining),
+            ),
+            *_options(
+                ("-taper-gaussian", _short(self.taper_arcsec, "asec")),
+                ("-beam-size", _short(self.beam_size_arcsec, "asec")),
+                ("-minuv-l", self.min_uv_l),
+                ("-maxuv-l", self.max_uv_l),
+                ("-j", self.threads),
+                ("-abs-mem", self.abs_mem_gb),
+                ("-reuse-psf", self.reuse_psf),
+                ("-idg-mode", self.idg_mode),
+            ),
+            *_switches(
+                ("-apply-primary-beam", self.primary_beam),
+                ("-no-dirty", self.no_dirty),
+                ("-no-update-model-required", not self.update_model),
+            ),
+            *self.extra,
         ]
-        if self.column:
-            a += ["-data-column", self.column]
-        if self.niter > 0:
-            a += ["-niter", str(self.niter), "-mgain", f"{self.mgain:g}"]
-            for flag, v in (
-                ("-auto-threshold", self.auto_threshold),
-                ("-auto-mask", self.auto_mask),
-                ("-threshold", self.threshold_jy),
-            ):
-                if v is not None:
-                    a += [flag, f"{v:g}"]
-            if self.multiscale:
-                a.append("-multiscale")
-            if self.parallel_deconvolution:
-                a += ["-parallel-deconvolution", str(self.parallel_deconvolution)]
-            if self.fits_mask:
-                a += ["-fits-mask", self.fits_mask]
-            if self.save_source_list:
-                a.append("-save-source-list")
-        if self.channels_out > 1:
-            a += ["-channels-out", str(self.channels_out)]
-        if self.join_channels:
-            a.append("-join-channels")
-        if self.fit_spectral_pol is not None:
-            a += ["-fit-spectral-pol", str(self.fit_spectral_pol)]
-        if self.join_polarizations:
-            a.append("-join-polarizations")
-        if self.squared_channel_joining:
-            a.append("-squared-channel-joining")
-        for flag, v in (("-taper-gaussian", self.taper_arcsec), ("-beam-size", self.beam_size_arcsec)):
-            if v is not None:
-                a += [flag, f"{v:g}asec"]
-        for flag, v in (
-            ("-minuv-l", self.min_uv_l),
-            ("-maxuv-l", self.max_uv_l),
-            ("-j", self.threads),
-            ("-abs-mem", self.abs_mem_gb),
-            ("-reuse-psf", self.reuse_psf),
-            ("-idg-mode", self.idg_mode),
-        ):
-            if v is not None:
-                a += [flag, f"{v:g}" if isinstance(v, float) else str(v)]
-        if self.primary_beam:
-            a.append("-apply-primary-beam")
-        if self.no_dirty:
-            a.append("-no-dirty")
-        if not self.update_model:
-            a.append("-no-update-model-required")
-        return [*a, *self.extra]
+
+    def _clean_arguments(self) -> list[str]:
+        return [
+            *("-niter", str(self.niter), "-mgain", f"{self.mgain:g}"),
+            *_options(
+                ("-auto-threshold", _short(self.auto_threshold)),
+                ("-auto-mask", _short(self.auto_mask)),
+                ("-threshold", _short(self.threshold_jy)),
+            ),
+            *_switches(("-multiscale", self.multiscale)),
+            *_options(
+                ("-parallel-deconvolution", self.parallel_deconvolution or None),
+                ("-fits-mask", self.fits_mask or None),
+            ),
+            *_switches(("-save-source-list", self.save_source_list)),
+        ]
 
 
 def suggest_geometry(

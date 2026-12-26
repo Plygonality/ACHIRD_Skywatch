@@ -165,7 +165,7 @@ def test_network_error_is_a_clean_message(capsys, monkeypatch):
     def boom(args):
         raise ConnectionError("archive unreachable")
 
-    monkeypatch.setattr(cli, "cmd_search", boom)
+    monkeypatch.setattr(cli.data, "cmd_search", boom)
     assert cli.main(["search", "--ra", "1", "--dec", "2", "-q"]) == 3
     assert "network problem" in capsys.readouterr().err
 

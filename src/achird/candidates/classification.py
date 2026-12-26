@@ -60,82 +60,82 @@ def is_human(actor: str) -> bool:
 
 
 def check_classification(cand: dict, cls: C, actor: str, evidence_ids: list[int]) -> None:
+    """Raise :class:`ScientificGuardError` unless the candidate may get this class from this actor."""
     evidence = {e["id"]: e for e in cand["evidence"]}
     bad = [i for i in evidence_ids if i not in evidence]
     if bad:
         raise ScientificGuardError(f"Evidence {bad} does not belong to {cand['candidate_id']}.")
     cited = [evidence[i] for i in evidence_ids]
-    kinds = {e["kind"] for e in cited}
-    status = cand["status"]
+    problem = _refused_whatever_the_evidence(cand, cls, actor) or _missing_requirement(
+        cand["status"], cls, cited
+    )
+    if problem:
+        raise ScientificGuardError(f"{cls.value} refused for {cand['candidate_id']}: {problem}")
+
+
+def _refused_whatever_the_evidence(cand: dict, cls: C, actor: str) -> str | None:
+    """Why the status, the kind of data or the actor rules this class out, or None."""
     kind = DataKind(cand["data_kind"])
-
-    def fail(msg):
-        raise ScientificGuardError(f"{cls.value} refused for {cand['candidate_id']}: {msg}")
-
-    if status in (S.REJECTED.value,) and cls != C.DETECTED_SIGNAL:
-        fail("candidate is REJECTED.")
-    if kind in (DataKind.SYNTHETIC, DataKind.SIMULATION) and CLASS_ORDER.index(cls) > CLASS_ORDER.index(
+    rank = CLASS_ORDER.index
+    if cand["status"] == S.REJECTED.value and cls != C.DETECTED_SIGNAL:
+        return "candidate is REJECTED."
+    if kind in (DataKind.SYNTHETIC, DataKind.SIMULATION) and rank(cls) > rank(
         C.TECHNICALLY_VALIDATED_CANDIDATE
     ):
-        fail(f"data kind is {kind.value}; synthetic/simulated data cannot support claims about the sky.")
-    if kind == DataKind.UNVERIFIED and CLASS_ORDER.index(cls) > CLASS_ORDER.index(
-        C.POTENTIALLY_INTERESTING_ASTROPHYSICAL_CANDIDATE
-    ):
-        fail("data provenance is UNVERIFIED; establish that it is an archive observation first.")
+        return f"data kind is {kind.value}; synthetic/simulated data cannot support claims about the sky."
+    if kind == DataKind.UNVERIFIED and rank(cls) > rank(C.POTENTIALLY_INTERESTING_ASTROPHYSICAL_CANDIDATE):
+        return "data provenance is UNVERIFIED; establish that it is an archive observation first."
     if cls not in SOFTWARE_MAX and not is_human(actor):
-        fail("this class must be assigned by a named person.")
+        return "this class must be assigned by a named person."
+    return None
 
-    if cls == C.DETECTED_SIGNAL:
-        return
+
+def _missing_requirement(status: str, cls: C, cited: list[dict]) -> str | None:
+    """What the ladder in the module docstring asks for and the candidate lacks, or None."""
+    kinds = {e["kind"] for e in cited}
     if cls == C.TECHNICALLY_VALIDATED_CANDIDATE:
-        if not _at_least(status, S.VALIDATED):
-            fail(f"status must be at least VALIDATED (is {status}).")
-        return
+        return _status_below(status, S.VALIDATED)
     if cls in (C.KNOWN_ASTRONOMICAL_OBJECT, C.UNUSUAL_KNOWN_OBJECT):
-        xm = [e for e in cited if e["kind"] == "crossmatch"]
-        if not any(_statuses(e) & {"MATCHED"} for e in xm):
-            fail("needs cited crossmatch evidence containing a MATCHED catalogue.")
-        if cls == C.UNUSUAL_KNOWN_OBJECT and not kinds & {
-            "manual_review",
-            "multiwavelength",
-            "time_domain",
-            "spectroscopy",
-        }:
-            fail("needs investigation evidence explaining what is unusual.")
-        return
+        if not any("MATCHED" in _statuses(e) for e in cited if e["kind"] == "crossmatch"):
+            return "needs cited crossmatch evidence containing a MATCHED catalogue."
+        investigated = kinds & {"manual_review", "multiwavelength", "time_domain", "spectroscopy"}
+        if cls == C.UNUSUAL_KNOWN_OBJECT and not investigated:
+            return "needs investigation evidence explaining what is unusual."
     if cls == C.UNCATALOGUED_CANDIDATE:
-        if not _at_least(status, S.VALIDATED):
-            fail(f"status must be at least VALIDATED (is {status}).")
-        xm = [e for e in cited if e["kind"] == "crossmatch"]
-        if not xm:
-            fail("needs cited crossmatch evidence.")
-        st = set().union(*(_statuses(e) for e in xm))
-        if st & {"MATCHED", "AMBIGUOUS"}:
-            fail("a catalogue counterpart (MATCHED/AMBIGUOUS) exists.")
-        if "QUERY_FAILED" in st:
-            fail("at least one catalogue query failed; re-run it.")
-        if "NO_MATCH" not in st:
-            fail("no covering catalogue returned NO_MATCH (only NOT_COVERED/NO_COORDINATES).")
-        return
+        return _status_below(status, S.VALIDATED) or _counterpart_not_excluded(cited)
     if cls == C.POTENTIALLY_INTERESTING_ASTROPHYSICAL_CANDIDATE:
-        if not _at_least(status, S.INVESTIGATED):
-            fail(f"status must be at least INVESTIGATED (is {status}).")
-        return
+        return _status_below(status, S.INVESTIGATED)
     if cls == C.INDEPENDENTLY_VERIFIED_FINDING:
-        if not _at_least(status, S.INDEPENDENTLY_REVIEWED):
-            fail(f"status must be at least INDEPENDENTLY_REVIEWED (is {status}).")
-        if "independent_review" not in kinds:
-            fail("needs cited independent_review evidence.")
-        return
+        lacking = None if "independent_review" in kinds else "needs cited independent_review evidence."
+        return _status_below(status, S.INDEPENDENTLY_REVIEWED) or lacking
     if cls == C.CONFIRMED_DISCOVERY:
         if status != S.PUBLICATION_READY.value:
-            fail(f"status must be PUBLICATION_READY (is {status}).")
+            return f"status must be PUBLICATION_READY (is {status})."
         if not {"independent_review", "external_reference"} <= kinds:
-            fail(
+            return (
                 "needs cited independent_review AND external_reference evidence (e.g. a refereed paper "
                 "or community report)."
             )
-        return
+    return None
+
+
+def _status_below(status: str, minimum: S) -> str | None:
+    return None if _at_least(status, minimum) else f"status must be at least {minimum.value} (is {status})."
+
+
+def _counterpart_not_excluded(cited: list[dict]) -> str | None:
+    """Why the cited crossmatches do not show that the candidate is missing from the catalogues, or None."""
+    crossmatches = [e for e in cited if e["kind"] == "crossmatch"]
+    if not crossmatches:
+        return "needs cited crossmatch evidence."
+    found = set().union(*(_statuses(e) for e in crossmatches))
+    if found & {"MATCHED", "AMBIGUOUS"}:
+        return "a catalogue counterpart (MATCHED/AMBIGUOUS) exists."
+    if "QUERY_FAILED" in found:
+        return "at least one catalogue query failed; re-run it."
+    if "NO_MATCH" not in found:
+        return "no covering catalogue returned NO_MATCH (only NOT_COVERED/NO_COORDINATES)."
+    return None
 
 
 def _statuses(evidence: dict) -> set[str]:

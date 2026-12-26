@@ -9,7 +9,7 @@ multiscale CLEAN, no spectral fitting across the band and no primary beam: use
 from __future__ import annotations
 
 import os
-from collections.abc import Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -137,6 +137,87 @@ def fit_beam(psf: np.ndarray, cell_arcsec: float) -> Beam:
     return Beam.from_covariance(np.linalg.inv(inv))
 
 
+def _describe(paths: list[Path], field: int) -> tuple[list, list[list[int]]]:
+    """The description of every Measurement Set and the indices of its parallel-hand correlations."""
+    if not paths:
+        raise InvalidDataError("No Measurement Set was given.")
+    metas = [msio.info(p) for p in paths]
+    pars = []
+    for p, meta in zip(paths, metas):
+        pars.append([i for i, c in enumerate(meta.corr) if c in ("XX", "YY", "RR", "LL", "I")])
+        if not pars[-1]:
+            raise InvalidDataError(f"{p} has no correlations that form Stokes I: {meta.corr}.")
+        if not np.allclose(meta.phase_center[field], metas[0].phase_center[field], atol=1e-6):
+            raise InvalidDataError(
+                f"{p} has another phase centre than {paths[0]}. Image them separately and make a mosaic."
+            )
+    return metas, pars
+
+
+def _stokes_i(blocks: Iterable, par: list[int]) -> Iterator[tuple[np.ndarray, np.ndarray, np.ndarray]]:
+    """(uvw, visibilities, weights) of Stokes I; the weight is zero where a sample is flagged."""
+    for b in blocks:
+        g = b.good_weight[..., par]
+        ok = (g > 0).all(-1)  # Stokes I needs both parallel hands
+        v = np.where(ok, np.nan_to_num(b.vis[..., par]).mean(-1), 0)
+        var = np.where(ok, (1 / np.where(g > 0, g, 1)).sum(-1) / len(par) ** 2, np.inf)
+        yield b.uvw, v, np.where(ok, 1 / var, 0.0)
+
+
+def _weighting(
+    blocks: Iterable, npix: int, cell_arcsec: float, weighting: str, robust: float
+) -> Callable[[np.ndarray, np.ndarray, np.ndarray], np.ndarray]:
+    """The function (uvw, freq, w) that turns natural weights into those of the image."""
+    if weighting == "natural":
+        return lambda uvw, freq, w: w
+    dens = np.zeros(npix * npix)
+    tot = 0.0
+    for uvw, freq, _, w in blocks:
+        k = _uv_cell(uvw, freq, npix, cell_arcsec)
+        ok = k >= 0
+        dens += np.bincount(k[ok], w[ok], minlength=npix * npix)
+        tot += w.sum()
+    # Briggs: w / (1 + D f²), with f² = (5·10^-R)² / (Σ D² / Σ w); uniform: w / D
+    f2 = (5 * 10**-robust) ** 2 / (np.sum(dens**2) / tot) if weighting == "briggs" and tot > 0 else None
+
+    def reweight(uvw, freq, w):
+        k = _uv_cell(uvw, freq, npix, cell_arcsec)
+        d = np.where(k >= 0, dens[np.maximum(k, 0)], 0)
+        return np.where(k < 0, 0, w / (1 + d * f2) if f2 is not None else w / np.where(d > 0, d, 1))
+
+    return reweight
+
+
+def _clean(
+    dirty: np.ndarray,
+    psf: np.ndarray,
+    mask: np.ndarray | None,
+    residual: Callable[[np.ndarray], np.ndarray],
+    niter: int,
+    gain: float,
+    threshold_sigma: float,
+    major_cycles: int,
+) -> tuple[np.ndarray, np.ndarray, int]:
+    """Model, residual and number of iterations. ``residual`` images the data minus a model."""
+    m = np.ones(dirty.shape, np.uint8) if mask is None else np.asarray(mask, np.uint8)
+    # The threshold follows the residual noise, which falls as sources are removed.
+    resid, model, done = dirty.copy(), np.zeros_like(dirty), 0
+    for cycle in range(max(1, major_cycles)):
+        limit = threshold_sigma * 1.4826 * np.median(np.abs(resid - np.median(resid)))
+        top = np.abs(resid[m > 0]).max() if m.any() else 0.0
+        if top <= limit or done >= niter:
+            break
+        # The last cycle goes down to the threshold
+        comp, resid, it = _kernels.hogbom(
+            resid, psf, m, gain, limit if cycle == major_cycles - 1 else max(limit, 0.2 * top), niter - done
+        )
+        model += comp
+        done += it
+        if major_cycles > 0:
+            resid = residual(model)
+    return model, resid, done
+
+
 def image_ms(
     path: str | Path | Sequence[str | Path],
     npix: int = 1024,
@@ -168,50 +249,19 @@ def image_ms(
     if weighting not in ("natural", "uniform", "briggs"):
         raise InvalidDataError("weighting must be natural, uniform or briggs.")
     paths = [Path(p) for p in ([path] if isinstance(path, (str, Path)) else path)]
-    if not paths:
-        raise InvalidDataError("No Measurement Set was given.")
-    metas = [msio.info(p) for p in paths]
-    pars = []
-    for p, meta in zip(paths, metas):
-        pars.append([i for i, c in enumerate(meta.corr) if c in ("XX", "YY", "RR", "LL", "I")])
-        if not pars[-1]:
-            raise InvalidDataError(f"{p} has no correlations that form Stokes I: {meta.corr}.")
-        if not np.allclose(meta.phase_center[field], metas[0].phase_center[field], atol=1e-6):
-            raise InvalidDataError(
-                f"{p} has another phase centre than {paths[0]}. Image them separately and make a mosaic."
-            )
-    meta = metas[0]
-    ra, dec = meta.phase_center[field]
+    metas, pars = _describe(paths, field)
     freqs = [m.freq[spw] for m in metas]
 
     def blocks():
         for p, par, freq in zip(paths, pars, freqs):
-            for b in msio.iter_blocks(p, column, spw, field, max_bytes):
-                g = b.good_weight[..., par]
-                ok = (g > 0).all(-1)  # Stokes I needs both parallel hands
-                v = np.where(ok, np.nan_to_num(b.vis[..., par]).mean(-1), 0)
-                var = np.where(ok, (1 / np.where(g > 0, g, 1)).sum(-1) / len(par) ** 2, np.inf)
-                yield b.uvw, freq, v, np.where(ok, 1 / var, 0.0)
+            for uvw, v, w in _stokes_i(msio.iter_blocks(p, column, spw, field, max_bytes), par):
+                yield uvw, freq, v, w
 
-    dens = None
-    if weighting != "natural":
-        dens = np.zeros(npix * npix)
-        tot = 0.0
-        for uvw, freq, _, w in blocks():
-            k = _uv_cell(uvw, freq, npix, cell_arcsec)
-            ok = k >= 0
-            dens += np.bincount(k[ok], w[ok], minlength=npix * npix)
-            tot += w.sum()
-        # Briggs: w / (1 + D f²), with f² = (5·10^-R)² / (Σ D² / Σ w); uniform: w / D
-        f2 = (5 * 10**-robust) ** 2 / (np.sum(dens**2) / tot) if weighting == "briggs" and tot > 0 else None
+    reweight = _weighting(blocks(), npix, cell_arcsec, weighting, robust)
 
     def weighted():
         for uvw, freq, v, w in blocks():
-            if dens is not None:
-                k = _uv_cell(uvw, freq, npix, cell_arcsec)
-                d = np.where(k >= 0, dens[np.maximum(k, 0)], 0)
-                w = np.where(k < 0, 0, w / (1 + d * f2) if f2 is not None else w / np.where(d > 0, d, 1))
-            yield uvw, freq, v, w
+            yield uvw, freq, v, reweight(uvw, freq, w)
 
     big = 2 * npix if niter else npix  # a full-size CLEAN subtraction needs a PSF twice the image size
     dirty, psf, sw = np.zeros((npix, npix)), np.zeros((big, big)), 0.0
@@ -223,21 +273,20 @@ def image_ms(
         raise InvalidDataError(f"{paths[0]}: all data are flagged or have zero weight.")
     dirty /= sw
     psf /= sw
-    peak = psf[big // 2, big // 2]
-    if abs(peak - 1) > 1e-3:
-        raise InvalidDataError(
-            f"The PSF peak is {peak:.5f} instead of 1; the gridding accuracy is too low for these data."
-        )
     c = big // 2
+    if abs(psf[c, c] - 1) > 1e-3:
+        raise InvalidDataError(
+            f"The PSF peak is {psf[c, c]:.5f} instead of 1; the gridding accuracy is too low for these data."
+        )
     beam = fit_beam(psf[c - npix // 2 : c + npix // 2, c - npix // 2 : c + npix // 2], cell_arcsec)
     h = fits.Header()
     if any(m.synthetic for m in metas):
         h["SYNTHET"] = (True, "synthetic data, not an observation")
-    h["TELESCOP"] = meta.telescope[:60]
+    h["TELESCOP"] = metas[0].telescope[:60]
     allf = np.concatenate(freqs)
     base = RadioImage(
         dirty,
-        make_wcs(ra, dec, npix, cell_arcsec),
+        make_wcs(*metas[0].phase_center[field], npix, cell_arcsec),
         h,
         beam,
         np.array([allf.mean()]),
@@ -248,34 +297,15 @@ def image_ms(
     )
     if niter <= 0:
         return QuickImage(base, psf, None, None, None, float(sw))
-    m = np.ones((npix, npix), np.uint8) if mask is None else np.asarray(mask, np.uint8)
-    # The threshold follows the residual noise, which falls as sources are removed.
-    resid, model, done = dirty.copy(), np.zeros_like(dirty), 0
-    for cycle in range(max(1, major_cycles)):
-        limit = threshold_sigma * 1.4826 * np.median(np.abs(resid - np.median(resid)))
-        top = np.abs(resid[m > 0]).max() if m.any() else 0.0
-        if top <= limit or done >= niter:
-            break
-        # The last cycle goes down to the threshold
-        comp, resid, it = _kernels.hogbom(
-            resid, psf, m, gain, limit if cycle == major_cycles - 1 else max(limit, 0.2 * top), niter - done
-        )
-        model += comp
-        done += it
-        if major_cycles > 0:
-            resid = np.zeros_like(dirty)
-            for uvw, freq, v, w in weighted():
-                resid += grid_image(
-                    uvw,
-                    freq,
-                    v - degrid(model, uvw, freq, cell_arcsec, accuracy, threads),
-                    w,
-                    npix,
-                    cell_arcsec,
-                    accuracy,
-                    threads,
-                )
-            resid /= sw
+
+    def residual(model):
+        out = np.zeros_like(dirty)
+        for uvw, freq, v, w in weighted():
+            left = v - degrid(model, uvw, freq, cell_arcsec, accuracy, threads)
+            out += grid_image(uvw, freq, left, w, npix, cell_arcsec, accuracy, threads)
+        return out / sw
+
+    model, resid, done = _clean(dirty, psf, mask, residual, niter, gain, threshold_sigma, major_cycles)
     from scipy.signal import fftconvolve
 
     restored = fftconvolve(model, gaussian_kernel(beam.covariance(), base.wcs), mode="same") + resid

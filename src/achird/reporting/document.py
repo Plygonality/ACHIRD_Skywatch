@@ -160,22 +160,33 @@ class Document:
         import matplotlib
 
         matplotlib.use("Agg")
-        import matplotlib.image as mpimg
-        import matplotlib.pyplot as plt
         from matplotlib.backends.backend_pdf import PdfPages
 
+        lines = self._pdf_lines()
+        per_page = 62
+        with PdfPages(path) as pdf:
+            for start in range(0, len(lines), per_page):
+                _text_page(pdf, lines[start : start + per_page])
+            for image, caption in (val for kind, val in self.blocks if kind == "img"):
+                if Path(image).exists():
+                    _figure_page(pdf, image, caption)
+            meta = pdf.infodict()
+            meta["Title"] = self.title
+            meta["Creator"] = f"ACHIRD {__version__}"
+        return path
+
+    def _pdf_lines(self) -> list[tuple[str, str]]:
+        """Everything but the figures as (style, line of text)."""
         lines: list[tuple[str, str]] = (
             [("title", self.title)]
             + [("warn", ln) for ln in textwrap.wrap(SCIENTIFIC_DISCLAIMER, 100)]
             + [("p", "")]
         )
-        images = []
         for kind, val in self.blocks:
             if kind.startswith("h"):
                 lines += [("p", ""), ("h", val)]
             elif kind in ("p", "warn"):
-                for ln in textwrap.wrap(val, 100) or [""]:
-                    lines.append((kind, ln))
+                lines += [(kind, ln) for ln in textwrap.wrap(val, 100) or [""]]
             elif kind == "kv":
                 for k, v in val.items():
                     for i, ln in enumerate(textwrap.wrap(f"{k}: {self._fmt(v)}", 100)):
@@ -183,46 +194,12 @@ class Document:
             elif kind == "table":
                 frame, ff, n = val
                 txt = frame.to_string(index=False, max_colwidth=22, float_format=ff.format)
-                for ln in txt.splitlines()[:45]:
-                    lines.append(("mono", ln[:120]))
+                lines += [("mono", ln[:120]) for ln in txt.splitlines()[:45]]
                 if n > min(len(frame), 44):
                     lines.append(("p", f"({n} rows in total; see CSV)"))
             elif kind == "img":
-                images.append(val)
                 lines.append(("p", f"[Figure: {val[1]} - see figure pages]"))
-        lines.append(("p", ""))
-        lines.append(("p", f"ACHIRD {__version__}. {AI_NOTE}"))
-        styles = {
-            "title": dict(size=14, weight="bold", family="sans-serif"),
-            "h": dict(size=11, weight="bold", family="sans-serif"),
-            "p": dict(size=8.5, family="sans-serif"),
-            "warn": dict(size=8.5, family="sans-serif", color="#b71c1c"),
-            "mono": dict(size=6.8, family="monospace"),
-        }
-        per_page = 62
-        with PdfPages(path) as pdf:
-            for start in range(0, len(lines), per_page):
-                fig = plt.figure(figsize=(8.27, 11.69))
-                y = 0.96
-                for kind, text in lines[start : start + per_page]:
-                    fig.text(0.06, y, text, va="top", **styles[kind])
-                    y -= 0.0148 if kind != "title" else 0.025
-                pdf.savefig(fig)
-                plt.close(fig)
-            for p, cap in images:
-                if not Path(p).exists():
-                    continue
-                fig = plt.figure(figsize=(8.27, 11.69))
-                ax = fig.add_axes((0.05, 0.12, 0.9, 0.8))
-                ax.imshow(mpimg.imread(p))
-                ax.axis("off")
-                fig.text(0.05, 0.08, "\n".join(textwrap.wrap(cap, 110)), fontsize=8, va="top")
-                pdf.savefig(fig)
-                plt.close(fig)
-            meta = pdf.infodict()
-            meta["Title"] = self.title
-            meta["Creator"] = f"ACHIRD {__version__}"
-        return path
+        return [*lines, ("p", ""), ("p", f"ACHIRD {__version__}. {AI_NOTE}")]
 
     def write(self, base: Path, stem: str, formats=("md", "html", "pdf")) -> dict[str, Path]:
         base.mkdir(parents=True, exist_ok=True)
@@ -236,3 +213,37 @@ class Document:
         if "pdf" in formats:
             out["pdf"] = self.pdf(base / f"{stem}.pdf")
         return out
+
+
+PDF_STYLES = {
+    "title": dict(size=14, weight="bold", family="sans-serif"),
+    "h": dict(size=11, weight="bold", family="sans-serif"),
+    "p": dict(size=8.5, family="sans-serif"),
+    "warn": dict(size=8.5, family="sans-serif", color="#b71c1c"),
+    "mono": dict(size=6.8, family="monospace"),
+}
+
+
+def _text_page(pdf, lines: list[tuple[str, str]]) -> None:
+    import matplotlib.pyplot as plt
+
+    fig = plt.figure(figsize=(8.27, 11.69))
+    y = 0.96
+    for style, text in lines:
+        fig.text(0.06, y, text, va="top", **PDF_STYLES[style])
+        y -= 0.0148 if style != "title" else 0.025
+    pdf.savefig(fig)
+    plt.close(fig)
+
+
+def _figure_page(pdf, image: Path, caption: str) -> None:
+    import matplotlib.image as mpimg
+    import matplotlib.pyplot as plt
+
+    fig = plt.figure(figsize=(8.27, 11.69))
+    ax = fig.add_axes((0.05, 0.12, 0.9, 0.8))
+    ax.imshow(mpimg.imread(image))
+    ax.axis("off")
+    fig.text(0.05, 0.08, "\n".join(textwrap.wrap(caption, 110)), fontsize=8, va="top")
+    pdf.savefig(fig)
+    plt.close(fig)

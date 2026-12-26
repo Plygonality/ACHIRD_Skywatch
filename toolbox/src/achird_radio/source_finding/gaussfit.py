@@ -9,8 +9,9 @@ estimator there. Neither includes calibration, clean bias or the flux scale.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
+from typing import NamedTuple
 
 import numpy as np
 from astropy import units as u
@@ -179,6 +180,123 @@ def fit_island(
     return best[1], best[2], best[3]
 
 
+class _Island(NamedTuple):
+    """The pixels of one island and its surroundings, as offsets in arcsec from the peak pixel."""
+
+    x0: int
+    y0: int
+    flux: np.ndarray
+    east: np.ndarray
+    north: np.ndarray
+    rms: float  # at the peak
+    at_edge: bool
+
+
+def _islands(
+    z: np.ndarray, rms: np.ndarray, cfg: FinderConfig, img: RadioImage, m: np.ndarray
+) -> Iterator[tuple[int, _Island]]:
+    """The islands with a peak above the detection threshold, with their labels. ``m`` is the pixel matrix."""
+    from scipy.ndimage import find_objects, label
+
+    with np.errstate(invalid="ignore"):
+        above = z > cfg.island_sigma * rms
+    lab, _ = label(above, np.ones((3, 3)))
+    ny, nx = z.shape
+    # The fit also uses the pixels within half a beam around the island. Without them the model could grow
+    # outside it.
+    pad = int(np.ceil(0.6 * img.require_beam().maj / np.sqrt(img.pixel_area)))
+    for k, sl in enumerate(find_objects(lab), 1):
+        core = lab[sl] == k
+        peak = np.where(core, z[sl], -np.inf)
+        j = np.unravel_index(int(np.argmax(peak)), core.shape)
+        y0, x0 = j[0] + sl[0].start, j[1] + sl[1].start
+        local = float(rms[y0, x0])
+        if not peak[j] > cfg.peak_sigma * local:
+            continue
+        (y1, y2), (x1, x2) = ((s.start, s.stop) for s in sl)  # the island touches all four sides
+        ys, xs = slice(max(0, y1 - pad), min(ny, y2 + pad)), slice(max(0, x1 - pad), min(nx, x2 + pad))
+        gy, gx = np.mgrid[ys, xs]
+        use = np.isfinite(z[ys, xs]) & ((lab[ys, xs] == 0) | (lab[ys, xs] == k))
+        dx, dy = gx[use] - x0, gy[use] - y0
+        e, n = m[0, 0] * dx + m[0, 1] * dy, m[1, 0] * dx + m[1, 1] * dy
+        edge = y1 == 0 or x1 == 0 or y2 == ny or x2 == nx or not np.isfinite(img.data[ys, xs]).all()
+        yield k, _Island(x0, y0, z[ys, xs][use], e, n, local, edge)
+
+
+def _component_errors(
+    peak: float, total: float, fit: Beam, propagated: np.ndarray | None, rms: float, beam: Beam, fixed: bool
+) -> dict[str, float]:
+    """Errors of one component: those of :func:`propagate_errors` where they exist, otherwise Condon's."""
+    er = condon_errors(peak, fit.maj, fit.min, fit.pa, rms, beam)
+    if fixed:
+        er.update(e_peak=rms, f_total=rms / peak, e_maj=0.0, e_min=0.0, e_pa=0.0)
+    if propagated is not None and np.isfinite(propagated).all():
+        q = propagated
+        er.update(e_peak=q[0], e_ra=q[1], e_dec=q[2], e_maj=q[3], e_min=q[4], e_pa=q[5])
+        er["f_total"] = q[0] / peak if fixed else q[6] / total
+    return er
+
+
+def _size_flag(fit: Beam, beam: Beam, er: dict[str, float], deconvolved: Beam | None) -> QualityFlag:
+    """Whether the size differs from the beam by more than the noise allows."""
+    area, tolerance = fit.maj * fit.min, 3 * np.hypot(er["e_maj"] / fit.maj, er["e_min"] / fit.min)
+    if area < beam.maj * beam.min * (1 - tolerance):  # a noise peak or an artefact
+        return QualityFlag.SMALLER_THAN_BEAM
+    if deconvolved and area > beam.maj * beam.min * (1 + tolerance):
+        return QualityFlag.RESOLVED
+    return QualityFlag(0)
+
+
+def _fit_components(
+    k: int, isl: _Island, cfg: FinderConfig, img: RadioImage, m: np.ndarray
+) -> Iterator[tuple]:
+    """Rows of the source table, without the name, for the Gaussians fitted to one island."""
+    beam, freq = img.require_beam(), img.require_freq()
+    ny, nx = img.data.shape
+    par, red, ok = fit_island(
+        isl.flux, isl.east, isl.north, isl.rms, beam, cfg.max_gauss, cfg.fix_shape, img.pixels_per_beam
+    )
+    comps = par.reshape(-1, 6)
+    errs = None
+    if len(isl.east) <= MAX_COVARIANCE_PIXELS:
+        try:
+            errs = propagate_errors(par, isl.east, isl.north, isl.rms, beam, cfg.fix_shape)
+        except (InvalidDataError, np.linalg.LinAlgError):
+            errs = None  # a degenerate component; it is dropped or flagged below
+    shared = QualityFlag.EDGE if isl.at_edge else QualityFlag(0)
+    shared |= QualityFlag.COMPLEX if len(comps) > 1 else QualityFlag(0)
+    shared |= QualityFlag.BAD_FIT if (not ok or red > 5) else QualityFlag(0)
+    inv = np.linalg.inv(m)
+    for ic, (a, e0, n0, l11, l21, l22) in enumerate(comps):
+        L = np.array([[l11, 0.0], [l21, l22]])
+        try:
+            fit = Beam.from_covariance(np.linalg.inv(L @ L.T))
+        except (InvalidDataError, np.linalg.LinAlgError):
+            continue
+        px, py = inv @ [e0, n0]
+        px, py = px + isl.x0, py + isl.y0
+        if not (-0.5 <= px <= nx - 0.5 and -0.5 <= py <= ny - 0.5) or fit.maj > 20 * beam.maj or a <= 0:
+            continue
+        ra, dec = (float(v) for v in img.wcs.pixel_to_world_values(px, py))
+        if cfg.fix_shape:
+            total, fit, dc = a, beam, None
+        else:
+            total, dc = a * fit.maj * fit.min / (beam.maj * beam.min), fit.deconvolve(beam)
+        er = _component_errors(
+            a, total, fit, None if errs is None else errs[ic], isl.rms, beam, cfg.fix_shape
+        )
+        flags = shared | (QualityFlag.LOW_SNR if a < 5 * isl.rms else QualityFlag(0))
+        flags |= _size_flag(fit, beam, er, dc)
+        yield (
+            *(ra % 360, dec, er["e_ra"], er["e_dec"]),
+            *(a, er["e_peak"], total, er["f_total"] * total),
+            *(fit.maj, fit.min, fit.pa, isl.rms, freq / 1e6),
+            *(er["e_maj"], er["e_min"], er["e_pa"]),
+            *((dc.maj, dc.min, dc.pa) if dc else (0.0, 0.0, 0.0)),
+            *(k, len(comps), int(flags), red),
+        )
+
+
 def find_sources(
     img: RadioImage,
     config: FinderConfig | None = None,
@@ -186,14 +304,13 @@ def find_sources(
     background: np.ndarray | None = None,
 ) -> Table:
     """Detect and fit sources in an image in Jy/beam. Returns a table in the standard source schema."""
-    from scipy.ndimage import find_objects, label
-
     cfg = config or FinderConfig()
     if img.is_cube:
         raise InvalidDataError("find_sources works on one plane.")
     if img.unit.lower().replace(" ", "") != "jy/beam":
         raise InvalidDataError(f"The image is in {img.unit!r}; convert it to Jy/beam first.")
-    beam, freq = img.require_beam(), img.require_freq()
+    beam = img.require_beam()
+    img.require_freq()  # fail before the noise map, which takes longest
     ppb = img.pixels_per_beam
     if ppb < cfg.min_pixels_per_beam:
         raise InvalidDataError(
@@ -206,123 +323,9 @@ def find_sources(
         bg, rms = rms_map(data, box)
         background = bg if background is None else background
     z = data - (0 if background is None else background)
-    with np.errstate(invalid="ignore"):
-        above = z > cfg.island_sigma * rms
-    lab, _ = label(above, np.ones((3, 3)))
     m = img.wcs.pixel_scale_matrix * 3600
-    ny, nx = data.shape
-    rows = []
-    for k, sl in enumerate(find_objects(lab), 1):
-        core = lab[sl] == k
-        peak = np.where(core, z[sl], -np.inf)
-        j = np.unravel_index(int(np.argmax(peak)), core.shape)
-        y0, x0 = j[0] + sl[0].start, j[1] + sl[1].start
-        local = float(rms[y0, x0])
-        if not peak[j] > cfg.peak_sigma * local:
-            continue
-        yy, xx = np.nonzero(core)
-        yy, xx = yy + sl[0].start, xx + sl[1].start
-        # The fit also uses the pixels within half a beam around the island. Without them the model could grow
-        # outside it.
-        pad = int(np.ceil(0.6 * beam.maj / np.sqrt(img.pixel_area)))
-        ys, xs = (
-            slice(max(0, yy.min() - pad), min(ny, yy.max() + pad + 1)),
-            slice(max(0, xx.min() - pad), min(nx, xx.max() + pad + 1)),
-        )
-        gy, gx = np.mgrid[ys, xs]
-        use = np.isfinite(z[ys, xs]) & ((lab[ys, xs] == 0) | (lab[ys, xs] == k))
-        dx, dy = gx[use] - x0, gy[use] - y0
-        e, n = m[0, 0] * dx + m[0, 1] * dy, m[1, 0] * dx + m[1, 1] * dy
-        edge = (
-            yy.min() == 0
-            or xx.min() == 0
-            or yy.max() == ny - 1
-            or xx.max() == nx - 1
-            or not np.isfinite(data[ys, xs]).all()
-        )
-        par, red, ok = fit_island(z[ys, xs][use], e, n, local, beam, cfg.max_gauss, cfg.fix_shape, ppb)
-        inv = np.linalg.inv(m)
-        comps = par.reshape(-1, 6)
-        errs = None
-        if len(e) <= MAX_COVARIANCE_PIXELS:
-            try:
-                errs = propagate_errors(par, e, n, local, beam, cfg.fix_shape)
-            except (InvalidDataError, np.linalg.LinAlgError):
-                errs = None  # a degenerate component; it is dropped or flagged below
-        for ic, (a, e0, n0, l11, l21, l22) in enumerate(comps):
-            L = np.array([[l11, 0.0], [l21, l22]])
-            try:
-                fit = Beam.from_covariance(np.linalg.inv(L @ L.T))
-            except (InvalidDataError, np.linalg.LinAlgError):
-                continue
-            px, py = inv @ [e0, n0]
-            px, py = px + x0, py + y0
-            if not (-0.5 <= px <= nx - 0.5 and -0.5 <= py <= ny - 0.5) or fit.maj > 20 * beam.maj or a <= 0:
-                continue
-            ra, dec = (float(v) for v in img.wcs.pixel_to_world_values(px, py))
-            if cfg.fix_shape:
-                total, fit = a, beam
-            else:
-                total = a * fit.maj * fit.min / (beam.maj * beam.min)
-            er = condon_errors(a, fit.maj, fit.min, fit.pa, local, beam)
-            if cfg.fix_shape:
-                er.update(e_peak=local, f_total=local / a, e_maj=0.0, e_min=0.0, e_pa=0.0)
-            if errs is not None and np.isfinite(errs[ic]).all():
-                q = errs[ic]
-                er.update(
-                    e_peak=q[0],
-                    e_ra=q[1],
-                    e_dec=q[2],
-                    e_maj=q[3],
-                    e_min=q[4],
-                    e_pa=q[5],
-                    f_total=q[0] / a if cfg.fix_shape else q[6] / total,
-                )
-            dc = None if cfg.fix_shape else fit.deconvolve(beam)
-            fl = QualityFlag(0)
-            fl |= QualityFlag.EDGE if edge else QualityFlag(0)
-            fl |= QualityFlag.COMPLEX if len(comps) > 1 else QualityFlag(0)
-            fl |= QualityFlag.BAD_FIT if (not ok or red > 5) else QualityFlag(0)
-            fl |= QualityFlag.LOW_SNR if a < 5 * local else QualityFlag(0)
-            # Smaller than the beam by more than the noise allows: a noise peak or an artefact
-            fl |= (
-                QualityFlag.SMALLER_THAN_BEAM
-                if fit.maj * fit.min
-                < beam.maj * beam.min * (1 - 3 * np.hypot(er["e_maj"] / fit.maj, er["e_min"] / fit.min))
-                else QualityFlag(0)
-            )
-            if dc and fit.maj * fit.min > beam.maj * beam.min * (
-                1 + 3 * np.hypot(er["e_maj"] / fit.maj, er["e_min"] / fit.min)
-            ):
-                fl |= QualityFlag.RESOLVED
-            rows.append(
-                (
-                    f"src{len(rows) + 1:05d}",
-                    ra % 360,
-                    dec,
-                    er["e_ra"],
-                    er["e_dec"],
-                    a,
-                    er["e_peak"],
-                    total,
-                    er["f_total"] * total,
-                    fit.maj,
-                    fit.min,
-                    fit.pa,
-                    local,
-                    freq / 1e6,
-                    er["e_maj"],
-                    er["e_min"],
-                    er["e_pa"],
-                    dc.maj if dc else 0.0,
-                    dc.min if dc else 0.0,
-                    dc.pa if dc else 0.0,
-                    k,
-                    len(comps),
-                    int(fl),
-                    red,
-                )
-            )
+    rows = [row for k, isl in _islands(z, rms, cfg, img, m) for row in _fit_components(k, isl, cfg, img, m)]
+    rows = [(f"src{i:05d}", *row) for i, row in enumerate(rows, 1)]
     names = [*(c.name for c in SOURCE_SCHEMA.columns), "fit_chi2"]
     units = [*(c.unit for c in SOURCE_SCHEMA.columns), None]
     t = Table(rows=rows or None, names=names, dtype=["U16"] + ["f8"] * 19 + ["i8", "i8", "i8", "f8"])

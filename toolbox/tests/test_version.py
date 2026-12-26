@@ -9,4 +9,6 @@ import achird_radio
 
 def test_one_version():
     assert achird_radio.__version__ == achird.__version__ == version("achird-radio")
-    assert f"achird=={achird.__version__}" in requires("achird-radio")  # so that pip cannot combine it with another ACHIRD
+    assert f"achird=={achird.__version__}" in requires(
+        "achird-radio"
+    )  # so that pip cannot combine it with another ACHIRD

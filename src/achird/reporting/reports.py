@@ -15,8 +15,13 @@ from achird.reporting.document import Document
 
 
 def _strip(report: dict) -> dict:
-    return json_safe({k: v for k, v in report.items()
-                      if not isinstance(v, (pd.DataFrame, np.ndarray)) and k != "celestial_wcs"})
+    return json_safe(
+        {
+            k: v
+            for k, v in report.items()
+            if not isinstance(v, (pd.DataFrame, np.ndarray)) and k != "celestial_wcs"
+        }
+    )
 
 
 def write_injection_report(report: dict, out: Path) -> dict[str, Path]:
@@ -34,9 +39,15 @@ def write_injection_report(report: dict, out: Path) -> dict[str, Path]:
     d.kv(report["settings"])
     d.h("Overall")
     ov = report["overall"]
-    d.kv({"recovered / injected": f"{ov['recovered']} / {ov['eligible']}", "completeness": ov["completeness"],
-          "Wilson 95%": ov["wilson_95"], "Clopper-Pearson 95%": ov["clopper_pearson_95"],
-          "flux at 50% completeness": report.get("flux_at_50pct_completeness")})
+    d.kv(
+        {
+            "recovered / injected": f"{ov['recovered']} / {ov['eligible']}",
+            "completeness": ov["completeness"],
+            "Wilson 95%": ov["wilson_95"],
+            "Clopper-Pearson 95%": ov["clopper_pearson_95"],
+            "flux at 50% completeness": report.get("flux_at_50pct_completeness"),
+        }
+    )
     d.image(paths["plot"], "Completeness versus injected flux with Wilson 95% intervals.")
     d.h("Completeness by flux bin")
     d.table(pd.DataFrame(report["completeness_by_flux"]))
@@ -44,7 +55,9 @@ def write_injection_report(report: dict, out: Path) -> dict[str, Path]:
     d.kv(report["positional_accuracy"] or {"status": "no recoveries"})
     d.h("Photometric accuracy")
     pa = report["photometric_accuracy"] or {}
-    d.kv({k: json.dumps(v) if isinstance(v, dict) else v for k, v in pa.items()} or {"status": "no recoveries"})
+    d.kv(
+        {k: json.dumps(v) if isinstance(v, dict) else v for k, v in pa.items()} or {"status": "no recoveries"}
+    )
     d.h("False positives")
     d.kv(report["false_positives"])
     d.h("Limitations")
@@ -57,8 +70,11 @@ def write_injection_report(report: dict, out: Path) -> dict[str, Path]:
 def write_timeseries_report(ts: dict, out: Path) -> dict[str, Path]:
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    paths = {"json": out / "timeseries.json", "lightcurve": out / "lightcurve_processed.csv",
-             "periodogram": out / "periodogram.csv"}
+    paths = {
+        "json": out / "timeseries.json",
+        "lightcurve": out / "lightcurve_processed.csv",
+        "periodogram": out / "periodogram.csv",
+    }
     write_json(paths["json"], _strip(ts))
     ts["frame"].to_csv(paths["lightcurve"], index=False)
     ts["periodogram"].to_csv(paths["periodogram"], index=False)
@@ -68,10 +84,29 @@ def write_timeseries_report(ts: dict, out: Path) -> dict[str, Path]:
     if lc.get("data_kind") != "OBSERVATION":
         d.warn(f"Data kind {lc.get('data_kind')}.")
     d.h("Light curve")
-    d.kv({k: lc.get(k) for k in ("observatory", "target", "sector", "band", "n_cadences", "n_good", "time_format",
-                                 "time_scale", "flux_unit", "flux_column", "data_kind")})
+    d.kv(
+        {
+            k: lc.get(k)
+            for k in (
+                "observatory",
+                "target",
+                "sector",
+                "band",
+                "n_cadences",
+                "n_good",
+                "time_format",
+                "time_scale",
+                "flux_unit",
+                "flux_column",
+                "data_kind",
+            )
+        }
+    )
     d.kv(ts["cleaning"] | ts["normalisation"] | ts["detrending"])
-    d.image(paths["plot"], "Top: normalised flux and trend (events shaded). Middle: Lomb-Scargle periodogram. Bottom: detrended flux folded on the BLS period.")
+    d.image(
+        paths["plot"],
+        "Top: normalised flux and trend (events shaded). Middle: Lomb-Scargle periodogram. Bottom: detrended flux folded on the BLS period.",
+    )
     d.h("Variability")
     d.kv(ts["variability"])
     d.h("Lomb-Scargle")
@@ -90,7 +125,11 @@ def write_timeseries_report(ts: dict, out: Path) -> dict[str, Path]:
 def write_spectrum_report(sp: dict, out: Path) -> dict[str, Path]:
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    paths = {"json": out / "spectrum.json", "lines": out / "lines.csv", "spectrum": out / "spectrum_processed.csv"}
+    paths = {
+        "json": out / "spectrum.json",
+        "lines": out / "lines.csv",
+        "spectrum": out / "spectrum_processed.csv",
+    }
     write_json(paths["json"], _strip(sp))
     rows = []
     for ln in sp["lines"]:
@@ -105,13 +144,42 @@ def write_spectrum_report(sp: dict, out: Path) -> dict[str, Path]:
     d = Document(f"ACHIRD spectrum analysis: {s.get('target') or s.get('file') or ''}")
     if s.get("data_kind") != "OBSERVATION":
         d.warn(f"Data kind {s.get('data_kind')}.")
-    d.kv({k: s.get(k) for k in ("observatory", "instrument", "target", "spectral_type", "spectral_unit", "flux_unit",
-                                "n_channels", "data_kind")})
-    d.kv(sp["continuum"] | {"noise": sp["noise_source"], "threshold [sigma]": sp["detection_threshold_sigma"]})
+    d.kv(
+        {
+            k: s.get(k)
+            for k in (
+                "observatory",
+                "instrument",
+                "target",
+                "spectral_type",
+                "spectral_unit",
+                "flux_unit",
+                "n_channels",
+                "data_kind",
+            )
+        }
+    )
+    d.kv(
+        sp["continuum"] | {"noise": sp["noise_source"], "threshold [sigma]": sp["detection_threshold_sigma"]}
+    )
     d.image(paths["plot"], "Spectrum with continuum; dotted lines mark detected features.")
     d.h("Detected features")
-    keep = [c for c in ("type", "centre", "centre_err", "fwhm", "peak_snr", "integrated_flux", "integrated_flux_err",
-                        "equivalent_width", "identification_candidates", "fit_status") if c in lines]
+    keep = [
+        c
+        for c in (
+            "type",
+            "centre",
+            "centre_err",
+            "fwhm",
+            "peak_snr",
+            "integrated_flux",
+            "integrated_flux_err",
+            "equivalent_width",
+            "identification_candidates",
+            "fit_status",
+        )
+        if c in lines
+    ]
     d.table(lines[keep] if len(lines) else lines)
     d.p(sp["identification_note"])
     d.p("Equivalent width convention: " + sp["equivalent_width_convention"])
@@ -129,7 +197,9 @@ def write_cube_report(mom: dict, out: Path) -> dict[str, Path]:
         paths[k] = out / f"{k}.fits"
         hdr = fits.Header()
         hdr["ASTKIND"] = mom["cube"].get("data_kind", "UNVERIFIED")
-        hdr["COMMENT"] = f"ACHIRD {k}; mask: {mom['mask_rule']}".replace("×", "x").encode("ascii", "replace").decode()
+        hdr["COMMENT"] = (
+            f"ACHIRD {k}; mask: {mom['mask_rule']}".replace("×", "x").encode("ascii", "replace").decode()
+        )
         wcs = mom.get("celestial_wcs")
         if wcs is not None:
             hdr.update(wcs.to_header())
@@ -137,10 +207,28 @@ def write_cube_report(mom: dict, out: Path) -> dict[str, Path]:
     write_json(out / "moments.json", _strip(mom))
     paths["plot"] = figures.moments_plot(mom, out / "moments.png")
     d = Document(f"ACHIRD cube moments: {mom['cube'].get('file') or ''}")
-    d.kv({k: mom["cube"].get(k) for k in ("observatory", "instrument", "shape_spectral_y_x", "spectral_type",
-                                          "brightness_unit", "data_kind")})
-    d.kv({"mask": mom["mask_rule"], "velocity": mom["velocity"], "moment0 unit": mom["moment0_unit"],
-          "pixels with signal": mom["n_pixels_with_signal"], "velocity range [km/s]": mom["velocity_range_kms"]})
+    d.kv(
+        {
+            k: mom["cube"].get(k)
+            for k in (
+                "observatory",
+                "instrument",
+                "shape_spectral_y_x",
+                "spectral_type",
+                "brightness_unit",
+                "data_kind",
+            )
+        }
+    )
+    d.kv(
+        {
+            "mask": mom["mask_rule"],
+            "velocity": mom["velocity"],
+            "moment0 unit": mom["moment0_unit"],
+            "pixels with signal": mom["n_pixels_with_signal"],
+            "velocity range [km/s]": mom["velocity_range_kms"],
+        }
+    )
     d.image(paths["plot"], "Moment 0 (integrated intensity), 1 (velocity), 2 (dispersion).")
     d.p(mom["note"])
     paths.update({f"report_{k}": v for k, v in d.write(out, "cube_report").items()})
@@ -150,24 +238,54 @@ def write_cube_report(mom: dict, out: Path) -> dict[str, Path]:
 def write_crossmatch_report(xm: dict, out: Path) -> dict[str, Path]:
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    paths = {"summary": out / "crossmatch_summary.csv", "counterparts": out / "crossmatch_counterparts.csv",
-             "json": out / "crossmatch.json"}
+    paths = {
+        "summary": out / "crossmatch_summary.csv",
+        "counterparts": out / "crossmatch_counterparts.csv",
+        "json": out / "crossmatch.json",
+    }
     xm["summary"].to_csv(paths["summary"], index=False)
     xm["counterparts"].to_csv(paths["counterparts"], index=False)
-    write_json(paths["json"], {"settings": xm["settings"], "queries": xm["queries"], "interpretation": xm["interpretation"]})
+    write_json(
+        paths["json"],
+        {"settings": xm["settings"], "queries": xm["queries"], "interpretation": xm["interpretation"]},
+    )
     d = Document("ACHIRD catalogue cross-match")
     d.p(xm["interpretation"])
     d.kv(xm["settings"])
     s = xm["summary"]
     if len(s):
         d.h("Status counts")
-        d.table(s.pivot_table(index="catalog", columns="status", values="n_within", aggfunc="size", fill_value=0).reset_index())
+        d.table(
+            s.pivot_table(
+                index="catalog", columns="status", values="n_within", aggfunc="size", fill_value=0
+            ).reset_index()
+        )
         d.h("Per candidate")
-        cols = [c for c in ("candidate_index", "catalog", "status", "coverage", "n_within", "match_id", "separation_arcsec",
-                            "norm_sep", "radius_arcsec", "p_chance", "pm_status", "note") if c in s]
+        cols = [
+            c
+            for c in (
+                "candidate_index",
+                "catalog",
+                "status",
+                "coverage",
+                "n_within",
+                "match_id",
+                "separation_arcsec",
+                "norm_sep",
+                "radius_arcsec",
+                "p_chance",
+                "pm_status",
+                "note",
+            )
+            if c in s
+        ]
         d.table(s[cols], max_rows=200)
     d.h("Catalogue references")
-    for cat, cit in s.drop_duplicates("catalog")[["catalog_name", "citation"]].itertuples(index=False) if len(s) and "citation" in s else []:
+    for cat, cit in (
+        s.drop_duplicates("catalog")[["catalog_name", "citation"]].itertuples(index=False)
+        if len(s) and "citation" in s
+        else []
+    ):
         d.p(f"• {cat}: {cit}")
     paths.update({f"report_{k}": v for k, v in d.write(out, "crossmatch_report").items()})
     return paths
@@ -182,9 +300,32 @@ def write_dossier(store, cid: str, out: Path, result=None) -> dict[str, Path]:
     d = Document(f"Candidate dossier {cid}")
     if c["data_kind"] != "OBSERVATION":
         d.warn(f"Source data kind: {c['data_kind']}.")
-    d.kv({k: c.get(k) for k in ("candidate_id", "designation", "status", "scientific_class", "ra", "dec", "x", "y",
-                                "source_file", "source_sha256", "observatory", "instrument", "filter", "data_kind",
-                                "anomaly_rank", "snr", "flags", "selection_reason", "created_utc")})
+    d.kv(
+        {
+            k: c.get(k)
+            for k in (
+                "candidate_id",
+                "designation",
+                "status",
+                "scientific_class",
+                "ra",
+                "dec",
+                "x",
+                "y",
+                "source_file",
+                "source_sha256",
+                "observatory",
+                "instrument",
+                "filter",
+                "data_kind",
+                "anomaly_rank",
+                "snr",
+                "flags",
+                "selection_reason",
+                "created_utc",
+            )
+        }
+    )
     d.p("The designation is internal to this ACHIRD catalogue and is not an IAU-registered name.")
     if result is not None:
         rows = result.candidates
@@ -223,8 +364,22 @@ def write_candidate_catalogue_report(store, out: Path) -> dict[str, Path]:
         d.h("By scientific class")
         d.table(df["scientific_class"].value_counts().rename_axis("scientific_class").reset_index())
         d.h("Candidates")
-        d.table(df[["candidate_id", "designation", "status", "scientific_class", "data_kind", "observatory", "anomaly_rank", "snr",
-                    "selection_reason"]], max_rows=300)
+        d.table(
+            df[
+                [
+                    "candidate_id",
+                    "designation",
+                    "status",
+                    "scientific_class",
+                    "data_kind",
+                    "observatory",
+                    "anomaly_rank",
+                    "snr",
+                    "selection_reason",
+                ]
+            ],
+            max_rows=300,
+        )
     d.p("Rejected candidates are kept with their reasons; statuses are workflow states, not discoveries.")
     paths.update({f"report_{k}": v for k, v in d.write(out, "candidate_catalogue").items()})
     return paths

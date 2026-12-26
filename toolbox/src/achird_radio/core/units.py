@@ -28,11 +28,23 @@ def pixels_per_beam(bmaj_arcsec, bmin_arcsec, pixel_area_arcsec2):
 
 
 def jybeam_to_kelvin(s_jybeam, freq_hz, bmaj_arcsec, bmin_arcsec):
-    return np.asarray(s_jybeam) * JY * C**2 / (2 * K_B * np.asarray(freq_hz) ** 2 * beam_solid_angle(bmaj_arcsec, bmin_arcsec))
+    return (
+        np.asarray(s_jybeam)
+        * JY
+        * C**2
+        / (2 * K_B * np.asarray(freq_hz) ** 2 * beam_solid_angle(bmaj_arcsec, bmin_arcsec))
+    )
 
 
 def kelvin_to_jybeam(t_k, freq_hz, bmaj_arcsec, bmin_arcsec):
-    return np.asarray(t_k) * 2 * K_B * np.asarray(freq_hz) ** 2 * beam_solid_angle(bmaj_arcsec, bmin_arcsec) / (JY * C**2)
+    return (
+        np.asarray(t_k)
+        * 2
+        * K_B
+        * np.asarray(freq_hz) ** 2
+        * beam_solid_angle(bmaj_arcsec, bmin_arcsec)
+        / (JY * C**2)
+    )
 
 
 def scale_flux(s, freq_from, freq_to, alpha):

@@ -16,5 +16,18 @@ from achird.candidates.store import (
     shared_db,
 )
 
-__all__ = ["CandidateStore", "EVIDENCE_KINDS", "TRANSITION_RULES", "Find", "candidate_id", "default_db", "designation", "from_table", "run_db", "shared_db",
-           "record_crossmatch", "record_inspection", "check_classification"]
+__all__ = [
+    "CandidateStore",
+    "EVIDENCE_KINDS",
+    "TRANSITION_RULES",
+    "Find",
+    "candidate_id",
+    "default_db",
+    "designation",
+    "from_table",
+    "run_db",
+    "shared_db",
+    "record_crossmatch",
+    "record_inspection",
+    "check_classification",
+]

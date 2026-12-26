@@ -22,7 +22,12 @@ from achird_radio.core.errors import AchirdError, InvalidDataError
 from achird_radio.workflows.common import read_json
 
 TOO_MANY = 200  # more finds than this in one run point to interference or bad images, and nothing can be deleted from the database
-_PULSE_CHECKS = {"candidates in time-reversed data", "pulse candidates", "DM error", "recovered part of the S/N"}
+_PULSE_CHECKS = {
+    "candidates in time-reversed data",
+    "pulse candidates",
+    "DM error",
+    "recovered part of the S/N",
+}
 
 
 def collect(work: str | Path) -> list[Find]:
@@ -34,20 +39,34 @@ def collect(work: str | Path) -> list[Find]:
         return []
     summary, given = read_json(work / "summary.json"), read_json(work / "data/input.json")
     synthetic = summary["data_kind"] == "SYNTHETIC"
-    sha = {Path(i["path"]).name if synthetic else i["path"]: i["sha256"] for i in read_json(work / "data/acquire.run.json")["inputs"]}
-    files = [_File(p, sha[Path(p).name if synthetic else p], synthetic) for p in [*given["images"], *given["beamformed"]]]
-    images, recordings = files[:len(given["images"])], files[len(given["images"]):]
-    return [*_transients(work, images, summary), *_variables(work, images, summary), *_pulses(work, recordings, summary)]
+    sha = {
+        Path(i["path"]).name if synthetic else i["path"]: i["sha256"]
+        for i in read_json(work / "data/acquire.run.json")["inputs"]
+    }
+    files = [
+        _File(p, sha[Path(p).name if synthetic else p], synthetic)
+        for p in [*given["images"], *given["beamformed"]]
+    ]
+    images, recordings = files[: len(given["images"])], files[len(given["images"]) :]
+    return [
+        *_transients(work, images, summary),
+        *_variables(work, images, summary),
+        *_pulses(work, recordings, summary),
+    ]
 
 
-def register(work: str | Path, db: str | Path | None = None, everything: bool = False) -> tuple[list[tuple[str, bool]], str]:
+def register(
+    work: str | Path, db: str | Path | None = None, everything: bool = False
+) -> tuple[list[tuple[str, bool]], str]:
     """Add the finds of a run to the database: by default the one that all ACHIRD tools share, and for simulated data one in the folder of the run.
     Returns ``(ID, True if new)`` for each, and the database."""
     finds = collect(work)
     db = str(db or run_db(work, read_json(Path(work) / "summary.json")["data_kind"] == "SYNTHETIC"))
     if len(finds) > TOO_MANY and not everything:
-        raise InvalidDataError(f"{len(finds)} candidates in one run are probably interference or bad images, so they were not added: nothing can be deleted from the database. "
-                               f"To add them anyway: achird radio candidates {work} --all")
+        raise InvalidDataError(
+            f"{len(finds)} candidates in one run are probably interference or bad images, so they were not added: nothing can be deleted from the database. "
+            f"To add them anyway: achird radio candidates {work} --all"
+        )
     if not finds:
         return [], db
     try:
@@ -58,7 +77,10 @@ def register(work: str | Path, db: str | Path | None = None, everything: bool = 
 
 def _run_id(work: str | Path) -> str:
     """The same for a run that was only reported again, and different when a search ran again."""
-    return "radio:transient_timedomain:" + "/".join(read_json(Path(work) / p)["finished_utc"] for p in ("images/images.run.json", "pulses/pulses.run.json"))
+    return "radio:transient_timedomain:" + "/".join(
+        read_json(Path(work) / p)["finished_utc"]
+        for p in ("images/images.run.json", "pulses/pulses.run.json")
+    )
 
 
 class _File:
@@ -66,7 +88,9 @@ class _File:
 
     def __init__(self, path: str, sha: str, synthetic: bool) -> None:
         self.name, self.sha = Path(path).name, sha
-        self.kind = classify_kind(read_acquisition_record(Path(path), sha), synthetic=synthetic, observatory="radio")[0]
+        self.kind = classify_kind(
+            read_acquisition_record(Path(path), sha), synthetic=synthetic, observatory="radio"
+        )[0]
         self.telescope = self.instrument = self.band = ""
         self.pointing: dict[str, Any] = {}
         self.start_mjd: float | None = None
@@ -84,7 +108,10 @@ class _File:
             if fb.synthetic:
                 self.kind = DataKind.SYNTHETIC
             self.telescope = f"SIGPROC telescope {h['telescope_id']}" if h.get("telescope_id") else ""
-            self.band, self.start_mjd = f"{(fb.freq.min() + fb.freq.max()) / 2:.0f} MHz", fb.tstart_mjd or None
+            self.band, self.start_mjd = (
+                f"{(fb.freq.min() + fb.freq.max()) / 2:.0f} MHz",
+                fb.tstart_mjd or None,
+            )
             self.pointing = {k: h[k] for k in ("src_raj", "src_dej") if k in h}
             return
         h = fits.getheader(path)
@@ -94,7 +121,9 @@ class _File:
         if "STT_IMJD" in h:  # a PSRFITS recording
             self.instrument = self.instrument or str(h.get("FRONTEND", "") or "").strip()
             self.band = f"{float(h['OBSFREQ']):.0f} MHz" if h.get("OBSFREQ") else ""
-            self.start_mjd = float(h["STT_IMJD"]) + (float(h.get("STT_SMJD", 0)) + float(h.get("STT_OFFS", 0))) / 86400
+            self.start_mjd = (
+                float(h["STT_IMJD"]) + (float(h.get("STT_SMJD", 0)) + float(h.get("STT_OFFS", 0))) / 86400
+            )
             self.pointing = {k: h[k] for k in ("RA", "DEC") if k in h}
         else:
             from achird_radio.core.image import read_image
@@ -104,15 +133,24 @@ class _File:
 
 
 def _rows(path: Path) -> list[dict[str, Any]]:
-    return [dict(zip(t.colnames, r)) for t in [Table.read(path)] for r in t.filled(np.nan) if len(t)] if path.is_file() else []
+    return (
+        [dict(zip(t.colnames, r)) for t in [Table.read(path)] for r in t.filled(np.nan) if len(t)]
+        if path.is_file()
+        else []
+    )
 
 
 def _checks(summary: dict[str, Any], pulses: bool) -> tuple[str, tuple[str, str, Any]]:
     """Flags for the checks of this search that failed, and all of them as evidence."""
     c = [x for x in summary["checks"] if (x["name"] in _PULSE_CHECKS) == pulses]
-    failed, missing = [x["name"] for x in c if x["ran"] and not x["passed"]], [x["name"] for x in c if not x["ran"]]
+    failed, missing = (
+        [x["name"] for x in c if x["ran"] and not x["passed"]],
+        [x["name"] for x in c if not x["ran"]],
+    )
     text = f"Checks of the workflow run: {len(c) - len(failed) - len(missing)} passed, {len(failed)} failed, {len(missing)} could not run"
-    return "; ".join([*(f"failed check: {n}" for n in failed), *(f"check could not run: {n}" for n in missing)]), ("other", text, {"checks": c, "workflow_status": summary["status"]})
+    return "; ".join(
+        [*(f"failed check: {n}" for n in failed), *(f"check could not run: {n}" for n in missing)]
+    ), ("other", text, {"checks": c, "workflow_status": summary["status"]})
 
 
 def _transients(work: Path, images: list[_File], summary: dict[str, Any]) -> list[Find]:
@@ -120,10 +158,26 @@ def _transients(work: Path, images: list[_File], summary: dict[str, Any]) -> lis
     out = []
     for r in _rows(work / "images/transient_candidates.ecsv"):
         f = images[int(r["epoch"])]
-        out.append(Find(
-            key=f"transient:{r['ra']:.4f}:{r['dec']:.4f}", source_file=f.name, source_sha256=f.sha, data_kind=f.kind, ra=r["ra"], dec=r["dec"], snr=r["snr"], observatory=f.telescope, instrument=f.instrument, filter=f.band,
-            reason=f"Not in the reference catalogue, seen in {int(r['n_epochs_detected'])} of {len(images)} epochs: {r['snr']:.1f} sigma, {r['peak_flux'] * 1e3:.2f} mJy/beam at MJD {r['mjd']:.3f}",
-            flags="; ".join(x for x in (flags, f"source fit flag {int(r['flag'])}" if r["flag"] else "") if x), row=r, evidence=[evidence]))
+        out.append(
+            Find(
+                key=f"transient:{r['ra']:.4f}:{r['dec']:.4f}",
+                source_file=f.name,
+                source_sha256=f.sha,
+                data_kind=f.kind,
+                ra=r["ra"],
+                dec=r["dec"],
+                snr=r["snr"],
+                observatory=f.telescope,
+                instrument=f.instrument,
+                filter=f.band,
+                reason=f"Not in the reference catalogue, seen in {int(r['n_epochs_detected'])} of {len(images)} epochs: {r['snr']:.1f} sigma, {r['peak_flux'] * 1e3:.2f} mJy/beam at MJD {r['mjd']:.3f}",
+                flags="; ".join(
+                    x for x in (flags, f"source fit flag {int(r['flag'])}" if r["flag"] else "") if x
+                ),
+                row=r,
+                evidence=[evidence],
+            )
+        )
     return out
 
 
@@ -137,12 +191,29 @@ def _variables(work: Path, images: list[_File], summary: dict[str, Any]) -> list
     first = images[0]
     out = []
     for r in rows:
-        lc = [{k: p[k] for k in ("mjd", "flux_jy", "e_flux_jy")} for p in curves if p["source_id"] == r["source_id"]]
-        out.append(Find(
-            key=f"variable:{r['ra']:.4f}:{r['dec']:.4f}", source_file=f"{len(images)} images, {images[0].name} to {images[-1].name}", source_sha256=hashlib.sha256("".join(sorted(f.sha for f in images)).encode()).hexdigest(), data_kind=kind,
-            ra=r["ra"], dec=r["dec"], snr=r["max_snr"], observatory=first.telescope, instrument=first.instrument, filter=first.band, flags=flags, row=r,
-            reason=f"Brightness varies by {100 * r['m_debiased']:.0f} percent (modulation index) over {int(r['n_epoch'])} epochs, reduced chi-squared {r['eta']:.1f}",
-            evidence=[evidence, ("time_domain", f"Light curve of {len(lc)} epochs", {"light_curve": lc})]))
+        lc = [
+            {k: p[k] for k in ("mjd", "flux_jy", "e_flux_jy")}
+            for p in curves
+            if p["source_id"] == r["source_id"]
+        ]
+        out.append(
+            Find(
+                key=f"variable:{r['ra']:.4f}:{r['dec']:.4f}",
+                source_file=f"{len(images)} images, {images[0].name} to {images[-1].name}",
+                source_sha256=hashlib.sha256("".join(sorted(f.sha for f in images)).encode()).hexdigest(),
+                data_kind=kind,
+                ra=r["ra"],
+                dec=r["dec"],
+                snr=r["max_snr"],
+                observatory=first.telescope,
+                instrument=first.instrument,
+                filter=first.band,
+                flags=flags,
+                row=r,
+                reason=f"Brightness varies by {100 * r['m_debiased']:.0f} percent (modulation index) over {int(r['n_epoch'])} epochs, reduced chi-squared {r['eta']:.1f}",
+                evidence=[evidence, ("time_domain", f"Light curve of {len(lc)} epochs", {"light_curve": lc})],
+            )
+        )
     return out
 
 
@@ -152,10 +223,29 @@ def _pulses(work: Path, recordings: list[_File], summary: dict[str, Any]) -> lis
     for r in _rows(work / "pulses/pulses.ecsv"):
         same = [f for f in recordings if f.name == r["file"]]
         if len(same) != 1:
-            raise InvalidDataError(f"{len(same)} of the recordings are called {r['file']}, so it is not clear in which one the pulse is. Give them different names.")
+            raise InvalidDataError(
+                f"{len(same)} of the recordings are called {r['file']}, so it is not clear in which one the pulse is. Give them different names."
+            )
         f = same[0]
-        row = {**r, "pointing": f.pointing, "mjd": f.start_mjd + float(r["time_s"]) / 86400 if f.start_mjd else None}
-        out.append(Find(  # without coordinates: only the pointing is known, and the beam is wide
-            key=f"pulse:{r['time_s']:.3f}:{r['dm']:.1f}", source_file=f.name, source_sha256=f.sha, data_kind=f.kind, snr=r["snr"], observatory=f.telescope, instrument=f.instrument, filter=f.band, flags=flags, row=row, evidence=[evidence],
-            reason=f"Short radio pulse {r['time_s']:.3f} s into the recording: {r['snr']:.1f} sigma, dispersion measure {r['dm']:.1f} pc/cm3, {r['width_s'] * 1e3:.1f} ms wide"))
+        row = {
+            **r,
+            "pointing": f.pointing,
+            "mjd": f.start_mjd + float(r["time_s"]) / 86400 if f.start_mjd else None,
+        }
+        out.append(
+            Find(  # without coordinates: only the pointing is known, and the beam is wide
+                key=f"pulse:{r['time_s']:.3f}:{r['dm']:.1f}",
+                source_file=f.name,
+                source_sha256=f.sha,
+                data_kind=f.kind,
+                snr=r["snr"],
+                observatory=f.telescope,
+                instrument=f.instrument,
+                filter=f.band,
+                flags=flags,
+                row=row,
+                evidence=[evidence],
+                reason=f"Short radio pulse {r['time_s']:.3f} s into the recording: {r['snr']:.1f} sigma, dispersion measure {r['dm']:.1f} pc/cm3, {r['width_s'] * 1e3:.1f} ms wide",
+            )
+        )
     return out

@@ -77,8 +77,12 @@ class AnalysisResult:
         return write_analysis_outputs(self, Path(output_dir), n_cutouts=cutouts)
 
 
-def analyze(source: Observation | str | Path, config: AnalysisConfig | None = None,
-            output_dir: str | Path | None = None, adapter: str | None = None) -> AnalysisResult:
+def analyze(
+    source: Observation | str | Path,
+    config: AnalysisConfig | None = None,
+    output_dir: str | Path | None = None,
+    adapter: str | None = None,
+) -> AnalysisResult:
     """Run the image pipeline on an Observation or a file path."""
     config = config or AnalysisConfig()
     if not isinstance(source, Observation):
@@ -103,7 +107,14 @@ def analyze(source: Observation | str | Path, config: AnalysisConfig | None = No
     pre.deblend = config.deblend
     segm = detect(image, mask, bkg.rms, pre)
     if segm is not None and config.refine_background:
-        bkg = estimate_background(obs.science, mask, config.background_box, source_mask=segm.make_source_mask(size=5) if hasattr(segm, "make_source_mask") else np.asarray(segm.data) > 0)
+        bkg = estimate_background(
+            obs.science,
+            mask,
+            config.background_box,
+            source_mask=segm.make_source_mask(size=5)
+            if hasattr(segm, "make_source_mask")
+            else np.asarray(segm.data) > 0,
+        )
         image = subtract_background(obs.science, bkg)
         segm = detect(image, mask, bkg.rms, pre)
 
@@ -115,14 +126,18 @@ def analyze(source: Observation | str | Path, config: AnalysisConfig | None = No
         measured, psf_info = measure_psf_fwhm(first, obs.pixel_scale_or_none())
         measured_px = psf_info.get("fwhm_px")
         if measured_px:
-            final = settings_for(obs, config.threshold_sigma, config.n_pixels, None, measured_fwhm_px=measured_px)
+            final = settings_for(
+                obs, config.threshold_sigma, config.n_pixels, None, measured_fwhm_px=measured_px
+            )
             final.deblend = config.deblend
             if abs(final.kernel_fwhm_px - (pre.kernel_fwhm_px or 0)) / final.kernel_fwhm_px > 0.1:
                 segm = detect(image, mask, bkg.rms, final)
     psf_fwhm_px = measured_px or obs.resolution_fwhm_px() or final.kernel_fwhm_px
 
     if segm is None:
-        catalog = pd.DataFrame(columns=["label", "x_centroid", "y_centroid", "segment_flux", "snr", "ra", "dec"])
+        catalog = pd.DataFrame(
+            columns=["label", "x_centroid", "y_centroid", "segment_flux", "snr", "ra", "dec"]
+        )
         cat_meta = {"snr_estimator": None, "flux_unit": obs.unit}
         anomaly_info = {"status": "NOT_SCORED: no detections"}
         candidates = catalog.copy()
@@ -130,7 +145,9 @@ def analyze(source: Observation | str | Path, config: AnalysisConfig | None = No
     else:
         catalog, cat_meta = build_catalog(obs, image, segm, mask, bkg.rms, psf_fwhm_px)
         catalog, anomaly_info = score(catalog, config.anomaly)
-        candidates = select_candidates(catalog, config.anomaly) if "anomaly_rank" in catalog else catalog.iloc[0:0]
+        candidates = (
+            select_candidates(catalog, config.anomaly) if "anomaly_rank" in catalog else catalog.iloc[0:0]
+        )
     logger.info("Detected %d sources; %d selected as candidates.", len(catalog), len(candidates))
 
     record = {

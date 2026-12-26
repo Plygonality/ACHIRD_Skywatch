@@ -29,7 +29,14 @@ def offset(a: Table, b: Table, radius_arcsec: float, n_boot: int = 500, seed: in
     m = match(a, b, radius_arcsec, max(120.0, 4 * radius_arcsec))
     if len(m) < 10:
         raise InvalidDataError(f"Only {len(m)} matches; an offset needs at least 10.")
-    d = np.array([x.arcsec for x in coords(a)[np.asarray(m["index_a"])].spherical_offsets_to(coords(b)[np.asarray(m["index_b"])])]).T
+    d = np.array(
+        [
+            x.arcsec
+            for x in coords(a)[np.asarray(m["index_a"])].spherical_offsets_to(
+                coords(b)[np.asarray(m["index_b"])]
+            )
+        ]
+    ).T
     med = np.median(d, 0)
     r = np.random.default_rng(seed)
     bt = np.std([np.median(d[r.integers(0, len(d), len(d))], 0) for _ in range(n_boot)], 0, ddof=1)

@@ -1,7 +1,7 @@
 import secrets, tomllib
 from pathlib import Path
 
-TEMPLATE = '''# transient-hunter settings
+TEMPLATE = """# transient-hunter settings
 [search]
 programs = [1049, 1095]   # MAST programme IDs to watch. [] = every programme (much heavier)
 filters = []              # e.g. ["F062", "F158"]. [] = all imaging filters
@@ -30,7 +30,7 @@ db = ""                   # "" = the database that all ACHIRD tools share
 user_id = 0               # number shown on your TNS account page (not a password)
 user_name = ""            # your TNS user name
 reporter = "Emil van Dam (independent)"
-'''
+"""
 
 DEFAULTS = tomllib.loads(TEMPLATE.replace("{topic}", ""))
 

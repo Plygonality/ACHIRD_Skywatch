@@ -15,10 +15,14 @@ def poisson_interval(n: np.ndarray, confidence: float = 0.6827) -> tuple[np.ndar
     from scipy.stats import chi2
 
     n, a = np.asarray(n, float), 1 - confidence
-    return np.where(n > 0, chi2.ppf(a / 2, 2 * np.maximum(n, 1e-9)) / 2, 0.0), chi2.ppf(1 - a / 2, 2 * n + 2) / 2
+    return np.where(n > 0, chi2.ppf(a / 2, 2 * np.maximum(n, 1e-9)) / 2, 0.0), chi2.ppf(
+        1 - a / 2, 2 * n + 2
+    ) / 2
 
 
-def visibility_area(rms: np.ndarray, pixel_area_arcsec2: float, threshold_sigma: float = 5.0) -> Callable[[np.ndarray], np.ndarray]:
+def visibility_area(
+    rms: np.ndarray, pixel_area_arcsec2: float, threshold_sigma: float = 5.0
+) -> Callable[[np.ndarray], np.ndarray]:
     """Area (deg²) over which a point source of a given flux density (same unit as ``rms``) exceeds the detection threshold."""
     r = np.sort(np.asarray(rms, float)[np.isfinite(rms)]) * threshold_sigma
 
@@ -28,7 +32,13 @@ def visibility_area(rms: np.ndarray, pixel_area_arcsec2: float, threshold_sigma:
     return area
 
 
-def source_counts(flux_jy: np.ndarray, area: Callable[[np.ndarray], np.ndarray] | float, bins: np.ndarray, completeness: Callable[[np.ndarray], np.ndarray] | None = None, min_completeness: float = 0.5) -> Table:
+def source_counts(
+    flux_jy: np.ndarray,
+    area: Callable[[np.ndarray], np.ndarray] | float,
+    bins: np.ndarray,
+    completeness: Callable[[np.ndarray], np.ndarray] | None = None,
+    min_completeness: float = 0.5,
+) -> Table:
     """Euclidean-normalised differential counts ``S^2.5 dN/dS`` in Jy^1.5 sr⁻¹, with Poisson errors.
 
     Every source gets the weight ``1/(area × completeness)`` at its own flux. Bins whose completeness is below ``min_completeness`` are NaN, because the correction then dominates. No correction is made for Eddington bias, for resolved sources that are missed
@@ -52,7 +62,9 @@ def source_counts(flux_jy: np.ndarray, area: Callable[[np.ndarray], np.ndarray] 
         l, h = poisson_interval(n)
         f = mid**2.5 / (hi - lo) / eff / sr
         rows.append((mid, lo, hi, n, cm, n * f, (n - l) * f, (h - n) * f))
-    t = Table(rows=rows, names=("flux", "flux_lo", "flux_hi", "n", "completeness", "counts", "e_minus", "e_plus"))
+    t = Table(
+        rows=rows, names=("flux", "flux_lo", "flux_hi", "n", "completeness", "counts", "e_minus", "e_plus")
+    )
     for x in ("flux", "flux_lo", "flux_hi"):
         t[x].unit = "Jy"
     for x in ("counts", "e_minus", "e_plus"):
@@ -60,8 +72,19 @@ def source_counts(flux_jy: np.ndarray, area: Callable[[np.ndarray], np.ndarray] 
     return t
 
 
-def luminosity_function(lum: np.ndarray, z: np.ndarray, flux_limit_jy: float, freq_obs: float, freq_rest: float, alpha: np.ndarray | float, area_deg2: float, z_range: tuple[float, float], bins_log10: np.ndarray,
-                        cosmology=None, completeness: Callable[[np.ndarray], np.ndarray] | None = None) -> Table:
+def luminosity_function(
+    lum: np.ndarray,
+    z: np.ndarray,
+    flux_limit_jy: float,
+    freq_obs: float,
+    freq_rest: float,
+    alpha: np.ndarray | float,
+    area_deg2: float,
+    z_range: tuple[float, float],
+    bins_log10: np.ndarray,
+    cosmology=None,
+    completeness: Callable[[np.ndarray], np.ndarray] | None = None,
+) -> Table:
     """Luminosity function per dex (Mpc⁻³ dex⁻¹) with the 1/Vmax method (Schmidt 1968) for a radio flux limit.
 
     Assumes no evolution within ``z_range``; ``v_over_vmax`` tests that and should average 0.5. Any optical limit of the redshift survey is not included and would make Vmax too large.
@@ -95,7 +118,17 @@ def luminosity_function(lum: np.ndarray, z: np.ndarray, flux_limit_jy: float, fr
         p, d = phi[k].sum() / (hi - lo), hi - lo
         l, h = poisson_interval(n)
         eff = np.sqrt((phi[k] ** 2).sum()) / d if n else np.nan
-        rows.append(((lo + hi) / 2, n, p, p * (n - l) / n if n else np.nan, p * (h - n) / n if n else np.nan, eff, np.nanmean(v1[k]) if n else np.nan))
+        rows.append(
+            (
+                (lo + hi) / 2,
+                n,
+                p,
+                p * (n - l) / n if n else np.nan,
+                p * (h - n) / n if n else np.nan,
+                eff,
+                np.nanmean(v1[k]) if n else np.nan,
+            )
+        )
     return Table(rows=rows, names=("log_lum", "n", "phi", "e_minus", "e_plus", "e_weights", "v_over_vmax"))
 
 

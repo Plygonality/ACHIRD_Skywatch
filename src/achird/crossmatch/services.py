@@ -37,7 +37,9 @@ _LAST_CALL: dict[str, float] = {}
 
 
 def cache_dir() -> Path:
-    base = os.environ.get("ACHIRD_CACHE_DIR") or os.environ.get("ASTRON_CACHE_DIR")  # the second is its name before the software was renamed
+    base = os.environ.get("ACHIRD_CACHE_DIR") or os.environ.get(
+        "ASTRON_CACHE_DIR"
+    )  # the second is its name before the software was renamed
     root = Path(base) if base else Path.home() / ".achird" / "cache"
     path = root / "catalogs"
     path.mkdir(parents=True, exist_ok=True)
@@ -61,8 +63,9 @@ def _vizier_fetch(spec: CatalogSpec, ra: float, dec: float, radius_arcsec: float
         raise OptionalDependencyError("astroquery", "archives", "catalogue cross-matching") from exc
     _throttle("vizier")
     viz = Vizier(columns=["**"], row_limit=VIZIER_ROW_LIMIT)
-    result = viz.query_region(SkyCoord(ra, dec, unit="deg", frame="icrs"), radius=radius_arcsec * u.arcsec,
-                              catalog=spec.catalog_id)
+    result = viz.query_region(
+        SkyCoord(ra, dec, unit="deg", frame="icrs"), radius=radius_arcsec * u.arcsec, catalog=spec.catalog_id
+    )
     if len(result) == 0:
         return None  # empty field
     table = result[0]
@@ -100,8 +103,15 @@ def _cache_key(spec: CatalogSpec, ra: float, dec: float, radius: float) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:24]
 
 
-def cached_fetch(spec: CatalogSpec, ra: float, dec: float, radius_arcsec: float,
-                 fetcher: Fetcher | None = None, use_cache: bool = True, refresh: bool = False):
+def cached_fetch(
+    spec: CatalogSpec,
+    ra: float,
+    dec: float,
+    radius_arcsec: float,
+    fetcher: Fetcher | None = None,
+    use_cache: bool = True,
+    refresh: bool = False,
+):
     """Return (table or None, provenance dict). Raises on query failure."""
     key = _cache_key(spec, ra, dec, radius_arcsec)
     path = cache_dir() / f"{spec.key}_{key}.ecsv" if use_cache and fetcher is None else None
@@ -116,9 +126,18 @@ def cached_fetch(spec: CatalogSpec, ra: float, dec: float, radius_arcsec: float,
             return Table.read(path, format="ascii.ecsv"), {**meta, "from_cache": True}
     table = (fetcher or live_fetch)(spec, ra, dec, radius_arcsec)
     rows = 0 if table is None else len(table)
-    meta = {"catalog": spec.key, "service": spec.service if fetcher is None else "injected_fetcher",
-            "catalog_id": spec.catalog_id, "ra": ra, "dec": dec, "radius_arcsec": radius_arcsec,
-            "rows": rows, "utc": utc_now(), "astroquery": package_version("astroquery"), "from_cache": False}
+    meta = {
+        "catalog": spec.key,
+        "service": spec.service if fetcher is None else "injected_fetcher",
+        "catalog_id": spec.catalog_id,
+        "ra": ra,
+        "dec": dec,
+        "radius_arcsec": radius_arcsec,
+        "rows": rows,
+        "utc": utc_now(),
+        "astroquery": package_version("astroquery"),
+        "from_cache": False,
+    }
     if path:
         if rows:
             from astropy.table import Table
@@ -132,11 +151,19 @@ def cached_fetch(spec: CatalogSpec, ra: float, dec: float, radius_arcsec: float,
     return table, meta
 
 
-def crossmatch(candidates: pd.DataFrame, catalogs=DEFAULT_CATALOGS, *, obs_epoch: float | None = None,
-               settings: MatchSettings | None = None, field_radius_arcsec: float = 60.0,
-               fetcher: Fetcher | None = None, local_tables: dict[str, Any] | None = None,
-               use_cache: bool = True, refresh: bool = False, max_candidates: int = 200
-               ) -> dict[str, Any]:
+def crossmatch(
+    candidates: pd.DataFrame,
+    catalogs=DEFAULT_CATALOGS,
+    *,
+    obs_epoch: float | None = None,
+    settings: MatchSettings | None = None,
+    field_radius_arcsec: float = 60.0,
+    fetcher: Fetcher | None = None,
+    local_tables: dict[str, Any] | None = None,
+    use_cache: bool = True,
+    refresh: bool = False,
+    max_candidates: int = 200,
+) -> dict[str, Any]:
     """Cross-match candidates (``ra``, ``dec``, ``pos_err_arcsec`` columns) against catalogues.
 
     One cone of ``field_radius_arcsec`` is queried per candidate per catalogue
@@ -146,8 +173,10 @@ def crossmatch(candidates: pd.DataFrame, catalogs=DEFAULT_CATALOGS, *, obs_epoch
     settings = settings or MatchSettings()
     local_tables = local_tables or {}
     if len(candidates) > max_candidates:
-        raise ArchiveError(f"{len(candidates)} candidates exceed max_candidates={max_candidates}; "
-                           "select candidates first or raise the limit deliberately (rate limits apply).")
+        raise ArchiveError(
+            f"{len(candidates)} candidates exceed max_candidates={max_candidates}; "
+            "select candidates first or raise the limit deliberately (rate limits apply)."
+        )
     summaries, cps, queries = [], [], []
     for item in catalogs:
         spec = item if isinstance(item, CatalogSpec) else get_spec(item)
@@ -169,8 +198,12 @@ def crossmatch(candidates: pd.DataFrame, catalogs=DEFAULT_CATALOGS, *, obs_epoch
                     raise
                 except Exception as exc:  # noqa: BLE001 - recorded as QUERY_FAILED, never as NO_MATCH
                     errors[idx] = f"{type(exc).__name__}: {exc}"
-                    queries.append({"catalog": spec.key, "ra": ra, "dec": dec, "error": errors[idx], "utc": utc_now()})
-            s, c = crossmatch_frame(candidates, tables, spec, obs_epoch, settings, field_radius_arcsec, errors)
+                    queries.append(
+                        {"catalog": spec.key, "ra": ra, "dec": dec, "error": errors[idx], "utc": utc_now()}
+                    )
+            s, c = crossmatch_frame(
+                candidates, tables, spec, obs_epoch, settings, field_radius_arcsec, errors
+            )
         summaries.append(s)
         if len(c):
             cps.append(c)
@@ -179,10 +212,16 @@ def crossmatch(candidates: pd.DataFrame, catalogs=DEFAULT_CATALOGS, *, obs_epoch
         "summary": summary,
         "counterparts": pd.concat(cps, ignore_index=True) if cps else pd.DataFrame(),
         "queries": queries,
-        "settings": {**settings.__dict__, "field_radius_arcsec": field_radius_arcsec, "obs_epoch": obs_epoch,
-                     "catalogs": [c if isinstance(c, str) else c.key for c in catalogs]},
-        "interpretation": ("MATCHED/AMBIGUOUS are positional associations within the stated uncertainty; "
-                           "NO_MATCH is not evidence of novelty; NOT_COVERED and QUERY_FAILED make no statement."),
+        "settings": {
+            **settings.__dict__,
+            "field_radius_arcsec": field_radius_arcsec,
+            "obs_epoch": obs_epoch,
+            "catalogs": [c if isinstance(c, str) else c.key for c in catalogs],
+        },
+        "interpretation": (
+            "MATCHED/AMBIGUOUS are positional associations within the stated uncertainty; "
+            "NO_MATCH is not evidence of novelty; NOT_COVERED and QUERY_FAILED make no statement."
+        ),
     }
 
 

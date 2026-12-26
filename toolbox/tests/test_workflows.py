@@ -11,7 +11,13 @@ from test_checks import live_report
 
 pytest.importorskip("snakemake")
 
-FAST = ["lotss_catalogue", "spectral_line_cube", "faraday_tomography", "radio_multiwavelength", "transient_timedomain"]
+FAST = [
+    "lotss_catalogue",
+    "spectral_line_cube",
+    "faraday_tomography",
+    "radio_multiwavelength",
+    "transient_timedomain",
+]
 
 
 def _run(name, path, **settings):
@@ -66,7 +72,9 @@ def test_configuration_errors(tmp_path):
         common.default_config("nothing")
     with pytest.raises(InvalidDataError, match="mode"):
         common.prepare("lotss_catalogue", tmp_path, settings={"mode": "fake"})
-    p = common.prepare("transient_timedomain", tmp_path / "a", settings=common.assignments(["pulses.dm_max=300", "seed=4"]))
+    p = common.prepare(
+        "transient_timedomain", tmp_path / "a", settings=common.assignments(["pulses.dm_max=300", "seed=4"])
+    )
     c = yaml.safe_load(p.read_text(encoding="utf-8"))
     assert c["pulses"]["dm_max"] == 300 and c["seed"] == 4
 
@@ -77,10 +85,18 @@ def test_paths_are_relative_to_where_the_user_is(tmp_path, monkeypatch):
     (tmp_path / "here/c.yaml").write_text("data:\n  cube: a.fits\n", encoding="utf-8")
     monkeypatch.chdir(tmp_path / "here")
     want = str(tmp_path / "here/a.fits")
-    c = yaml.safe_load(common.prepare("transient_timedomain", tmp_path / "w1", settings={"data": {"images": ["a.fits", "missing.fits"]}}).read_text(encoding="utf-8"))
+    c = yaml.safe_load(
+        common.prepare(
+            "transient_timedomain", tmp_path / "w1", settings={"data": {"images": ["a.fits", "missing.fits"]}}
+        ).read_text(encoding="utf-8")
+    )
     assert c["data"]["images"] == [want, "missing.fits"]
     monkeypatch.chdir(tmp_path)
-    c = yaml.safe_load(common.prepare("spectral_line_cube", tmp_path / "w2", config="here/c.yaml").read_text(encoding="utf-8"))
+    c = yaml.safe_load(
+        common.prepare("spectral_line_cube", tmp_path / "w2", config="here/c.yaml").read_text(
+            encoding="utf-8"
+        )
+    )
     assert c["data"]["cube"] == want
 
 
@@ -88,15 +104,30 @@ def test_apertif_target_needs_a_velocity(tmp_path):
     from achird_radio.core.errors import InvalidDataError
     from achird_radio.workflows.spectral_line_cube import steps
 
-    cfg = yaml.safe_load(common.prepare("spectral_line_cube", tmp_path, settings={"mode": "live", "data": {"apertif_target": [35.0, 42.3]}}).read_text(encoding="utf-8"))
+    cfg = yaml.safe_load(
+        common.prepare(
+            "spectral_line_cube",
+            tmp_path,
+            settings={"mode": "live", "data": {"apertif_target": [35.0, 42.3]}},
+        ).read_text(encoding="utf-8")
+    )
     with pytest.raises(InvalidDataError, match="apertif_velocity_km_s"):
         steps.acquire(cfg, tmp_path / "data/input.json")
 
 
 def test_numbers_without_a_sign_in_the_exponent(tmp_path):
-    assert common.assignments(["line.rest_freq_hz=230.538e9", "x=1e-3", "y=[1e3, abc]", "z=e12"]) == {"line": {"rest_freq_hz": 230.538e9}, "x": 1e-3, "y": [1e3, "abc"], "z": "e12"}
+    assert common.assignments(["line.rest_freq_hz=230.538e9", "x=1e-3", "y=[1e3, abc]", "z=e12"]) == {
+        "line": {"rest_freq_hz": 230.538e9},
+        "x": 1e-3,
+        "y": [1e3, "abc"],
+        "z": "e12",
+    }
     (tmp_path / "c.yaml").write_text("line:\n  rest_freq_hz: 115.271e9\n", encoding="utf-8")
-    c = yaml.safe_load(common.prepare("spectral_line_cube", tmp_path / "w", config=tmp_path / "c.yaml").read_text(encoding="utf-8"))
+    c = yaml.safe_load(
+        common.prepare("spectral_line_cube", tmp_path / "w", config=tmp_path / "c.yaml").read_text(
+            encoding="utf-8"
+        )
+    )
     assert c["line"]["rest_freq_hz"] == 115.271e9
 
 

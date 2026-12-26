@@ -16,7 +16,16 @@ def hi_mass(flux_jy_hz, d_l_mpc):
 
     With frequencies there is no redshift factor to forget (Meyer et al. 2017, PASA 34, 52). See :func:`hi_mass_velocity` for Jy km/s.
     """
-    return 16 * np.pi * _MH / (3 * _H * U.HI_REST_HZ * A10) * (np.asarray(d_l_mpc) * _MPC) ** 2 * np.asarray(flux_jy_hz) * U.JY / _MSUN
+    return (
+        16
+        * np.pi
+        * _MH
+        / (3 * _H * U.HI_REST_HZ * A10)
+        * (np.asarray(d_l_mpc) * _MPC) ** 2
+        * np.asarray(flux_jy_hz)
+        * U.JY
+        / _MSUN
+    )
 
 
 def hi_mass_velocity(flux_jy_kms, d_l_mpc, z=0.0):
@@ -32,7 +41,13 @@ def hi_column_density(m0_jybeam_kms, beam, z=0.0):
 
 def line_luminosity(flux_jy_kms, nu_obs_ghz, d_l_mpc, z):
     """L' in K km/s pc²: ``3.25e7 S Δv ν_obs⁻² D_L² (1+z)⁻³`` (Solomon & Vanden Bout 2005), used for CO."""
-    return 3.25e7 * np.asarray(flux_jy_kms) * np.asarray(nu_obs_ghz) ** -2.0 * np.asarray(d_l_mpc) ** 2 * (1 + np.asarray(z)) ** -3.0
+    return (
+        3.25e7
+        * np.asarray(flux_jy_kms)
+        * np.asarray(nu_obs_ghz) ** -2.0
+        * np.asarray(d_l_mpc) ** 2
+        * (1 + np.asarray(z)) ** -3.0
+    )
 
 
 def molecular_mass(l_co_prime, alpha_co: float = 4.3, r_j1: float = 1.0):

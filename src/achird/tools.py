@@ -36,14 +36,27 @@ class Tool:
         if missing:
             return f"not installed ({', '.join(missing)} missing). {how}"
         version = getattr(importlib.import_module(package), "__version__", None)
-        return None if version == __version__ else f"version {version}, which does not fit ACHIRD {__version__}. {how}"
+        return (
+            None
+            if version == __version__
+            else f"version {version}, which does not fit ACHIRD {__version__}. {how}"
+        )
 
 
 TOOLS = {
-    "radio": Tool("Achird Radio", "data of radio telescopes: LOFAR, Apertif, ALMA and others",
-                  "achird_radio.cli", 'pip install -e . -e "./toolbox[all]"'),
-    "hunter": Tool("Achird Transient Hunter", "watch Roman's public catalogues for sources that change",
-                   "achird.transient_hunter.cli", 'pip install -e ".[transient-hunter]"', ("astroquery", "pyarrow", "requests")),
+    "radio": Tool(
+        "Achird Radio",
+        "data of radio telescopes: LOFAR, Apertif, ALMA and others",
+        "achird_radio.cli",
+        'pip install -e . -e "./toolbox[all]"',
+    ),
+    "hunter": Tool(
+        "Achird Transient Hunter",
+        "watch Roman's public catalogues for sources that change",
+        "achird.transient_hunter.cli",
+        'pip install -e ".[transient-hunter]"',
+        ("astroquery", "pyarrow", "requests"),
+    ),
 }
 
 

@@ -24,7 +24,7 @@ class Resp:
 
     def iter_content(self, chunk_size):
         for i in range(0, len(self.body), chunk_size):
-            yield self.body[i:i + chunk_size]
+            yield self.body[i : i + chunk_size]
 
 
 class Session:
@@ -37,9 +37,9 @@ class Session:
             return Resp(self.status)
         rng = (headers or {}).get("Range")
         if rng:
-            return Resp(206, self.body[int(rng.split("=")[1].rstrip("-")):])
+            return Resp(206, self.body[int(rng.split("=")[1].rstrip("-")) :])
         if self.drop_after:
-            part, self.drop_after = self.body[:self.drop_after], None
+            part, self.drop_after = self.body[: self.drop_after], None
 
             class Broken(Resp):
                 def iter_content(self, chunk_size):
@@ -65,8 +65,16 @@ URL = "https://mast.stsci.edu/api/v0.1/Download/file?uri=mast:TEST/x.fits"
 
 def test_resume_checksum_readonly_sidecar(tmp_path, fits_bytes):
     sha = hashlib.sha256(fits_bytes).hexdigest()
-    rec = download(URL, tmp_path, archive="MAST", archive_id="mast:TEST/x.fits", filename="x.fits",
-                   expected_size=len(fits_bytes), expected_checksum=sha, session=Session(fits_bytes, drop_after=5000))
+    rec = download(
+        URL,
+        tmp_path,
+        archive="MAST",
+        archive_id="mast:TEST/x.fits",
+        filename="x.fits",
+        expected_size=len(fits_bytes),
+        expected_checksum=sha,
+        session=Session(fits_bytes, drop_after=5000),
+    )
     assert rec.resumed and rec.checksum_verified and rec.format == "FITS"
     assert not os.stat(rec.path).st_mode & stat.S_IWUSR
     assert verify_download(rec.path)["status"] == "VERIFIED"
@@ -77,11 +85,20 @@ def test_resume_checksum_readonly_sidecar(tmp_path, fits_bytes):
 
 def test_checksum_mismatch_removes_file(tmp_path, fits_bytes):
     with pytest.raises(IntegrityError):
-        download(URL, tmp_path, archive="MAST", filename="x.fits", expected_checksum="0" * 64, session=Session(fits_bytes))
+        download(
+            URL,
+            tmp_path,
+            archive="MAST",
+            filename="x.fits",
+            expected_checksum="0" * 64,
+            session=Session(fits_bytes),
+        )
     assert not (tmp_path / "x.fits").exists()
 
 
-@pytest.mark.parametrize("url", ["http://mast.stsci.edu/a.fits", "https://example.org/a.fits", "https://mast.stsci.edu/a.exe"])
+@pytest.mark.parametrize(
+    "url", ["http://mast.stsci.edu/a.fits", "https://example.org/a.fits", "https://mast.stsci.edu/a.exe"]
+)
 def test_refused_urls(tmp_path, url, fits_bytes):
     with pytest.raises(ArchiveError):
         download(url, tmp_path, archive="MAST", session=Session(fits_bytes))
@@ -89,7 +106,13 @@ def test_refused_urls(tmp_path, url, fits_bytes):
 
 def test_html_error_page_rejected(tmp_path):
     with pytest.raises(IntegrityError):
-        download(URL, tmp_path, archive="MAST", filename="y.fits", session=Session(b"<!DOCTYPE html><html>Sign in</html>"))
+        download(
+            URL,
+            tmp_path,
+            archive="MAST",
+            filename="y.fits",
+            session=Session(b"<!DOCTYPE html><html>Sign in</html>"),
+        )
 
 
 def test_access_denied_is_reported_not_bypassed(tmp_path, fits_bytes):
@@ -146,10 +169,22 @@ def test_bearer_token_stays_on_its_host_and_out_of_the_records(tmp_path, fits_by
 def test_relative_redirect_keeps_the_token(tmp_path, fits_bytes):
     s = Hops(fits_bytes, "/elsewhere/x.fits")
     download(URL, tmp_path, archive="MAST", filename="c.fits", session=s, bearer_token="t")
-    assert s.calls[1][0] == "https://mast.stsci.edu/elsewhere/x.fits" and s.calls[1][1]["Authorization"] == "Bearer t"
+    assert (
+        s.calls[1][0] == "https://mast.stsci.edu/elsewhere/x.fits"
+        and s.calls[1][1]["Authorization"] == "Bearer t"
+    )
 
 
-@pytest.mark.parametrize(("allow", "ok"), [({".example.org"}, True), ({"webdav.grid.example.org"}, True), ({"example.org"}, False), ({".ample.org"}, False), (None, False)])
+@pytest.mark.parametrize(
+    ("allow", "ok"),
+    [
+        ({".example.org"}, True),
+        ({"webdav.grid.example.org"}, True),
+        ({"example.org"}, False),
+        ({".ample.org"}, False),
+        (None, False),
+    ],
+)
 def test_allowing_a_domain(allow, ok):
     if ok:
         assert dl.check_url(LTA, allow) == "webdav.grid.example.org"
@@ -164,13 +199,17 @@ def test_tar_files_need_permission(tmp_path):
         t.addfile(tarfile.TarInfo("SB000.MS/table.dat"), io.BytesIO())
     body = buf.getvalue()
     kw = {"archive": "LTA", "allow_host": {".example.org"}}
-    assert download(LTA, tmp_path / "a", session=Session(body), allowed_formats=("TAR",), **kw).format == "TAR"
+    assert (
+        download(LTA, tmp_path / "a", session=Session(body), allowed_formats=("TAR",), **kw).format == "TAR"
+    )
     with pytest.raises(IntegrityError):
         download(LTA, tmp_path / "b", session=Session(body), **kw)
 
 
 def test_macaroon_in_a_url_is_not_recorded(tmp_path, fits_bytes):
-    rec = download(URL + "&macaroon=secret", tmp_path, archive="MAST", filename="m.fits", session=Session(fits_bytes))
+    rec = download(
+        URL + "&macaroon=secret", tmp_path, archive="MAST", filename="m.fits", session=Session(fits_bytes)
+    )
     assert "secret" not in rec.url and "secret" not in (tmp_path / "m.fits.achird.json").read_text()
 
 
@@ -178,16 +217,32 @@ class FakeObservations:
     @staticmethod
     def query_criteria(**kw):
         FakeObservations.last = kw
-        return Table({"obsid": ["1", "2"], "obs_collection": ["JWST", "HST"], "instrument_name": ["NIRCAM", "WFC3"],
-                      "s_ra": [150.0, 150.0], "s_dec": [2.0, 2.0], "dataRights": ["PUBLIC", "EXCLUSIVE_ACCESS"],
-                      "calib_level": [3, 3], "dataproduct_type": ["image", "image"]})
+        return Table(
+            {
+                "obsid": ["1", "2"],
+                "obs_collection": ["JWST", "HST"],
+                "instrument_name": ["NIRCAM", "WFC3"],
+                "s_ra": [150.0, 150.0],
+                "s_dec": [2.0, 2.0],
+                "dataRights": ["PUBLIC", "EXCLUSIVE_ACCESS"],
+                "calib_level": [3, 3],
+                "dataproduct_type": ["image", "image"],
+            }
+        )
 
     @staticmethod
     def get_product_list(obsids):
-        return Table({"obsID": obsids, "productFilename": [f"p{o}_cal.fits" for o in obsids],
-                      "dataURI": [f"mast:JWST/product/p{o}_cal.fits" for o in obsids],
-                      "productSubGroupDescription": ["CAL"] * len(obsids), "size": [100] * len(obsids),
-                      "dataRights": ["PUBLIC"] * len(obsids), "productType": ["SCIENCE"] * len(obsids)})
+        return Table(
+            {
+                "obsID": obsids,
+                "productFilename": [f"p{o}_cal.fits" for o in obsids],
+                "dataURI": [f"mast:JWST/product/p{o}_cal.fits" for o in obsids],
+                "productSubGroupDescription": ["CAL"] * len(obsids),
+                "size": [100] * len(obsids),
+                "dataRights": ["PUBLIC"] * len(obsids),
+                "productType": ["SCIENCE"] * len(obsids),
+            }
+        )
 
     @staticmethod
     def filter_products(products, **kw):
@@ -206,8 +261,16 @@ def test_obscore_query_is_parameterised():
     class FakeTAP:
         def search(self, query, maxrec):
             self.query = query
-            return Table({"obs_id": ["a"], "s_ra": [1.0], "s_dec": [2.0], "access_url": ["https://archive.eso.org/x"],
-                          "access_format": ["application/fits"], "dataproduct_type": ["spectrum"]})
+            return Table(
+                {
+                    "obs_id": ["a"],
+                    "s_ra": [1.0],
+                    "s_dec": [2.0],
+                    "access_url": ["https://archive.eso.org/x"],
+                    "access_format": ["application/fits"],
+                    "dataproduct_type": ["spectrum"],
+                }
+            )
 
     tap = FakeTAP()
     df = obscore_search("eso", 10.0, -20.0, 0.1, dataproduct_type="spectrum", tap_service=tap)

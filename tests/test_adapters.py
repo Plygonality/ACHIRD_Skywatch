@@ -19,15 +19,30 @@ from achird.models.timeseries import LightCurve
 
 def test_registry_lists_all_observatories():
     names = {a.name for a in list_adapters()}
-    assert {"roman", "jwst", "hubble", "euclid", "rubin", "tess", "eso", "alma", "generic_fits", "synthetic"} <= names
+    assert {
+        "roman",
+        "jwst",
+        "hubble",
+        "euclid",
+        "rubin",
+        "tess",
+        "eso",
+        "alma",
+        "generic_fits",
+        "synthetic",
+    } <= names
     for a in list_adapters():
         d = a.describe()
         assert d["status"] and d["supported_products"]
 
 
 def test_synthetic_demo_files(demo_dir):
-    kinds = {"synthetic_field_epoch1.fits": Observation, "synthetic_lightcurve.fits": LightCurve,
-             "synthetic_spectrum.fits": Spectrum1D, "synthetic_cube.fits": SpectralCube}
+    kinds = {
+        "synthetic_field_epoch1.fits": Observation,
+        "synthetic_lightcurve.fits": LightCurve,
+        "synthetic_spectrum.fits": Spectrum1D,
+        "synthetic_cube.fits": SpectralCube,
+    }
     for name, cls in kinds.items():
         ds = open_dataset(demo_dir / name)
         assert isinstance(ds, cls)
@@ -186,7 +201,9 @@ def test_roman_fake_models(tmp_path, kind):
     from roman_datamodels import datamodels as dm
 
     model = getattr(dm, kind).create_fake_data(shape=(64, 64))
-    name = "r0000101001001001001_0001_wfi01_f158_cal.asdf" if kind == "ImageModel" else "r00001_f158_coadd.asdf"
+    name = (
+        "r0000101001001001001_0001_wfi01_f158_cal.asdf" if kind == "ImageModel" else "r00001_f158_coadd.asdf"
+    )
     path = tmp_path / name
     model.save(path)
     obs = open_dataset(path)

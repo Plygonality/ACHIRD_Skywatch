@@ -66,8 +66,17 @@ class RubinAdapter(ObservatoryAdapter):
             dictionary = rubin_mask_dictionary(mask.header) if mask is not None else None
             diff = "diff" in path.name.lower()
             return build_image_observation(
-                path, sha256=sha, nbytes=nbytes, science_hdu=image, adapter=self, observatory=self.observatory,
-                primary=primary, err_hdu=var, err_type="VARIANCE", dq_hdu=mask, dq_dictionary=dictionary,
+                path,
+                sha256=sha,
+                nbytes=nbytes,
+                science_hdu=image,
+                adapter=self,
+                observatory=self.observatory,
+                primary=primary,
+                err_hdu=var,
+                err_type="VARIANCE",
+                dq_hdu=mask,
+                dq_dictionary=dictionary,
                 instrument=fc.first([primary], "INSTRUME") or "LSSTCam",
                 detector=fc.first([primary], "DETECTOR", "CCDNUM"),
                 filter_name=fc.first([primary], "FILTER", "BAND"),

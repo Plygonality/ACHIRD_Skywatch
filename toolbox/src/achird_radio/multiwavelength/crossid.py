@@ -37,18 +37,31 @@ def estimate_q0(sep_nearest: np.ndarray, sep_random: np.ndarray, sigma: float, r
     x = 1 - np.exp(-(radii**2) / (2 * sigma**2))
     ok = rand > 0.05
     if ok.sum() < 3:
-        raise InvalidDataError("Every field has a background object at the smallest radii; the catalogue is too dense for this positional error.")
+        raise InvalidDataError(
+            "Every field has a background object at the smallest radii; the catalogue is too dense for this positional error."
+        )
     return float(np.clip(np.sum(x[ok] * (1 - real[ok] / rand[ok])) / np.sum(x[ok] ** 2), 0.01, 0.99))
 
 
-def identify(radio: Table, optical: Table, mag: str, *, sigma_extra_arcsec: float = 0.3, radius_arcsec: float | None = None, bins: np.ndarray | None = None, seed: int = 0) -> LRResult:
+def identify(
+    radio: Table,
+    optical: Table,
+    mag: str,
+    *,
+    sigma_extra_arcsec: float = 0.3,
+    radius_arcsec: float | None = None,
+    bins: np.ndarray | None = None,
+    seed: int = 0,
+) -> LRResult:
     """Likelihood-ratio identification of the sources in ``radio`` (needs ra, dec, e_ra, e_dec) in ``optical`` (needs ra, dec and a magnitude column).
 
     ``sigma_extra_arcsec`` is the astrometric error of both catalogues together, added in quadrature to the radio fit errors. The method assumes that the optical position coincides with the radio one. This fails for extended radio galaxies with
     lobes, for which LoTSS relies on visual inspection. Correct a systematic offset first (:func:`achird_radio.multiwavelength.astrometry.offset`).
     """
     if len(radio) < 50:
-        raise InvalidDataError("The magnitude distribution of the counterparts needs at least about 50 radio sources.")
+        raise InvalidDataError(
+            "The magnitude distribution of the counterparts needs at least about 50 radio sources."
+        )
     cr, co = coords(radio), coords(optical)
     m = _v(optical, mag)
     good = np.isfinite(m)
@@ -60,7 +73,11 @@ def identify(radio: Table, optical: Table, mag: str, *, sigma_extra_arcsec: floa
     bg_lo, bg_hi = 3 * rad, 8 * rad
     i, j, sep, _ = co.search_around_sky(cr, bg_hi * u.arcsec)
     s = sep.arcsec
-    bins = np.histogram_bin_edges(m, bins=np.arange(np.floor(m.min()), np.ceil(m.max()) + 0.5, 0.5)) if bins is None else np.asarray(bins, float)
+    bins = (
+        np.histogram_bin_edges(m, bins=np.arange(np.floor(m.min()), np.ceil(m.max()) + 0.5, 0.5))
+        if bins is None
+        else np.asarray(bins, float)
+    )
     area_bg, area_in = len(cr) * np.pi * (bg_hi**2 - bg_lo**2), len(cr) * np.pi * rad**2
     ring = s >= bg_lo
     n_bg = np.histogram(m[j[ring]], bins)[0] / area_bg  # per arcsec² per bin
@@ -69,11 +86,15 @@ def identify(radio: Table, optical: Table, mag: str, *, sigma_extra_arcsec: floa
     real = np.maximum(total - n_bg * area_in, 0.0)
     # Q0 from blank fields, against random positions in the same area
     rng = np.random.default_rng(seed)
-    off = cr.directional_offset_by(rng.uniform(0, 360, len(cr)) * u.deg, rng.uniform(4, 7, len(cr)) * rad * u.arcsec)
+    off = cr.directional_offset_by(
+        rng.uniform(0, 360, len(cr)) * u.deg, rng.uniform(4, 7, len(cr)) * rad * u.arcsec
+    )
     near, rnd = co_match(cr, co), co_match(off, co)
     q0 = estimate_q0(near, rnd, typical, np.linspace(0.5, 4, 15) * typical)
     if real.sum() <= 0:
-        raise InvalidDataError("There is no excess of optical objects around the radio sources, so nothing can be identified.")
+        raise InvalidDataError(
+            "There is no excess of optical objects around the radio sources, so nothing can be identified."
+        )
     real = np.convolve(np.pad(real, 1, mode="edge"), [0.25, 0.5, 0.25], "valid")  # sparse bins are noisy
     q = real / real.sum() * q0
     floor = 0.5 / area_bg
@@ -88,7 +109,16 @@ def identify(radio: Table, optical: Table, mag: str, *, sigma_extra_arcsec: floa
     lr = ratio(cr, ii, jj)
     tot = np.bincount(ii, lr, len(cr))
     rel = lr / (tot[ii] + 1 - q0)
-    cand = Table({"index_a": ii, "index_b": index[jj], "sep_arcsec": s[inside], "mag": m[jj], "lr": lr, "reliability": rel})
+    cand = Table(
+        {
+            "index_a": ii,
+            "index_b": index[jj],
+            "sep_arcsec": s[inside],
+            "mag": m[jj],
+            "lr": lr,
+            "reliability": rel,
+        }
+    )
     cand.sort(["index_a", "lr"])
     # The threshold is where completeness and reliability are equal, or closest to it
     order = np.lexsort((lr, ii))
@@ -100,17 +130,30 @@ def identify(radio: Table, optical: Table, mag: str, *, sigma_extra_arcsec: floa
     comp = np.array([rels[lrs >= t].sum() / n_true for t in grid])
     relia = np.array([rels[lrs >= t].mean() for t in grid])
     k = int(np.argmin(np.abs(comp - relia)))
-    out = Table({"index_a": np.arange(len(cr)), "index_b": np.full(len(cr), -1), "sep_arcsec": np.full(len(cr), np.nan), "lr": np.zeros(len(cr)), "reliability": np.zeros(len(cr)), "n_candidates": np.bincount(ii, minlength=len(cr))})
+    out = Table(
+        {
+            "index_a": np.arange(len(cr)),
+            "index_b": np.full(len(cr), -1),
+            "sep_arcsec": np.full(len(cr), np.nan),
+            "lr": np.zeros(len(cr)),
+            "reliability": np.zeros(len(cr)),
+            "n_candidates": np.bincount(ii, minlength=len(cr)),
+        }
+    )
     sel = top[lrs >= grid[k]]
     out["index_b"][ii[sel]], out["sep_arcsec"][ii[sel]] = index[jj[sel]], s[inside][sel]
     out["lr"][ii[top]], out["reliability"][ii[top]] = lrs, rels
     # The same threshold at random positions near the sources, where every identification is false
     hit = np.zeros((10, len(cr)), bool)
     for row in hit:
-        away = cr.directional_offset_by(rng.uniform(0, 360, len(cr)) * u.deg, rng.uniform(4, 7, len(cr)) * rad * u.arcsec)
+        away = cr.directional_offset_by(
+            rng.uniform(0, 360, len(cr)) * u.deg, rng.uniform(4, 7, len(cr)) * rad * u.arcsec
+        )
         ra, rb, _, _ = co.search_around_sky(away, rad * u.arcsec)
         row[ra[ratio(away, ra, rb) >= grid[k]]] = True
-    return LRResult(cand, out, q0, float(grid[k]), float(min(comp[k], 1.0)), float(relia[k]), float(hit.mean()))
+    return LRResult(
+        cand, out, q0, float(grid[k]), float(min(comp[k], 1.0)), float(relia[k]), float(hit.mean())
+    )
 
 
 def co_match(a: SkyCoord, b: SkyCoord) -> np.ndarray:

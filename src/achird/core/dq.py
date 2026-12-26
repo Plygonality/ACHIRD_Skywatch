@@ -274,8 +274,12 @@ def jwst_dictionary() -> DQDictionary:
 
         known = {row[0]: row for row in _JWST_ROWS}
         rows = [
-            (name, int(value), known.get(name, ("", 0, INFORMATIONAL, ""))[2],
-             known.get(name, ("", 0, INFORMATIONAL, "Named by stdatamodels."))[3])
+            (
+                name,
+                int(value),
+                known.get(name, ("", 0, INFORMATIONAL, ""))[2],
+                known.get(name, ("", 0, INFORMATIONAL, "Named by stdatamodels."))[3],
+            )
             for name, value in pixel.items()
             if int(value) != 0
         ]
@@ -333,11 +337,8 @@ _HST_NOTE = (
 
 def _hst_dictionary(name: str, rows: list) -> DQDictionary:
     flags = _flags(rows)
-    exclude = frozenset(
-        f.name for f in flags if f.category not in (INFORMATIONAL, RESERVED)
-    )
-    return DQDictionary(name=name, source=_HST_SOURCE, flags=flags,
-                        default_exclude=exclude, note=_HST_NOTE)
+    exclude = frozenset(f.name for f in flags if f.category not in (INFORMATIONAL, RESERVED))
+    return DQDictionary(name=name, source=_HST_SOURCE, flags=flags, default_exclude=exclude, note=_HST_NOTE)
 
 
 def hst_dictionary(instrument: str | None, detector: str | None) -> DQDictionary:
@@ -380,8 +381,15 @@ def tess_quality_dictionary() -> DQDictionary:
         ),
         flags=_flags(_TESS_ROWS),
         default_exclude=frozenset(
-            {"ATTITUDE_TWEAK", "SAFE_MODE", "COARSE_POINT", "EARTH_POINT", "DESAT",
-             "MANUAL_EXCLUDE", "BAD_CALIBRATION_EXCLUDE"}
+            {
+                "ATTITUDE_TWEAK",
+                "SAFE_MODE",
+                "COARSE_POINT",
+                "EARTH_POINT",
+                "DESAT",
+                "MANUAL_EXCLUDE",
+                "BAD_CALIBRATION_EXCLUDE",
+            }
         ),
         note="DEFAULT removes pointing, momentum-dump, manual and bad-calibration cadences.",
     )
@@ -400,17 +408,27 @@ def rubin_mask_dictionary(header) -> DQDictionary | None:
         name = str(key)[3:]
         bit = int(header[key])
         category = {
-            "BAD": EXCLUSION, "NO_DATA": EXCLUSION, "SAT": EXPOSURE_CONDITION,
-            "CR": EXPOSURE_CONDITION, "SUSPECT": EXPOSURE_CONDITION, "EDGE": GEOMETRIC,
-            "INTRP": EXPOSURE_CONDITION, "DETECTED": INFORMATIONAL,
-            "DETECTED_NEGATIVE": INFORMATIONAL, "CLIPPED": INFORMATIONAL,
-            "CROSSTALK": EXPOSURE_CONDITION, "SENSOR_EDGE": GEOMETRIC,
-            "STREAK": EXPOSURE_CONDITION, "UNMASKEDNAN": EXCLUSION,
+            "BAD": EXCLUSION,
+            "NO_DATA": EXCLUSION,
+            "SAT": EXPOSURE_CONDITION,
+            "CR": EXPOSURE_CONDITION,
+            "SUSPECT": EXPOSURE_CONDITION,
+            "EDGE": GEOMETRIC,
+            "INTRP": EXPOSURE_CONDITION,
+            "DETECTED": INFORMATIONAL,
+            "DETECTED_NEGATIVE": INFORMATIONAL,
+            "CLIPPED": INFORMATIONAL,
+            "CROSSTALK": EXPOSURE_CONDITION,
+            "SENSOR_EDGE": GEOMETRIC,
+            "STREAK": EXPOSURE_CONDITION,
+            "UNMASKEDNAN": EXCLUSION,
         }.get(name, INFORMATIONAL)
         rows.append((name, 1 << bit, category, f"LSST mask plane {name} (bit {bit})."))
     if not rows:
         return None
-    exclude = frozenset(r[0] for r in rows if r[0] in {"BAD", "NO_DATA", "SAT", "CR", "SUSPECT", "UNMASKEDNAN"})
+    exclude = frozenset(
+        r[0] for r in rows if r[0] in {"BAD", "NO_DATA", "SAT", "CR", "SUSPECT", "UNMASKEDNAN"}
+    )
     return DQDictionary(
         name="RUBIN_LSST_MASK",
         source="MP_* mask-plane keywords in this file's header",

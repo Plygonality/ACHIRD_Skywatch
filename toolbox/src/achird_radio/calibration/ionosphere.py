@@ -40,11 +40,19 @@ class ClockTEC:
     e_clock_s: np.ndarray
     e_dtec: np.ndarray
     rms_rad: np.ndarray
-    ambiguity_sigma: np.ndarray  # sqrt(Δχ²) to the best solution on another 2π branch; below about 5 the branch is uncertain
+    ambiguity_sigma: (
+        np.ndarray
+    )  # sqrt(Δχ²) to the best solution on another 2π branch; below about 5 the branch is uncertain
 
 
-def fit_clock_tec(phase: np.ndarray, freq_hz: np.ndarray, weight: np.ndarray | None = None, dtec_range: tuple[float, float] = (-1.0, 1.0),
-                  clock_range_s: tuple[float, float] = (-200e-9, 200e-9), fit_clock: bool = True) -> ClockTEC:
+def fit_clock_tec(
+    phase: np.ndarray,
+    freq_hz: np.ndarray,
+    weight: np.ndarray | None = None,
+    dtec_range: tuple[float, float] = (-1.0, 1.0),
+    clock_range_s: tuple[float, float] = (-200e-9, 200e-9),
+    fit_clock: bool = True,
+) -> ClockTEC:
     """Fit a delay and a differential TEC to wrapped phases. ``phase`` has frequency as its last axis.
 
     ``weight`` is 1/σ² of the phase in rad⁻². Without it the noise is estimated from the residuals.
@@ -60,13 +68,19 @@ def fit_clock_tec(phase: np.ndarray, freq_hz: np.ndarray, weight: np.ndarray | N
     f = require_array("freq_hz", freq_hz, ndim=1, finite=True).astype(float)
     p = np.asarray(phase, float)
     if p.shape[-1] != len(f):
-        raise InvalidDataError(f"The last axis of phase has length {p.shape[-1]}; there are {len(f)} frequencies.")
+        raise InvalidDataError(
+            f"The last axis of phase has length {p.shape[-1]}; there are {len(f)} frequencies."
+        )
     n_par = 2 if fit_clock else 1
     if len(f) < n_par + 1:
         raise InvalidDataError(f"Fitting {n_par} parameter(s) needs at least {n_par + 1} frequencies.")
     shape = p.shape[:-1]
     p = p.reshape(-1, len(f))
-    w = np.ones_like(p) if weight is None else np.broadcast_to(weight, (*shape, len(f))).reshape(p.shape).astype(float)
+    w = (
+        np.ones_like(p)
+        if weight is None
+        else np.broadcast_to(weight, (*shape, len(f))).reshape(p.shape).astype(float)
+    )
     w = np.where(np.isfinite(p) & np.isfinite(w), w, 0.0)
     p = np.nan_to_num(p)
     dead = w.sum(1) <= 0
@@ -105,9 +119,15 @@ def fit_clock_tec(phase: np.ndarray, freq_hz: np.ndarray, weight: np.ndarray | N
         return y, (w * r**2).sum(1)
 
     fc = np.sqrt(f.min() * f.max())
-    branch = np.array([1 / (2 * fc), -np.pi * fc / K_TEC]) if fit_clock else np.array([0.0, 2 * np.pi * fc / K_TEC])
+    branch = (
+        np.array([1 / (2 * fc), -np.pi * fc / K_TEC])
+        if fit_clock
+        else np.array([0.0, 2 * np.pi * fc / K_TEC])
+    )
     n = np.arange(len(p))
-    for _ in range(20):  # the grid may land several branches away, so move until the centre branch wins everywhere
+    for _ in range(
+        20
+    ):  # the grid may land several branches away, so move until the centre branch wins everywhere
         cand = [refine(x + k * branch) for k in range(-3, 4)]
         X, chi = np.stack([c[0] for c in cand]), np.stack([c[1] for c in cand])
         best = np.argmin(chi - 1e-9 * (np.arange(7) == 3)[:, None], 0)
@@ -136,8 +156,14 @@ def clock_tec_from_solutions(sol: Solutions, reference: int = 0, direction: int 
     return fit_clock_tec(np.moveaxis(ph, 1, -1), sol.freq, **kw)
 
 
-def fit_tec_screen(pierce_xy_km: np.ndarray, tec: np.ndarray, target_xy_km: np.ndarray, r_diff_km: float = 10.0, beta: float = 5 / 3,
-                   noise_tecu: float = 1e-3) -> tuple[np.ndarray, np.ndarray]:
+def fit_tec_screen(
+    pierce_xy_km: np.ndarray,
+    tec: np.ndarray,
+    target_xy_km: np.ndarray,
+    r_diff_km: float = 10.0,
+    beta: float = 5 / 3,
+    noise_tecu: float = 1e-3,
+) -> tuple[np.ndarray, np.ndarray]:
     """Interpolate TEC to other pierce points by Gaussian-process regression with a Kolmogorov structure function.
 
     The structure function is ``D(r) = (r/r_diff)^β`` in units of (1 mTECU)². The offset is a free parameter,

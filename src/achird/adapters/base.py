@@ -41,7 +41,6 @@ logger = logging.getLogger(__name__)
 Dataset = Observation | LightCurve | Spectrum1D | SpectralCube
 
 
-
 class ObservatoryAdapter(ABC):
     #: Registry key, e.g. ``"jwst"``.
     name: str = ""
@@ -159,7 +158,10 @@ def classify_kind(
     if synthetic:
         return DataKind.SYNTHETIC, "File declares itself synthetic. It is not a telescope observation."
     if simulated:
-        return DataKind.SIMULATION, f"Metadata identifies an instrument simulation, not a {observatory} exposure."
+        return (
+            DataKind.SIMULATION,
+            f"Metadata identifies an instrument simulation, not a {observatory} exposure.",
+        )
     if acquisition and acquisition.get("archive"):
         return (
             DataKind.OBSERVATION,

@@ -44,7 +44,7 @@ def wsrt_cos6(radius_deg, freq_hz: float, c: float = 68.0):
 
 def radius_map(img: RadioImage, ra: float | None = None, dec: float | None = None) -> np.ndarray:
     """Angular distance in degrees of each pixel from the pointing centre, by default the reference position."""
-    ra0, dec0 = (img.wcs.wcs.crval if ra is None else (ra, dec))
+    ra0, dec0 = img.wcs.wcs.crval if ra is None else (ra, dec)
     y, x = np.indices(img.data.shape[-2:])
     lon, lat = img.wcs.wcs_pix2world(x.ravel(), y.ravel(), 0)
     d, d0, a = np.radians(lat), np.radians(dec0), np.radians(lon - ra0)
@@ -66,13 +66,19 @@ def correct(img: RadioImage, response: np.ndarray, cutoff: float = 0.2) -> tuple
     return out, scale
 
 
-def correct_with_beam_image(image: str | Path | RadioImage, beam: str | Path | RadioImage, cutoff: float = 0.1) -> tuple[RadioImage, np.ndarray]:
+def correct_with_beam_image(
+    image: str | Path | RadioImage, beam: str | Path | RadioImage, cutoff: float = 0.1
+) -> tuple[RadioImage, np.ndarray]:
     """Correct with a beam given as a FITS image, regridded to the image. This is the procedure for Apertif DR1."""
     from reproject import reproject_interp
 
     img = image if isinstance(image, RadioImage) else read_image(image)
     pb = beam if isinstance(beam, RadioImage) else read_image(beam)
     if pb.is_cube:
-        raise InvalidDataError("The beam file is a cube; choose the plane that matches the image frequency first.")
-    r, foot = reproject_interp((np.asarray(pb.data, float), pb.wcs), img.wcs, shape_out=img.data.shape[-2:], order="bilinear")
+        raise InvalidDataError(
+            "The beam file is a cube; choose the plane that matches the image frequency first."
+        )
+    r, foot = reproject_interp(
+        (np.asarray(pb.data, float), pb.wcs), img.wcs, shape_out=img.data.shape[-2:], order="bilinear"
+    )
     return correct(img, np.where(foot > 0, np.nan_to_num(r), 0.0), cutoff)

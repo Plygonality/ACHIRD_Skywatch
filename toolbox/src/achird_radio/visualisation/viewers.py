@@ -11,7 +11,9 @@ from urllib.parse import quote
 from achird_radio.core.errors import ExternalToolError, InvalidDataError
 
 
-def carta_command(image: str | Path, port: int = 3002, container: bool | None = None, browser: bool = True) -> list[str]:
+def carta_command(
+    image: str | Path, port: int = 3002, container: bool | None = None, browser: bool = True
+) -> list[str]:
     """Command that starts CARTA with an image. Uses the installed program, or the ``cartavis/carta`` container when that is missing. The server listens on this machine only."""
     p = Path(image).resolve()
     if not p.exists():
@@ -20,8 +22,31 @@ def carta_command(image: str | Path, port: int = 3002, container: bool | None = 
     if container is None:
         container = not native
     if not container:
-        return ["carta", "--host", "127.0.0.1", "--port", str(port), *([] if browser else ["--no_browser"]), "--top_level_folder", str(p.parent), str(p)]
-    return ["docker", "run", "--rm", "-p", f"127.0.0.1:{port}:3002", "-v", f"{p.parent}:/images:ro", "cartavis/carta:latest", "--no_browser", "--top_level_folder", "/images", f"/images/{p.name}"]
+        return [
+            "carta",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
+            *([] if browser else ["--no_browser"]),
+            "--top_level_folder",
+            str(p.parent),
+            str(p),
+        ]
+    return [
+        "docker",
+        "run",
+        "--rm",
+        "-p",
+        f"127.0.0.1:{port}:3002",
+        "-v",
+        f"{p.parent}:/images:ro",
+        "cartavis/carta:latest",
+        "--no_browser",
+        "--top_level_folder",
+        "/images",
+        f"/images/{p.name}",
+    ]
 
 
 def carta_url(image: str | Path, token: str, port: int = 3002) -> str:
@@ -29,7 +54,9 @@ def carta_url(image: str | Path, token: str, port: int = 3002) -> str:
     return f"http://127.0.0.1:{port}/?token={quote(token)}&file={quote(Path(image).name)}"
 
 
-def ds9_command(images: Sequence[str | Path], regions: str | Path | None = None, scale: str = "zscale") -> list[str]:
+def ds9_command(
+    images: Sequence[str | Path], regions: str | Path | None = None, scale: str = "zscale"
+) -> list[str]:
     cmd = ["ds9"]
     for i in images:
         cmd += [str(Path(i).resolve()), "-scale", scale]
@@ -50,14 +77,22 @@ def samp_send(path: str | Path, name: str = "") -> int:
     from astropy.samp import SAMPIntegratedClient
 
     p = Path(path).resolve()
-    kind = "image.load.fits" if p.suffix.lower() in (".fits", ".fit") else "table.load.votable" if p.suffix.lower() in (".vot", ".xml") else None
+    kind = (
+        "image.load.fits"
+        if p.suffix.lower() in (".fits", ".fit")
+        else "table.load.votable"
+        if p.suffix.lower() in (".vot", ".xml")
+        else None
+    )
     if kind is None:
         raise InvalidDataError("SAMP needs a FITS image or a VOTable.")
     c = SAMPIntegratedClient(name="achird-radio")
     try:
         c.connect()
     except Exception as exc:  # noqa: BLE001 - astropy raises its own SAMP errors
-        raise ExternalToolError(f"No SAMP hub is running; start DS9, Aladin or TOPCAT first ({exc}).") from exc
+        raise ExternalToolError(
+            f"No SAMP hub is running; start DS9, Aladin or TOPCAT first ({exc})."
+        ) from exc
     try:
         n = len(c.get_subscribed_clients(kind))
         c.notify_all({"samp.mtype": kind, "samp.params": {"url": p.as_uri(), "name": name or p.name}})

@@ -58,31 +58,60 @@ class WSCleanConfig:
             raise InvalidDataError("size must be an even number of at least 64 pixels.")
         w = self.weight.split()
         if w[0] not in ("natural", "uniform", "briggs") or (w[0] == "briggs") != (len(w) == 2):
-            raise InvalidDataError(f"weight must be 'natural', 'uniform' or 'briggs <robust>', not {self.weight!r}.")
+            raise InvalidDataError(
+                f"weight must be 'natural', 'uniform' or 'briggs <robust>', not {self.weight!r}."
+            )
         if w[0] == "briggs" and not -2 <= float(w[1]) <= 2:
             raise InvalidDataError("The Briggs robust parameter must lie between -2 and 2.")
         if not 0 < self.mgain <= 1:
             raise InvalidDataError("mgain must lie in (0, 1].")
         if self.join_channels and self.channels_out < 2:
             raise InvalidDataError("join_channels needs channels_out of at least 2.")
-        if self.fit_spectral_pol is not None and (not self.join_channels or self.fit_spectral_pol > self.channels_out):
-            raise InvalidDataError("fit_spectral_pol needs join_channels and no more terms than output channels.")
-        if self.auto_mask is not None and self.auto_threshold is not None and self.auto_mask < self.auto_threshold:
+        if self.fit_spectral_pol is not None and (
+            not self.join_channels or self.fit_spectral_pol > self.channels_out
+        ):
+            raise InvalidDataError(
+                "fit_spectral_pol needs join_channels and no more terms than output channels."
+            )
+        if (
+            self.auto_mask is not None
+            and self.auto_threshold is not None
+            and self.auto_mask < self.auto_threshold
+        ):
             raise InvalidDataError("auto_mask must not be below auto_threshold.")
         if self.squared_channel_joining and set(self.pol) & {"I"}:
-            raise InvalidDataError("squared_channel_joining is meant for Q and U; with Stokes I it biases the clean components.")
+            raise InvalidDataError(
+                "squared_channel_joining is meant for Q and U; with Stokes I it biases the clean components."
+            )
         if self.idg_mode and self.gridder != "idg":
             raise InvalidDataError("idg_mode needs gridder='idg'.")
 
     def arguments(self, name: str) -> list[str]:
         self.check()
-        a = ["-name", name, "-size", str(self.size), str(self.size), "-scale", f"{self.scale_arcsec:g}asec",
-             "-weight", *self.weight.split(), "-pol", self.pol.lower(), "-gridder", self.gridder]
+        a = [
+            "-name",
+            name,
+            "-size",
+            str(self.size),
+            str(self.size),
+            "-scale",
+            f"{self.scale_arcsec:g}asec",
+            "-weight",
+            *self.weight.split(),
+            "-pol",
+            self.pol.lower(),
+            "-gridder",
+            self.gridder,
+        ]
         if self.column:
             a += ["-data-column", self.column]
         if self.niter > 0:
             a += ["-niter", str(self.niter), "-mgain", f"{self.mgain:g}"]
-            for flag, v in (("-auto-threshold", self.auto_threshold), ("-auto-mask", self.auto_mask), ("-threshold", self.threshold_jy)):
+            for flag, v in (
+                ("-auto-threshold", self.auto_threshold),
+                ("-auto-mask", self.auto_mask),
+                ("-threshold", self.threshold_jy),
+            ):
                 if v is not None:
                     a += [flag, f"{v:g}"]
             if self.multiscale:
@@ -106,8 +135,14 @@ class WSCleanConfig:
         for flag, v in (("-taper-gaussian", self.taper_arcsec), ("-beam-size", self.beam_size_arcsec)):
             if v is not None:
                 a += [flag, f"{v:g}asec"]
-        for flag, v in (("-minuv-l", self.min_uv_l), ("-maxuv-l", self.max_uv_l), ("-j", self.threads), ("-abs-mem", self.abs_mem_gb),
-                        ("-reuse-psf", self.reuse_psf), ("-idg-mode", self.idg_mode)):
+        for flag, v in (
+            ("-minuv-l", self.min_uv_l),
+            ("-maxuv-l", self.max_uv_l),
+            ("-j", self.threads),
+            ("-abs-mem", self.abs_mem_gb),
+            ("-reuse-psf", self.reuse_psf),
+            ("-idg-mode", self.idg_mode),
+        ):
             if v is not None:
                 a += [flag, f"{v:g}" if isinstance(v, float) else str(v)]
         if self.primary_beam:
@@ -119,7 +154,9 @@ class WSCleanConfig:
         return [*a, *self.extra]
 
 
-def suggest_geometry(ms: str | Path, field_of_view_deg: float, pixels_per_beam: float = 4.0, spw: int = 0) -> dict[str, float]:
+def suggest_geometry(
+    ms: str | Path, field_of_view_deg: float, pixels_per_beam: float = 4.0, spw: int = 0
+) -> dict[str, float]:
     """Pixel scale and image size for a field of view. The size is even with only factors 2, 3 and 5, for fast FFTs."""
     res = msio.info(ms).resolution_arcsec(spw)
     scale = float(f"{res / pixels_per_beam:.2g}")
@@ -139,17 +176,78 @@ def suggest_geometry(ms: str | Path, field_of_view_deg: float, pixels_per_beam: 
 
 PRESETS: dict[str, WSCleanConfig] = {
     # LoTSS-like products: Shimwell et al. 2019, 2022. Real LoTSS images also need direction-dependent calibration.
-    "lofar-hba-6arcsec": WSCleanConfig(20000, 1.5, "briggs -0.5", niter=100000, multiscale=True, channels_out=6, join_channels=True,
-                                       fit_spectral_pol=3, min_uv_l=80, beam_size_arcsec=6.0, parallel_deconvolution=2500),
-    "lofar-hba-20arcsec": WSCleanConfig(6000, 4.5, "briggs -0.25", niter=100000, multiscale=True, channels_out=6, join_channels=True,
-                                        fit_spectral_pol=3, min_uv_l=80, taper_arcsec=18.0, beam_size_arcsec=20.0),
-    "lofar-lba-15arcsec": WSCleanConfig(6000, 4.0, "briggs -0.3", niter=50000, multiscale=True, channels_out=6, join_channels=True,
-                                        fit_spectral_pol=3, min_uv_l=30, beam_size_arcsec=15.0),
-    "apertif-continuum": WSCleanConfig(3072, 4.0, "briggs 0", niter=20000, multiscale=True, channels_out=4, join_channels=True,
-                                       fit_spectral_pol=2),
-    "vla-l-band": WSCleanConfig(4096, 1.0, "briggs 0", niter=50000, multiscale=True, channels_out=8, join_channels=True, fit_spectral_pol=3),
-    "qu-cube": WSCleanConfig(3200, 4.5, "briggs -0.25", "QU", niter=10000, channels_out=480, join_channels=True, join_polarizations=True,
-                             squared_channel_joining=True, min_uv_l=80, beam_size_arcsec=20.0, update_model=False),
+    "lofar-hba-6arcsec": WSCleanConfig(
+        20000,
+        1.5,
+        "briggs -0.5",
+        niter=100000,
+        multiscale=True,
+        channels_out=6,
+        join_channels=True,
+        fit_spectral_pol=3,
+        min_uv_l=80,
+        beam_size_arcsec=6.0,
+        parallel_deconvolution=2500,
+    ),
+    "lofar-hba-20arcsec": WSCleanConfig(
+        6000,
+        4.5,
+        "briggs -0.25",
+        niter=100000,
+        multiscale=True,
+        channels_out=6,
+        join_channels=True,
+        fit_spectral_pol=3,
+        min_uv_l=80,
+        taper_arcsec=18.0,
+        beam_size_arcsec=20.0,
+    ),
+    "lofar-lba-15arcsec": WSCleanConfig(
+        6000,
+        4.0,
+        "briggs -0.3",
+        niter=50000,
+        multiscale=True,
+        channels_out=6,
+        join_channels=True,
+        fit_spectral_pol=3,
+        min_uv_l=30,
+        beam_size_arcsec=15.0,
+    ),
+    "apertif-continuum": WSCleanConfig(
+        3072,
+        4.0,
+        "briggs 0",
+        niter=20000,
+        multiscale=True,
+        channels_out=4,
+        join_channels=True,
+        fit_spectral_pol=2,
+    ),
+    "vla-l-band": WSCleanConfig(
+        4096,
+        1.0,
+        "briggs 0",
+        niter=50000,
+        multiscale=True,
+        channels_out=8,
+        join_channels=True,
+        fit_spectral_pol=3,
+    ),
+    "qu-cube": WSCleanConfig(
+        3200,
+        4.5,
+        "briggs -0.25",
+        "QU",
+        niter=10000,
+        channels_out=480,
+        join_channels=True,
+        join_polarizations=True,
+        squared_channel_joining=True,
+        min_uv_l=80,
+        beam_size_arcsec=20.0,
+        update_model=False,
+    ),
     "quicklook": WSCleanConfig(1024, 6.0, "briggs 0", niter=1000, auto_threshold=3.0, auto_mask=5.0),
 }
 
@@ -182,8 +280,13 @@ def _temp(sets: Sequence[Path], folder: Path) -> list[str]:
     return ["-temp-dir", str(folder)] if len({p.name for p in sets}) == len(sets) else []
 
 
-def image(ms: str | Path | Sequence[str | Path], out_prefix: str | Path, cfg: WSCleanConfig, runner: ToolRunner | None = None,
-          timeout: float | None = None) -> ImagingResult:
+def image(
+    ms: str | Path | Sequence[str | Path],
+    out_prefix: str | Path,
+    cfg: WSCleanConfig,
+    runner: ToolRunner | None = None,
+    timeout: float | None = None,
+) -> ImagingResult:
     """Run WSClean and collect its products. The log is written to ``<prefix>-wsclean.log``."""
     sets = [Path(m).resolve() for m in ([ms] if isinstance(ms, (str, Path)) else ms)]
     if not sets:
@@ -195,8 +298,13 @@ def image(ms: str | Path | Sequence[str | Path], out_prefix: str | Path, cfg: WS
     out.parent.mkdir(parents=True, exist_ok=True)
     before = {p: p.stat().st_mtime_ns for p in out.parent.glob(f"{out.name}-*.fits")}
     mounts: list[str | Path] = [*sets, out.parent, *([cfg.fits_mask] if cfg.fits_mask else [])]
-    r = (runner or ToolRunner.from_environment()).run(["wsclean", *cfg.arguments(str(out)), *_temp(sets, out.parent), *map(str, sets)], cwd=out.parent, mounts=mounts,
-                                                      log=out.parent / f"{out.name}-wsclean.log", timeout=timeout)
+    r = (runner or ToolRunner.from_environment()).run(
+        ["wsclean", *cfg.arguments(str(out)), *_temp(sets, out.parent), *map(str, sets)],
+        cwd=out.parent,
+        mounts=mounts,
+        log=out.parent / f"{out.name}-wsclean.log",
+        timeout=timeout,
+    )
     # Only files written by this run count, so a stale image can never pass for a new one.
     new = {p for p in out.parent.glob(f"{out.name}-*.fits") if before.get(p) != p.stat().st_mtime_ns}
     if any(msio.info(m).synthetic for m in sets):
@@ -220,13 +328,17 @@ def image(ms: str | Path | Sequence[str | Path], out_prefix: str | Path, cfg: WS
     return ImagingResult(main, products, chan, r)
 
 
-def predict(ms: str | Path, model_prefix: str | Path, cfg: WSCleanConfig, runner: ToolRunner | None = None) -> ToolResult:
+def predict(
+    ms: str | Path, model_prefix: str | Path, cfg: WSCleanConfig, runner: ToolRunner | None = None
+) -> ToolResult:
     """Fill MODEL_DATA from ``<prefix>-model.fits`` images."""
     m, pre = Path(ms).resolve(), Path(model_prefix).resolve()
     a = ["wsclean", "-predict", "-name", str(pre), "-gridder", cfg.gridder, "-pol", cfg.pol.lower()]
     if cfg.channels_out > 1:
         a += ["-channels-out", str(cfg.channels_out)]
-    return (runner or ToolRunner.from_environment()).run([*a, *_temp([m], pre.parent), str(m)], cwd=pre.parent, mounts=[m, pre.parent])
+    return (runner or ToolRunner.from_environment()).run(
+        [*a, *_temp([m], pre.parent), str(m)], cwd=pre.parent, mounts=[m, pre.parent]
+    )
 
 
 def stack_channels(paths: Sequence[str | Path], out: str | Path) -> Path:
@@ -242,9 +354,12 @@ def stack_channels(paths: Sequence[str | Path], out: str | Path) -> Path:
     if not any(ok):
         raise InvalidDataError("All channel images are empty.")
     beam = common_beam([i.beam for i, k in zip(imgs, ok) if k])
-    data = np.stack([convolve_to_beam(i, beam).data if k else np.full(i.data.shape, np.nan) for i, k in zip(imgs, ok)])
+    data = np.stack(
+        [convolve_to_beam(i, beam).data if k else np.full(i.data.shape, np.nan) for i, k in zip(imgs, ok)]
+    )
     f = np.array([i.require_freq() for i in imgs])
     order = np.argsort(f)
     ref = imgs[ok.index(True)]
     return RadioImage(data[order], ref.wcs, ref.header, beam, f[order], ref.unit, ref.stokes).write(
-        out, f"{len(paths)} channel images convolved to {beam.maj:.2f} x {beam.min:.2f} arcsec")
+        out, f"{len(paths)} channel images convolved to {beam.maj:.2f} x {beam.min:.2f} arcsec"
+    )

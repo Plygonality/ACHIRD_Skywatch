@@ -13,8 +13,18 @@ from achird.core.errors import (
     UnsupportedProductError,
 )
 
-__all__ = ["ArchiveError", "AchirdError", "AuthenticationRequired", "ConvergenceError", "ExternalToolError",
-           "IntegrityError", "InvalidDataError", "MissingDependency", "UnsupportedProductError", "need"]
+__all__ = [
+    "ArchiveError",
+    "AchirdError",
+    "AuthenticationRequired",
+    "ConvergenceError",
+    "ExternalToolError",
+    "IntegrityError",
+    "InvalidDataError",
+    "MissingDependency",
+    "UnsupportedProductError",
+    "need",
+]
 
 
 class AuthenticationRequired(ArchiveError):

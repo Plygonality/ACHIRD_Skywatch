@@ -71,7 +71,9 @@ class EuclidAdapter(ObservatoryAdapter):
     name = "euclid"
     observatory = "Euclid"
     status = ImplementationStatus.EXPERIMENTAL
-    supported_products = "MER background-subtracted mosaics with RMS/FLAG companions; multi-extension calibrated frames."
+    supported_products = (
+        "MER background-subtracted mosaics with RMS/FLAG companions; multi-extension calibrated frames."
+    )
     limitations = (
         "Flag bits are opaque (no verified Euclid flag dictionary yet).",
         "Not exercised on real archive downloads in CI.",
@@ -90,37 +92,69 @@ class EuclidAdapter(ObservatoryAdapter):
     def open(self, path: Path, ccd: str | None = None, **options: Any):
         with fc.open_fits(path) as (hdul, sha, nbytes):
             primary = hdul[0].header
-            sci_names = [str(h.header.get("EXTNAME", "")) for h in hdul if str(h.header.get("EXTNAME", "")).upper().endswith(".SCI")]
+            sci_names = [
+                str(h.header.get("EXTNAME", ""))
+                for h in hdul
+                if str(h.header.get("EXTNAME", "")).upper().endswith(".SCI")
+            ]
             if sci_names:
                 name = f"{ccd}.SCI" if ccd else sci_names[0]
                 prefix = name[: -len(".SCI")]
                 sci = fc.find_hdu(hdul, name)
                 if sci is None:
-                    raise UnsupportedProductError(f"{path.name}: no extension {name}. Available: {sci_names}.")
-                return self._build(path, sha, nbytes, primary, sci, fc.find_hdu(hdul, prefix + ".RMS"),
-                                   fc.find_hdu(hdul, prefix + ".FLG"), {"ccd": prefix, "layout": "multi-extension frame"})
+                    raise UnsupportedProductError(
+                        f"{path.name}: no extension {name}. Available: {sci_names}."
+                    )
+                return self._build(
+                    path,
+                    sha,
+                    nbytes,
+                    primary,
+                    sci,
+                    fc.find_hdu(hdul, prefix + ".RMS"),
+                    fc.find_hdu(hdul, prefix + ".FLG"),
+                    {"ccd": prefix, "layout": "multi-extension frame"},
+                )
             sci = fc.first_image_hdu(hdul, 2)
             if sci is None:
                 raise UnsupportedProductError(f"{path.name}: no 2-D image.")
             rms_path, flag_path = _companion(path, "RMS"), _companion(path, "FLAG")
             rms_hdu, rms_sha = _load_companion(rms_path)
             flag_hdu, flag_sha = _load_companion(flag_path)
-            meta = {"layout": "MER mosaic", "rms_file": str(rms_path) if rms_path else None,
-                    "rms_sha256": rms_sha, "flag_file": str(flag_path) if flag_path else None,
-                    "flag_sha256": flag_sha}
+            meta = {
+                "layout": "MER mosaic",
+                "rms_file": str(rms_path) if rms_path else None,
+                "rms_sha256": rms_sha,
+                "flag_file": str(flag_path) if flag_path else None,
+                "flag_sha256": flag_sha,
+            }
             return self._build(path, sha, nbytes, primary, sci, rms_hdu, flag_hdu, meta)
 
     def _build(self, path, sha, nbytes, primary, sci, rms, flg, meta):
         band = fc.first([primary, sci.header], "FILTER", "BAND", "INSTRUME")
         is_vis = "VIS" in str(band or path.name).upper()
         return build_image_observation(
-            path, sha256=sha, nbytes=nbytes, science_hdu=sci, adapter=self, observatory=self.observatory,
-            primary=primary, err_hdu=rms, err_type="STDDEV", dq_hdu=flg, dq_dictionary=None,
-            instrument="VIS" if is_vis else "NISP", filter_name=band,
+            path,
+            sha256=sha,
+            nbytes=nbytes,
+            science_hdu=sci,
+            adapter=self,
+            observatory=self.observatory,
+            primary=primary,
+            err_hdu=rms,
+            err_type="STDDEV",
+            dq_hdu=flg,
+            dq_dictionary=None,
+            instrument="VIS" if is_vis else "NISP",
+            filter_name=band,
             observation_id=fc.first([primary, sci.header], "OBS_ID", "TILEID", "PTGID"),
             product_level="MER" if meta.get("layout") == "MER mosaic" else "calibrated frame",
             product_type=meta.get("layout"),
-            psf_fwhm_arcsec=SourcedValue(reference.EUCLID_VIS_FWHM_ARCSEC, "Euclid VIS requirement-level PSF FWHM (approximate)") if is_vis else SourcedValue(None),
+            psf_fwhm_arcsec=SourcedValue(
+                reference.EUCLID_VIS_FWHM_ARCSEC, "Euclid VIS requirement-level PSF FWHM (approximate)"
+            )
+            if is_vis
+            else SourcedValue(None),
             metadata=meta,
         )
 

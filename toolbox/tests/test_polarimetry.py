@@ -21,7 +21,9 @@ def pol(freq, p, rm, chi0_deg):
 def test_setup_matches_theory():
     s = R.setup(HBA)
     span = np.ptp(lambda_squared(HBA))
-    assert s.fwhm == pytest.approx(3.79 / span, rel=0.03)  # Schnitzeler et al. 2009: 3.79/Δλ² for uniform λ² coverage
+    assert s.fwhm == pytest.approx(
+        3.79 / span, rel=0.03
+    )  # Schnitzeler et al. 2009: 3.79/Δλ² for uniform λ² coverage
     assert s.fwhm == pytest.approx(1.2, abs=0.1) and s.max_scale < s.fwhm and "not resolved" in s.describe
     assert R.setup(LBAND).max_scale == pytest.approx(np.pi / lambda_squared(1.43e9))
     r = R.rmsf(s, R.phi_axis(s, 50))
@@ -53,7 +55,9 @@ def test_errors_describe_the_scatter():
     ratio = np.std(k.rm) / np.mean(k.e_rm)
     d = (k.angle0 - 10 + 90) % 180 - 90
     print("rm error ratio", ratio, "angle ratio", np.std(d) / np.mean(k.e_angle0))
-    assert ratio == pytest.approx(1, abs=0.15) and np.std(d) / np.mean(k.e_angle0) == pytest.approx(1, abs=0.15)
+    assert ratio == pytest.approx(1, abs=0.15) and np.std(d) / np.mean(k.e_angle0) == pytest.approx(
+        1, abs=0.15
+    )
     assert np.mean(k.p) == pytest.approx(1.0, abs=0.01) and np.mean(k.p_raw) > np.mean(k.p)
 
 
@@ -89,13 +93,27 @@ def test_cubes_in_chunks(tmp_path):
     h = fits.Header()
     h["SYNTHET"] = True
     rm = np.linspace(-20, 20, 40)[None, :] * np.ones((40, 1))
-    p = np.exp(2j * (0.3 + rm * lambda_squared(HBA)[:, None, None])) + 0.5 * (r.normal(size=(480, 40, 40)) + 1j * r.normal(size=(480, 40, 40)))
+    p = np.exp(2j * (0.3 + rm * lambda_squared(HBA)[:, None, None])) + 0.5 * (
+        r.normal(size=(480, 40, 40)) + 1j * r.normal(size=(480, 40, 40))
+    )
     p[7] = np.nan
     q, u = (RadioImage(x.astype(np.float32), w, h, Beam(20, 20), HBA, "Jy/beam") for x in (p.real, p.imag))
-    a = R.synthesize_cubes(q.write(tmp_path / "q.fits"), u.write(tmp_path / "u.fits"), tmp_path / "a", phi_max=40, max_bytes=3e6, save_fdf=True, weights="uniform")
+    a = R.synthesize_cubes(
+        q.write(tmp_path / "q.fits"),
+        u.write(tmp_path / "u.fits"),
+        tmp_path / "a",
+        phi_max=40,
+        max_bytes=3e6,
+        save_fdf=True,
+        weights="uniform",
+    )
     b = R.synthesize_cubes(q, u, tmp_path / "b", phi_max=40, weights="uniform")
     m = read_image(a["rm"])
-    assert np.abs(m.data - rm).max() < 0.35 and m.synthetic and np.allclose(m.data, read_image(b["rm"]).data, atol=1e-4)
+    assert (
+        np.abs(m.data - rm).max() < 0.35
+        and m.synthetic
+        and np.allclose(m.data, read_image(b["rm"]).data, atol=1e-4)
+    )
     cube = fits.getdata(a["fdf"])
     fits.open(a["fdf"]).verify("exception")
     assert np.allclose(cube.max(0), read_image(a["p_raw"]).data, rtol=0.05)
@@ -128,7 +146,11 @@ def test_qu_fit_selects_the_right_model():
     n = 0.02 * (r.normal(size=64) + 1j * r.normal(size=64))
     one = pol(LBAND, 1.0, 40, 10) + n
     best = qufit.fit(one.real, one.imag, s, LBAND)[0]
-    assert (best.kind, best.n) == ("screen", 1) and best.rm[0] == pytest.approx(40, abs=4 * best.e_rm[0]) and best.chi2 / best.dof == pytest.approx(1, abs=0.3)
+    assert (
+        (best.kind, best.n) == ("screen", 1)
+        and best.rm[0] == pytest.approx(40, abs=4 * best.e_rm[0])
+        and best.chi2 / best.dof == pytest.approx(1, abs=0.3)
+    )
     disp = pol(LBAND, 1.0, 40, 10) * np.exp(-2 * 12.0**2 * l2**2) + n
     best = qufit.fit(disp.real, disp.imag, s, LBAND, max_components=1)[0]
     assert best.kind == "external" and best.params[3] == pytest.approx(12, abs=4 * best.errors[3])
@@ -141,7 +163,11 @@ def test_smooth_leakage_does_not_copy_polarisation_to_other_sources():
     lam2 = lambda_squared(f)
     n = 16
     i = np.exp(r.uniform(np.log(0.3), np.log(3), n))[:, None] * np.ones(len(f))
-    pol = np.where(np.arange(n) < 7, 0.03, 0.0)[:, None] * i * np.exp(2j * (r.uniform(0, 3, n)[:, None] + r.uniform(-80, 80, n)[:, None] * lam2))
+    pol = (
+        np.where(np.arange(n) < 7, 0.03, 0.0)[:, None]
+        * i
+        * np.exp(2j * (r.uniform(0, 3, n)[:, None] + r.uniform(-80, 80, n)[:, None] * lam2))
+    )
     lq = 0.008 + 0.002 * (f - f.mean()) / np.ptp(f)
     q = pol.real + lq * i + 1e-3 * r.normal(size=i.shape)
     u = pol.imag - 0.005 * i + 1e-3 * r.normal(size=i.shape)

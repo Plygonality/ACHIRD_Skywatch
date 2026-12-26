@@ -9,7 +9,13 @@ import numpy as np
 from achird_radio.core.errors import InvalidDataError
 
 
-def bootstrap(data: np.ndarray, statistic: Callable[..., np.ndarray], n: int = 2000, confidence: float = 0.95, seed: int = 0) -> dict[str, np.ndarray]:
+def bootstrap(
+    data: np.ndarray,
+    statistic: Callable[..., np.ndarray],
+    n: int = 2000,
+    confidence: float = 0.95,
+    seed: int = 0,
+) -> dict[str, np.ndarray]:
     """Statistic with its standard error and percentile interval. Resamples rows, so pass related columns together. Unreliable for extremes and for fewer than about 20 rows."""
     d = np.asarray(data)
     if len(d) < 3:
@@ -17,10 +23,21 @@ def bootstrap(data: np.ndarray, statistic: Callable[..., np.ndarray], n: int = 2
     r = np.random.default_rng(seed)
     b = np.array([statistic(d[r.integers(0, len(d), len(d))]) for _ in range(n)])
     a = 100 * (1 - confidence) / 2
-    return {"value": np.asarray(statistic(d)), "error": b.std(0, ddof=1), "low": np.percentile(b, a, 0), "high": np.percentile(b, 100 - a, 0)}
+    return {
+        "value": np.asarray(statistic(d)),
+        "error": b.std(0, ddof=1),
+        "low": np.percentile(b, a, 0),
+        "high": np.percentile(b, 100 - a, 0),
+    }
 
 
-def permutation_test(a: np.ndarray, b: np.ndarray, statistic: Callable[[np.ndarray, np.ndarray], float] | None = None, n: int = 9999, seed: int = 0) -> float:
+def permutation_test(
+    a: np.ndarray,
+    b: np.ndarray,
+    statistic: Callable[[np.ndarray, np.ndarray], float] | None = None,
+    n: int = 9999,
+    seed: int = 0,
+) -> float:
     """Two-sided p-value that two samples come from the same distribution. Never returns 0: the smallest value is 1/(n+1)."""
     f = statistic or (lambda x, y: float(np.mean(x) - np.mean(y)))
     r = np.random.default_rng(seed)

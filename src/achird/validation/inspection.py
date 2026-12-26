@@ -57,9 +57,15 @@ class InspectionResult:
         return [e.code for e in self.evidence if e.severity != INFO]
 
     def to_dict(self) -> dict[str, Any]:
-        return {"x": self.x, "y": self.y, "status": self.status.value, "artefact_evidence": self.artefact_evidence,
-                "evidence": [asdict(e) for e in self.evidence], "measurements": self.measurements,
-                "note": "Triage of instrumental-artefact indicators only; not an astrophysical classification."}
+        return {
+            "x": self.x,
+            "y": self.y,
+            "status": self.status.value,
+            "artefact_evidence": self.artefact_evidence,
+            "evidence": [asdict(e) for e in self.evidence],
+            "measurements": self.measurements,
+            "note": "Triage of instrumental-artefact indicators only; not an astrophysical classification.",
+        }
 
 
 def _cut(a, x, y, r):
@@ -86,9 +92,15 @@ def _gauss_fit(stamp, fwhm):
     return float(np.sum(np.abs(resid)) / signal) if signal > 0 else None
 
 
-def inspect_position(obs: Observation, x: float, y: float, image: np.ndarray | None = None,
-                     psf_fwhm_px: float | None = None, rms: float | None = None,
-                     row: dict | None = None) -> InspectionResult:
+def inspect_position(
+    obs: Observation,
+    x: float,
+    y: float,
+    image: np.ndarray | None = None,
+    psf_fwhm_px: float | None = None,
+    rms: float | None = None,
+    row: dict | None = None,
+) -> InspectionResult:
     sci = obs.science if image is None else image
     ev: list[Evidence] = []
     meas: dict[str, Any] = {}
@@ -97,8 +109,13 @@ def inspect_position(obs: Observation, x: float, y: float, image: np.ndarray | N
     ny, nx = sci.shape
     xi, yi = int(round(x)), int(round(y))
     if not (0 <= xi < nx and 0 <= yi < ny):
-        return InspectionResult(x, y, ReviewStatus.INSUFFICIENT_EVIDENCE, "UNKNOWN",
-                                [Evidence("AST-OUTSIDE", STRONG, "Position outside the image.")])
+        return InspectionResult(
+            x,
+            y,
+            ReviewStatus.INSUFFICIENT_EVIDENCE,
+            "UNKNOWN",
+            [Evidence("AST-OUTSIDE", STRONG, "Position outside the image.")],
+        )
 
     # --- data quality -----------------------------------------------------
     if obs.dq is None:
@@ -112,32 +129,75 @@ def inspect_position(obs: Observation, x: float, y: float, image: np.ndarray | N
         meas["dq_aperture_or"] = ap_bits
         if d is None:
             if centre:
-                ev.append(Evidence("AST-DQ-CENTRE-UNDOCUMENTED", MODERATE,
-                                   "Non-zero DQ at centre; no dictionary to interpret it.", centre))
+                ev.append(
+                    Evidence(
+                        "AST-DQ-CENTRE-UNDOCUMENTED",
+                        MODERATE,
+                        "Non-zero DQ at centre; no dictionary to interpret it.",
+                        centre,
+                    )
+                )
         else:
             dc = d.decompose(centre)
             names_c = dc["named"]
             if dc["unknown_bit_values"]:
-                ev.append(Evidence("AST-DQ-CENTRE-UNDOCUMENTED", MODERATE,
-                                   f"Undocumented DQ bit(s) at centre: {dc['unknown_bit_values']}.", centre))
+                ev.append(
+                    Evidence(
+                        "AST-DQ-CENTRE-UNDOCUMENTED",
+                        MODERATE,
+                        f"Undocumented DQ bit(s) at centre: {dc['unknown_bit_values']}.",
+                        centre,
+                    )
+                )
             meas["dq_centre_flags"] = names_c
             cats_c = {d.category_of(n) for n in names_c}
             if dqmod.EXCLUSION in cats_c:
-                ev.append(Evidence("AST-DQ-CENTRE-EXCLUSION", STRONG,
-                                   f"Exclusion-class DQ flag(s) at centre: {', '.join(names_c)}.", centre))
+                ev.append(
+                    Evidence(
+                        "AST-DQ-CENTRE-EXCLUSION",
+                        STRONG,
+                        f"Exclusion-class DQ flag(s) at centre: {', '.join(names_c)}.",
+                        centre,
+                    )
+                )
             elif dqmod.EXPOSURE_CONDITION in cats_c or dqmod.RELIABILITY in cats_c:
-                ev.append(Evidence("AST-DQ-CENTRE-CONDITION", MODERATE,
-                                   f"Condition/reliability DQ flag(s) at centre: {', '.join(names_c)}.", centre))
+                ev.append(
+                    Evidence(
+                        "AST-DQ-CENTRE-CONDITION",
+                        MODERATE,
+                        f"Condition/reliability DQ flag(s) at centre: {', '.join(names_c)}.",
+                        centre,
+                    )
+                )
             names_a = [n for n in d.decompose(ap_bits)["named"] if n not in names_c]
             cats_a = {n: d.category_of(n) for n in names_a}
-            sig = [n for n, c in cats_a.items() if c in (dqmod.EXCLUSION, dqmod.EXPOSURE_CONDITION, dqmod.RELIABILITY)]
+            sig = [
+                n
+                for n, c in cats_a.items()
+                if c in (dqmod.EXCLUSION, dqmod.EXPOSURE_CONDITION, dqmod.RELIABILITY)
+            ]
             if sig:
-                ev.append(Evidence("AST-DQ-APERTURE", MODERATE, f"DQ flag(s) inside the aperture: {', '.join(sig)}.", ap_bits))
-            ref = [n for n, c in {**cats_a, **{n: d.category_of(n) for n in names_c}}.items()
-                   if c in (dqmod.DETECTOR_REFERENCE, dqmod.INFORMATIONAL, dqmod.GEOMETRIC)]
+                ev.append(
+                    Evidence(
+                        "AST-DQ-APERTURE",
+                        MODERATE,
+                        f"DQ flag(s) inside the aperture: {', '.join(sig)}.",
+                        ap_bits,
+                    )
+                )
+            ref = [
+                n
+                for n, c in {**cats_a, **{n: d.category_of(n) for n in names_c}}.items()
+                if c in (dqmod.DETECTOR_REFERENCE, dqmod.INFORMATIONAL, dqmod.GEOMETRIC)
+            ]
             if ref:
-                ev.append(Evidence("AST-DQ-REFERENCE-ONLY", INFO,
-                                   f"Reference/informational flags present (not artefact evidence): {', '.join(ref)}."))
+                ev.append(
+                    Evidence(
+                        "AST-DQ-REFERENCE-ONLY",
+                        INFO,
+                        f"Reference/informational flags present (not artefact evidence): {', '.join(ref)}.",
+                    )
+                )
 
     # --- pixel values -----------------------------------------------------
     stamp, _ = _cut(np.asarray(sci, float), x, y, r_ap)
@@ -146,7 +206,9 @@ def inspect_position(obs: Observation, x: float, y: float, image: np.ndarray | N
     if nonfinite:
         core, _ = _cut(np.asarray(sci, float), x, y, 1)
         sev = STRONG if (~np.isfinite(core)).any() else MODERATE
-        ev.append(Evidence("AST-NONFINITE", sev, f"{nonfinite} non-finite pixel(s) near the candidate.", nonfinite))
+        ev.append(
+            Evidence("AST-NONFINITE", sev, f"{nonfinite} non-finite pixel(s) near the candidate.", nonfinite)
+        )
     margin = min(xi, yi, nx - 1 - xi, ny - 1 - yi)
     meas["edge_distance_px"] = margin
     if margin < 3 * fwhm:
@@ -159,13 +221,28 @@ def inspect_position(obs: Observation, x: float, y: float, image: np.ndarray | N
         bad = ~np.isfinite(su) | (su <= 0)
         meas["uncertainty_bad_pixels"] = int(bad.sum())
         if bad.any():
-            ev.append(Evidence("AST-UNCERTAINTY", MODERATE, "Invalid (non-finite or non-positive) uncertainty in aperture.", int(bad.sum())))
+            ev.append(
+                Evidence(
+                    "AST-UNCERTAINTY",
+                    MODERATE,
+                    "Invalid (non-finite or non-positive) uncertainty in aperture.",
+                    int(bad.sum()),
+                )
+            )
         else:
             local = float(np.nanmedian(su))
             glob = float(np.nanmedian(sd))
             meas["uncertainty_local_over_global"] = local / glob if glob > 0 else None
             if glob > 0 and local / glob > 3:
-                ev.append(Evidence("AST-UNCERTAINTY-HIGH", MODERATE, "Local uncertainty > 3× image median.", local / glob, 3))
+                ev.append(
+                    Evidence(
+                        "AST-UNCERTAINTY-HIGH",
+                        MODERATE,
+                        "Local uncertainty > 3× image median.",
+                        local / glob,
+                        3,
+                    )
+                )
 
     # --- local background -------------------------------------------------
     ring, _ = _cut(np.asarray(sci, float), x, y, 6 * r_ap)
@@ -179,7 +256,15 @@ def inspect_position(obs: Observation, x: float, y: float, image: np.ndarray | N
         meas["local_background"] = bkg_med
         meas["local_background_scatter_over_rms"] = bkg_std / rms
         if bkg_std / rms > 2:
-            ev.append(Evidence("AST-BACKGROUND", MODERATE, "Local background scatter > 2× global RMS (crowding, halo or structure).", bkg_std / rms, 2))
+            ev.append(
+                Evidence(
+                    "AST-BACKGROUND",
+                    MODERATE,
+                    "Local background scatter > 2× global RMS (crowding, halo or structure).",
+                    bkg_std / rms,
+                    2,
+                )
+            )
 
     # --- morphology vs PSF ------------------------------------------------
     if row is not None:
@@ -187,24 +272,47 @@ def inspect_position(obs: Observation, x: float, y: float, image: np.ndarray | N
         fr = row.get("fwhm_over_psf")
         meas.update(peak_fraction_over_psf=pf, fwhm_over_psf=fr)
         if pf is not None and np.isfinite(pf) and pf > 2:
-            ev.append(Evidence("AST-SHARPER-THAN-PSF", MODERATE,
-                               "Peak pixel holds > 2× the flux fraction a PSF would: cosmic ray / hot pixel signature.", pf, 2))
+            ev.append(
+                Evidence(
+                    "AST-SHARPER-THAN-PSF",
+                    MODERATE,
+                    "Peak pixel holds > 2× the flux fraction a PSF would: cosmic ray / hot pixel signature.",
+                    pf,
+                    2,
+                )
+            )
         elif fr is not None and np.isfinite(fr) and fr < 0.6:
-            ev.append(Evidence("AST-SHARPER-THAN-PSF", MODERATE, "Profile narrower than 0.6× PSF FWHM.", fr, 0.6))
+            ev.append(
+                Evidence("AST-SHARPER-THAN-PSF", MODERATE, "Profile narrower than 0.6× PSF FWHM.", fr, 0.6)
+            )
         elong, theta = row.get("elongation"), row.get("orientation")
         if elong is not None and theta is not None and np.isfinite(elong) and elong > 3:
             t = abs(((float(theta) + 90) % 180) - 90)
             if min(t, abs(90 - t)) < 5:
-                ev.append(Evidence("AST-AXIS-ALIGNED-ELONGATION", MODERATE,
-                                   "Strongly elongated along a detector axis (bad column/row, bleed trail, diffraction spike).",
-                                   {"elongation": elong, "orientation_deg": float(theta)}, 3))
+                ev.append(
+                    Evidence(
+                        "AST-AXIS-ALIGNED-ELONGATION",
+                        MODERATE,
+                        "Strongly elongated along a detector axis (bad column/row, bleed trail, diffraction spike).",
+                        {"elongation": elong, "orientation_deg": float(theta)},
+                        3,
+                    )
+                )
 
-    centre_ref = [n for n in meas.get("dq_centre_flags", [])
-                  if obs.dq_dictionary is not None and obs.dq_dictionary.category_of(n) == dqmod.DETECTOR_REFERENCE]
+    centre_ref = [
+        n
+        for n in meas.get("dq_centre_flags", [])
+        if obs.dq_dictionary is not None and obs.dq_dictionary.category_of(n) == dqmod.DETECTOR_REFERENCE
+    ]
     if centre_ref and any(e.code == "AST-SHARPER-THAN-PSF" for e in ev):
-        ev.append(Evidence("AST-DQ-REFERENCE-COINCIDENT", MODERATE,
-                           f"Detector-reference flag(s) {', '.join(centre_ref)} at the centre of a sharper-than-PSF source.",
-                           centre_ref))
+        ev.append(
+            Evidence(
+                "AST-DQ-REFERENCE-COINCIDENT",
+                MODERATE,
+                f"Detector-reference flag(s) {', '.join(centre_ref)} at the centre of a sharper-than-PSF source.",
+                centre_ref,
+            )
+        )
 
     # --- saturation / flat top --------------------------------------------
     core, _ = _cut(np.asarray(sci, float), x, y, 1)
@@ -214,20 +322,37 @@ def inspect_position(obs: Observation, x: float, y: float, image: np.ndarray | N
             plateau = int((core >= 0.98 * pk).sum())
             meas["core_plateau_pixels"] = plateau
             if plateau >= 4 and (rms is None or pk > 20 * rms):
-                ev.append(Evidence("AST-FLAT-TOP", STRONG, "Flat-topped bright core (saturation or clipping).", plateau, 4))
+                ev.append(
+                    Evidence(
+                        "AST-FLAT-TOP",
+                        STRONG,
+                        "Flat-topped bright core (saturation or clipping).",
+                        plateau,
+                        4,
+                    )
+                )
 
     # --- PSF residual ------------------------------------------------------
     resid = _gauss_fit(stamp, fwhm)
     meas["psf_residual_fraction"] = resid
     if resid is not None and resid > 0.6 and (row is None or (row.get("snr") or 0) >= 10):
-        ev.append(Evidence("AST-PSF-RESIDUAL", INFO,
-                           "Large residual after a fixed-width PSF fit: resolved, blended, or non-stellar (not artefact evidence by itself).",
-                           resid, 0.6))
+        ev.append(
+            Evidence(
+                "AST-PSF-RESIDUAL",
+                INFO,
+                "Large residual after a fixed-width PSF fit: resolved, blended, or non-stellar (not artefact evidence by itself).",
+                resid,
+                0.6,
+            )
+        )
 
     sev = {e.severity for e in ev}
     strength = STRONG if STRONG in sev else MODERATE if MODERATE in sev else "NONE"
-    status = (ReviewStatus.REVIEW_RECOMMENDED if strength != "NONE"
-              else ReviewStatus.NO_FLAGGED_CONCERNS_IN_AVAILABLE_CHECKS)
+    status = (
+        ReviewStatus.REVIEW_RECOMMENDED
+        if strength != "NONE"
+        else ReviewStatus.NO_FLAGGED_CONCERNS_IN_AVAILABLE_CHECKS
+    )
     return InspectionResult(float(x), float(y), status, strength, ev, meas)
 
 
@@ -238,6 +363,15 @@ def inspect_candidates(result, max_candidates: int | None = None) -> list[Inspec
     rms = result.background.median_rms if result.background is not None else None
     out = []
     for _, r in rows.iterrows():
-        out.append(inspect_position(result.observation, r["x_centroid"], r["y_centroid"], image=result.image,
-                                    psf_fwhm_px=fwhm, rms=rms, row=r.to_dict()))
+        out.append(
+            inspect_position(
+                result.observation,
+                r["x_centroid"],
+                r["y_centroid"],
+                image=result.image,
+                psf_fwhm_px=fwhm,
+                rms=rms,
+                row=r.to_dict(),
+            )
+        )
     return out

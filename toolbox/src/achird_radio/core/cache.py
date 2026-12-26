@@ -21,7 +21,11 @@ from astropy.table import Table
 
 
 def cache_root() -> Path:
-    return Path(os.environ.get("ACHIRD_RADIO_CACHE_DIR") or os.environ.get("APDT_CACHE_DIR") or Path.home() / ".cache" / "achird-radio")
+    return Path(
+        os.environ.get("ACHIRD_RADIO_CACHE_DIR")
+        or os.environ.get("APDT_CACHE_DIR")
+        or Path.home() / ".cache" / "achird-radio"
+    )
 
 
 def key_for(**parts: Any) -> str:
@@ -31,7 +35,9 @@ def key_for(**parts: Any) -> str:
 class TableCache:
     """Tables stored as ECSV, which keeps units and metadata, with a JSON file describing the query."""
 
-    def __init__(self, namespace: str, max_age_days: float | None = 30.0, root: str | Path | None = None) -> None:
+    def __init__(
+        self, namespace: str, max_age_days: float | None = 30.0, root: str | Path | None = None
+    ) -> None:
         self.dir = Path(root or cache_root()) / namespace
         self.max_age_days = max_age_days
 
@@ -56,7 +62,10 @@ class TableCache:
         clean.meta = {}
         try:
             clean.write(tmp, format="ascii.ecsv")
-            meta.write_text(json.dumps({"utc": utc_now(), "rows": len(table), **describe}, indent=2, default=str), encoding="utf-8")
+            meta.write_text(
+                json.dumps({"utc": utc_now(), "rows": len(table), **describe}, indent=2, default=str),
+                encoding="utf-8",
+            )
             os.replace(tmp, data)
         finally:
             tmp.unlink(missing_ok=True)

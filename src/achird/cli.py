@@ -33,8 +33,14 @@ def _overview(about: dict[str, str]) -> str:
     from achird.tools import TOOLS
 
     groups = [(title, {n: about[n] for n in names}) for title, names in GROUPS]
-    groups.insert(-2, ("Sub tools, with commands of their own", {n: f"{t.name}: {t.about}" for n, t in TOOLS.items()}))
-    lines = [line for title, rows in groups for line in (f"{title}:", *(f"  {n:<19}{text}" for n, text in rows.items()), "")]
+    groups.insert(
+        -2, ("Sub tools, with commands of their own", {n: f"{t.name}: {t.about}" for n, t in TOOLS.items()})
+    )
+    lines = [
+        line
+        for title, rows in groups
+        for line in (f"{title}:", *(f"  {n:<19}{text}" for n, text in rows.items()), "")
+    ]
     return "\n".join([*lines, "achird COMMAND --help explains one command."])
 
 
@@ -98,7 +104,10 @@ def cmd_demo(args):
 
     steps = run_demo(args.out)
     _print(steps)
-    print(f"\nOpen {Path(args.out) / 'analysis_epoch1' / 'report.html'} in a browser to see the report.", file=sys.stderr)
+    print(
+        f"\nOpen {Path(args.out) / 'analysis_epoch1' / 'report.html'} in a browser to see the report.",
+        file=sys.stderr,
+    )
     return 0
 
 
@@ -107,8 +116,12 @@ def cmd_inspect(args):
 
     adapter, score = detect_adapter(args.file) if not args.adapter else (None, None)
     ds = open_dataset(args.file, adapter=args.adapter)
-    out = {"adapter": args.adapter or adapter.name, "identify_score": score, "type": type(ds).__name__,
-           "summary": ds.summary()}
+    out = {
+        "adapter": args.adapter or adapter.name,
+        "identify_score": score,
+        "type": type(ds).__name__,
+        "summary": ds.summary(),
+    }
     if args.provenance and hasattr(ds, "provenance"):
         from dataclasses import asdict
 
@@ -125,17 +138,25 @@ def cmd_validate(args):
     issues = []
     if isinstance(ds, Observation):
         seen = set()
-        for issue in list(ds.issues) + validate_observation(ds):   # adapters may already include the generic checks
+        for issue in list(ds.issues) + validate_observation(
+            ds
+        ):  # adapters may already include the generic checks
             key = (issue.severity, issue.code, issue.message)
             if key not in seen:
                 seen.add(key)
                 issues.append(dict(issue.__dict__))
     errors = [i for i in issues if i["severity"] == "ERROR"]
     warnings = [i for i in issues if i["severity"] == "WARNING"]
-    _print({"file": args.file, "type": type(ds).__name__, "data_kind": ds.data_kind.value,
+    _print(
+        {
+            "file": args.file,
+            "type": type(ds).__name__,
+            "data_kind": ds.data_kind.value,
             "data_kind_note": getattr(ds, "data_kind_note", "") or ds.metadata.get("data_kind_note", ""),
             "issues": issues,
-            "status": "INVALID" if errors else "VALID_WITH_WARNINGS" if warnings else "VALID"})
+            "status": "INVALID" if errors else "VALID_WITH_WARNINGS" if warnings else "VALID",
+        }
+    )
     return 1 if errors else 0
 
 
@@ -144,8 +165,14 @@ def cmd_analyze(args):
 
     result = analyze(args.file, _config(args), adapter=args.adapter)
     paths = result.write(args.out, cutouts=args.cutouts)
-    _print({"sources": len(result.catalog), "candidates": len(result.candidates),
-            "data_kind": result.observation.data_kind.value, "report": str(paths.get("report_html"))})
+    _print(
+        {
+            "sources": len(result.catalog),
+            "candidates": len(result.candidates),
+            "data_kind": result.observation.data_kind.value,
+            "report": str(paths.get("report_html")),
+        }
+    )
     return 0
 
 
@@ -153,8 +180,16 @@ def cmd_discover(args):
     from achird.workflows import discover
 
     catalogs = args.catalogs.split(",") if args.crossmatch else None
-    _print(discover(args.file, args.out, db=args.db, config=_config(args), crossmatch_catalogs=catalogs,
-                    inject=args.inject))
+    _print(
+        discover(
+            args.file,
+            args.out,
+            db=args.db,
+            config=_config(args),
+            crossmatch_catalogs=catalogs,
+            inject=args.inject,
+        )
+    )
     return 0
 
 
@@ -167,16 +202,27 @@ def cmd_inject(args):
     obs = open_dataset(args.file, adapter=args.adapter)
     cfg = _config(args)
     base = analyze(obs, cfg)
-    icfg = InjectionConfig(n_per_trial=args.n, n_trials=args.trials, seed=args.seed, snr_min=args.snr_min,
-                           snr_max=args.snr_max, add_poisson=args.poisson)
+    icfg = InjectionConfig(
+        n_per_trial=args.n,
+        n_trials=args.trials,
+        seed=args.seed,
+        snr_min=args.snr_min,
+        snr_max=args.snr_max,
+        add_poisson=args.poisson,
+    )
     if args.psf:
         from astropy.io import fits
 
         icfg.psf_image = fits.getdata(args.psf)
     rep = run_injection_recovery(obs, icfg, cfg, baseline=base)
     paths = write_injection_report(rep, args.out)
-    _print({"overall": rep["overall"], "flux_at_50pct_completeness": rep["flux_at_50pct_completeness"],
-            "report": str(paths["report_html"])})
+    _print(
+        {
+            "overall": rep["overall"],
+            "flux_at_50pct_completeness": rep["flux_at_50pct_completeness"],
+            "report": str(paths["report_html"]),
+        }
+    )
     return 0
 
 
@@ -190,8 +236,15 @@ def cmd_inspect_candidate(args):
         d = (r.catalog["x_centroid"] - args.x) ** 2 + (r.catalog["y_centroid"] - args.y) ** 2
         if d.min() <= 9:
             row = r.catalog.loc[d.idxmin()].to_dict()
-    ins = inspect_position(r.observation, args.x, args.y, image=r.image,
-                           psf_fwhm_px=r.run_record.get("psf_fwhm_px_used"), rms=r.background.median_rms, row=row)
+    ins = inspect_position(
+        r.observation,
+        args.x,
+        args.y,
+        image=r.image,
+        psf_fwhm_px=r.run_record.get("psf_fwhm_px_used"),
+        rms=r.background.median_rms,
+        row=row,
+    )
     _print(ins.to_dict())
     return 0
 
@@ -209,13 +262,28 @@ def cmd_crossmatch(args):
         key, _, path = item.partition("=")
         spec = local_catalog(key)
         catalogs.append(spec)
-        local[key] = pd.read_csv(path) if path.endswith(".csv") else __import__("astropy.table").table.Table.read(path)
-    xm = crossmatch(cands, catalogs, obs_epoch=args.epoch, local_tables=local,
-                    settings=MatchSettings(n_sigma=args.n_sigma, max_radius_arcsec=args.max_radius),
-                    field_radius_arcsec=args.field_radius, refresh=args.refresh)
+        local[key] = (
+            pd.read_csv(path) if path.endswith(".csv") else __import__("astropy.table").table.Table.read(path)
+        )
+    xm = crossmatch(
+        cands,
+        catalogs,
+        obs_epoch=args.epoch,
+        local_tables=local,
+        settings=MatchSettings(n_sigma=args.n_sigma, max_radius_arcsec=args.max_radius),
+        field_radius_arcsec=args.field_radius,
+        refresh=args.refresh,
+    )
     paths = write_crossmatch_report(xm, args.out)
-    _print({"status_counts": xm["summary"].groupby(["catalog", "status"]).size().to_dict() if len(xm["summary"]) else {},
-            "report": str(paths["report_html"]), "interpretation": xm["interpretation"]})
+    _print(
+        {
+            "status_counts": xm["summary"].groupby(["catalog", "status"]).size().to_dict()
+            if len(xm["summary"])
+            else {},
+            "report": str(paths["report_html"]),
+            "interpretation": xm["interpretation"],
+        }
+    )
     return 0
 
 
@@ -233,13 +301,24 @@ def cmd_compare(args):
             return 2
         df = compare_epochs(results[0], results[1], n_sigma=args.n_sigma, allow_mixed=args.allow_mixed)
         df.to_csv(out / "epoch_comparison.csv", index=False)
-        _print({"counts": df["change_class"].value_counts().to_dict(), "note": df.attrs.get("note"),
-                "table": str(out / "epoch_comparison.csv")})
+        _print(
+            {
+                "counts": df["change_class"].value_counts().to_dict(),
+                "note": df.attrs.get("note"),
+                "table": str(out / "epoch_comparison.csv"),
+            }
+        )
     else:
         df = associate(results)
         df.to_csv(out / "association.csv", index=False)
-        _print({"sources": len(df), "detected_in": df["detected_in"].value_counts().to_dict(),
-                "bands": df.attrs.get("bands"), "table": str(out / "association.csv")})
+        _print(
+            {
+                "sources": len(df),
+                "detected_in": df["detected_in"].value_counts().to_dict(),
+                "bands": df.attrs.get("bands"),
+                "table": str(out / "association.csv"),
+            }
+        )
     return 0
 
 
@@ -248,14 +327,31 @@ def cmd_timeseries(args):
     from achird.reporting.reports import write_timeseries_report
     from achird.time_domain.analysis import TimeSeriesConfig, analyze_lightcurve, read_csv_lightcurve
 
-    lc = (read_csv_lightcurve(args.file, args.time_col, args.flux_col, args.err_col)
-          if args.file.lower().endswith(".csv") else open_dataset(args.file, adapter=args.adapter))
-    ts = analyze_lightcurve(lc, TimeSeriesConfig(detrend_window_d=args.window, min_period_d=args.min_period,
-                                                 max_period_d=args.max_period, event_sigma=args.event_sigma))
+    lc = (
+        read_csv_lightcurve(args.file, args.time_col, args.flux_col, args.err_col)
+        if args.file.lower().endswith(".csv")
+        else open_dataset(args.file, adapter=args.adapter)
+    )
+    ts = analyze_lightcurve(
+        lc,
+        TimeSeriesConfig(
+            detrend_window_d=args.window,
+            min_period_d=args.min_period,
+            max_period_d=args.max_period,
+            event_sigma=args.event_sigma,
+        ),
+    )
     paths = write_timeseries_report(ts, args.out)
-    _print({"lomb_scargle": {k: ts["lomb_scargle"][k] for k in ("best_period_d", "power", "false_alarm_probability")},
+    _print(
+        {
+            "lomb_scargle": {
+                k: ts["lomb_scargle"][k] for k in ("best_period_d", "power", "false_alarm_probability")
+            },
             "bls": {k: ts["bls"].get(k) for k in ("period_d", "depth", "depth_snr", "duration_h")},
-            "events": len(ts["events"]), "report": str(paths["report_html"])})
+            "events": len(ts["events"]),
+            "report": str(paths["report_html"]),
+        }
+    )
     return 0
 
 
@@ -269,13 +365,27 @@ def cmd_spectrum(args):
     if isinstance(ds, SpectralCube):
         mom = cube_moments(ds, n_sigma=args.n_sigma)
         paths = write_cube_report(mom, args.out)
-        _print({"type": "cube", "velocity_range_kms": mom["velocity_range_kms"], "report": str(paths["report_html"])})
+        _print(
+            {
+                "type": "cube",
+                "velocity_range_kms": mom["velocity_range_kms"],
+                "report": str(paths["report_html"]),
+            }
+        )
     elif isinstance(ds, Spectrum1D):
         sp = analyze_spectrum(ds, SpectrumConfig(n_sigma=args.n_sigma, redshift=args.redshift))
         paths = write_spectrum_report(sp, args.out)
-        _print({"type": "spectrum", "lines": [{k: ln.get(k) for k in ("type", "centre", "fwhm", "peak_snr")} |
-                                              {"identifications": [i["line"] for i in ln["identifications"]]} for ln in sp["lines"]],
-                "report": str(paths["report_html"])})
+        _print(
+            {
+                "type": "spectrum",
+                "lines": [
+                    {k: ln.get(k) for k in ("type", "centre", "fwhm", "peak_snr")}
+                    | {"identifications": [i["line"] for i in ln["identifications"]]}
+                    for ln in sp["lines"]
+                ],
+                "report": str(paths["report_html"]),
+            }
+        )
     else:
         print(f"{type(ds).__name__} is not a spectrum or cube.", file=sys.stderr)
         return 2
@@ -286,10 +396,17 @@ def cmd_search(args):
     from achird.acquisition.archives import mast_search, obscore_search
 
     if args.archive == "mast":
-        df = mast_search(args.ra, args.dec, args.radius, missions=args.missions.split(","),
-                         product_type=args.product_type or None)
+        df = mast_search(
+            args.ra,
+            args.dec,
+            args.radius,
+            missions=args.missions.split(","),
+            product_type=args.product_type or None,
+        )
     else:
-        df = obscore_search(args.archive, args.ra, args.dec, args.radius / 60.0, dataproduct_type=args.product_type or None)
+        df = obscore_search(
+            args.archive, args.ra, args.dec, args.radius / 60.0, dataproduct_type=args.product_type or None
+        )
     if args.out:
         df.to_csv(args.out, index=False)
     print(df.head(args.show).to_string())
@@ -314,21 +431,33 @@ def cmd_download(args):
 
     rows = []
     if args.url:
-        rows.append({"download_url": args.url, "productFilename": args.filename, "dataURI": args.url, "size": None})
+        rows.append(
+            {"download_url": args.url, "productFilename": args.filename, "dataURI": args.url, "size": None}
+        )
     if args.products:
         rows += pd.read_csv(args.products).to_dict(orient="records")
     if len(rows) > args.max_files and not args.yes:
-        print(f"{len(rows)} files selected (> --max-files {args.max_files}). Re-run with --yes to confirm.", file=sys.stderr)
+        print(
+            f"{len(rows)} files selected (> --max-files {args.max_files}). Re-run with --yes to confirm.",
+            file=sys.stderr,
+        )
         return 2
     done = []
     for r in rows:
         if r.get("public") is False:
-            print(f"Skipping non-public product {r.get('productFilename')} (no access bypass).", file=sys.stderr)
+            print(
+                f"Skipping non-public product {r.get('productFilename')} (no access bypass).", file=sys.stderr
+            )
             continue
         size = r.get("size")
-        rec = download(r["download_url"], args.dest, archive=args.archive, archive_id=str(r.get("dataURI")),
-                       filename=r.get("productFilename") or None,
-                       expected_size=int(size) if size and size == size else None)
+        rec = download(
+            r["download_url"],
+            args.dest,
+            archive=args.archive,
+            archive_id=str(r.get("dataURI")),
+            filename=r.get("productFilename") or None,
+            expected_size=int(size) if size and size == size else None,
+        )
         done.append(rec.path)
     _print({"downloaded": done})
     return 0
@@ -350,20 +479,48 @@ def cmd_candidates(args):
     sub = args.cand_cmd
     if sub == "list":
         df = store.list(status=args.status.split(",") if args.status else None)
-        cols = ["candidate_id", "designation", "status", "scientific_class", "data_kind", "observatory", "anomaly_rank", "snr", "selection_reason"]
+        cols = [
+            "candidate_id",
+            "designation",
+            "status",
+            "scientific_class",
+            "data_kind",
+            "observatory",
+            "anomaly_rank",
+            "snr",
+            "selection_reason",
+        ]
         text = {"anomaly_rank": lambda v: f"{v:.2f}", "snr": lambda v: f"{v:.1f}"}
-        show = df[cols].apply(lambda c: c.map(lambda v: "-" if v is None or v != v else text.get(c.name, str)(v)))
+        show = df[cols].apply(
+            lambda c: c.map(lambda v: "-" if v is None or v != v else text.get(c.name, str)(v))
+        )
         print(show.to_string(index=False) if len(df) else "(no candidates)")
     elif sub == "add":
         from achird.candidates import from_table
 
-        finds = from_table(args.table, args.reason, args.where, ra=args.ra_col, dec=args.dec_col, snr=args.snr_col,
-                           observatory=args.observatory, instrument=args.instrument, filter=args.filter)
+        finds = from_table(
+            args.table,
+            args.reason,
+            args.where,
+            ra=args.ra_col,
+            dec=args.dec_col,
+            snr=args.snr_col,
+            observatory=args.observatory,
+            instrument=args.instrument,
+            filter=args.filter,
+        )
         if len(finds) > args.max_rows and not args.yes:
-            print(f"{len(finds)} rows selected (> --max-rows {args.max_rows}). Candidates cannot be deleted. Select fewer rows "
-                  "with --where, or confirm with --yes.", file=sys.stderr)
+            print(
+                f"{len(finds)} rows selected (> --max-rows {args.max_rows}). Candidates cannot be deleted. Select fewer rows "
+                "with --where, or confirm with --yes.",
+                file=sys.stderr,
+            )
             return 2
-        done = store.add(finds, f"hand from {Path(args.table).name}", f"table:{finds[0].source_sha256}") if finds else []
+        done = (
+            store.add(finds, f"hand from {Path(args.table).name}", f"table:{finds[0].source_sha256}")
+            if finds
+            else []
+        )
         print(f"{len(done)} rows selected, {sum(new for _, new in done)} new candidates in {args.db}")
     elif sub == "show":
         _print(store.get(args.id))
@@ -376,7 +533,9 @@ def cmd_candidates(args):
         store.transition(args.id, args.status, args.reason, args.actor, [int(i) for i in args.evidence or []])
         print(f"{args.id}: {store.get(args.id)['status']}")
     elif sub == "classify":
-        store.classify(args.id, args.cls, args.justification, args.actor, [int(i) for i in args.evidence or []])
+        store.classify(
+            args.id, args.cls, args.justification, args.actor, [int(i) for i in args.evidence or []]
+        )
         print(f"{args.id}: {store.get(args.id)['scientific_class']}")
     elif sub == "note":
         store.add_note(args.id, args.text, args.author)
@@ -400,11 +559,19 @@ def build_parser() -> argparse.ArgumentParser:
 
     # Global options are accepted before or after the command name.
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("-v", "--verbose", action="count", default=argparse.SUPPRESS, help="more log output (-v, -vv)")
-    common.add_argument("-q", "--quiet", action="store_true", default=argparse.SUPPRESS, help="only warnings and errors")
+    common.add_argument(
+        "-v", "--verbose", action="count", default=argparse.SUPPRESS, help="more log output (-v, -vv)"
+    )
+    common.add_argument(
+        "-q", "--quiet", action="store_true", default=argparse.SUPPRESS, help="only warnings and errors"
+    )
     common.add_argument("--log-file", default=argparse.SUPPRESS, help="also write the log to this file")
-    p = argparse.ArgumentParser(prog="achird", parents=[common], formatter_class=argparse.RawDescriptionHelpFormatter,
-                                description="ACHIRD - Archive Candidate Hunting, Inspection, Ranking and Detection")
+    p = argparse.ArgumentParser(
+        prog="achird",
+        parents=[common],
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        description="ACHIRD - Archive Candidate Hunting, Inspection, Ranking and Detection",
+    )
     # No p.set_defaults() for these: the action objects are shared with every
     # subparser, so a default here would overwrite a flag given before the command.
     p.add_argument("--version", action="version", version=f"achird {__version__}")
@@ -419,9 +586,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     def analysis_opts(s):
         s.add_argument("--config", help="JSON/YAML analysis settings")
-        s.add_argument("--threshold", dest="threshold_sigma", type=float, help="detection threshold in sigma (default 3)")
+        s.add_argument(
+            "--threshold", dest="threshold_sigma", type=float, help="detection threshold in sigma (default 3)"
+        )
         s.add_argument("--dq-policy", dest="dq_policy", choices=["DEFAULT", "EXCLUDE_NONZERO", "INCLUDE_ALL"])
-        s.add_argument("--kernel-fwhm", dest="kernel_fwhm_px", type=float, help="force the detection kernel FWHM [px]")
+        s.add_argument(
+            "--kernel-fwhm", dest="kernel_fwhm_px", type=float, help="force the detection kernel FWHM [px]"
+        )
         s.add_argument("--adapter", help="force an adapter (see 'achird observatories')")
 
     add("doctor", cmd_doctor, "check the installation (no network access)")
@@ -447,11 +618,19 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--out", required=True)
     s.add_argument("--cutouts", type=int, default=25)
     analysis_opts(s)
-    s = add("discover", cmd_discover, "analyse + inspect + register candidates (+ optional cross-match / injection)")
+    s = add(
+        "discover",
+        cmd_discover,
+        "analyse + inspect + register candidates (+ optional cross-match / injection)",
+    )
     s.add_argument("file")
     s.add_argument("--out", required=True)
-    s.add_argument("--db", default="default", help="candidate database; by default the one that all ACHIRD tools share, "
-                   "and for simulated data one in the output folder")
+    s.add_argument(
+        "--db",
+        default="default",
+        help="candidate database; by default the one that all ACHIRD tools share, "
+        "and for simulated data one in the output folder",
+    )
     s.add_argument("--crossmatch", action="store_true", help="query catalogues (network)")
     s.add_argument("--catalogs", default="gaia_dr3,simbad")
     s.add_argument("--inject", action="store_true", help="also run injection-recovery")
@@ -476,7 +655,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("candidates")
     s.add_argument("--out", required=True)
     s.add_argument("--catalogs", default="gaia_dr3,simbad,ps1,2mass,allwise")
-    s.add_argument("--local", action="append", metavar="KEY=PATH", help="offline catalogue table (csv/ecsv/fits)")
+    s.add_argument(
+        "--local", action="append", metavar="KEY=PATH", help="offline catalogue table (csv/ecsv/fits)"
+    )
     s.add_argument("--epoch", type=float, help="observation epoch (decimal year) for proper motion")
     s.add_argument("--n-sigma", type=float, default=3.0)
     s.add_argument("--max-radius", type=float, default=10.0)
@@ -510,7 +691,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--ra", type=float, required=True)
     s.add_argument("--dec", type=float, required=True)
     s.add_argument("--radius", type=float, default=2.0, help="arcmin")
-    s.add_argument("--archive", default="mast", choices=["mast", "eso", "alma", "cadc", "irsa", "heasarc", "euclid"])
+    s.add_argument(
+        "--archive", default="mast", choices=["mast", "eso", "alma", "cadc", "irsa", "heasarc", "euclid"]
+    )
     s.add_argument("--missions", default="JWST,HST")
     s.add_argument("--product-type", default="image")
     s.add_argument("--out", help="save results as CSV")
@@ -530,7 +713,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("files", nargs="+")
 
     c = add("candidates", cmd_candidates, "manage the persistent candidate catalogue")
-    c.add_argument("--db", default=default_db(), help="by default the one that all ACHIRD tools share: %(default)s")
+    c.add_argument(
+        "--db", default=default_db(), help="by default the one that all ACHIRD tools share: %(default)s"
+    )
     cs = c.add_subparsers(dest="cand_cmd", required=True)
     _cs_add = cs.add_parser
 
@@ -540,10 +725,12 @@ def build_parser() -> argparse.ArgumentParser:
     cs.add_parser = cs_add  # type: ignore[method-assign]
     x = cs.add_parser("list")
     x.add_argument("--status")
-    x = cs.add_parser("add", description="Add rows of a table (CSV, ECSV, FITS or VOTable) that you selected yourself.")
+    x = cs.add_parser(
+        "add", description="Add rows of a table (CSV, ECSV, FITS or VOTable) that you selected yourself."
+    )
     x.add_argument("table")
     x.add_argument("--reason", required=True, help="why these rows are unusual")
-    x.add_argument("--where", help="which rows, for example: \"alpha < -1.3\"")
+    x.add_argument("--where", help='which rows, for example: "alpha < -1.3"')
     x.add_argument("--observatory", default="")
     x.add_argument("--instrument", default="")
     x.add_argument("--filter", default="")
@@ -632,9 +819,12 @@ def main(argv: list[str] | None = None) -> int:
         if args.verbose:
             raise
         name = type(exc).__name__
-        print(f"ERROR ({name}): {str(exc)[:400]}\n"
-              "If this is a network problem: check your internet connection, proxy or firewall, and the archive's "
-              "status page; then retry. Run with -v for the full traceback.", file=sys.stderr)
+        print(
+            f"ERROR ({name}): {str(exc)[:400]}\n"
+            "If this is a network problem: check your internet connection, proxy or firewall, and the archive's "
+            "status page; then retry. Run with -v for the full traceback.",
+            file=sys.stderr,
+        )
         return 3
 
 

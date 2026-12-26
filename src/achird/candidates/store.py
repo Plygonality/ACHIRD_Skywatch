@@ -45,17 +45,33 @@ from achird.core.vocabulary import CandidateStatus as S
 from achird.core.vocabulary import DataKind, ScientificClass
 
 SOFTWARE = "software"
-EVIDENCE_KINDS = ("inspection", "injection_recovery", "crossmatch", "multiwavelength", "time_domain",
-                  "spectroscopy", "manual_review", "independent_review", "external_reference", "other")
+EVIDENCE_KINDS = (
+    "inspection",
+    "injection_recovery",
+    "crossmatch",
+    "multiwavelength",
+    "time_domain",
+    "spectroscopy",
+    "manual_review",
+    "independent_review",
+    "external_reference",
+    "other",
+)
 
 # (from, to) -> (evidence kinds of which at least one is needed, human actor required)
 TRANSITION_RULES: dict[tuple[S, S], tuple[tuple[str, ...], bool]] = {
     (S.DETECTED, S.SCREENED): (("inspection", "manual_review"), False),
     (S.SCREENED, S.VALIDATED): (("inspection", "injection_recovery", "manual_review"), False),
     (S.VALIDATED, S.CROSS_MATCHED): (("crossmatch",), False),
-    (S.CROSS_MATCHED, S.INVESTIGATED): (("manual_review", "multiwavelength", "time_domain", "spectroscopy"), True),
+    (S.CROSS_MATCHED, S.INVESTIGATED): (
+        ("manual_review", "multiwavelength", "time_domain", "spectroscopy"),
+        True,
+    ),
     (S.INVESTIGATED, S.INDEPENDENTLY_REVIEWED): (("independent_review",), True),
-    (S.INDEPENDENTLY_REVIEWED, S.PUBLICATION_READY): (("manual_review", "independent_review", "external_reference"), True),
+    (S.INDEPENDENTLY_REVIEWED, S.PUBLICATION_READY): (
+        ("manual_review", "independent_review", "external_reference"),
+        True,
+    ),
 }
 TERMINAL_OPTIONAL = (S.REJECTED, S.INCONCLUSIVE)
 
@@ -177,8 +193,6 @@ def designation(ra: float | None, dec: float | None) -> str | None:
     return f"ACHIRD-CAND J{int(h.h):02d}{int(h.m):02d}{h.s:05.2f}{sign}{int(d[0]):02d}{int(d[1]):02d}{d[2]:04.1f}"
 
 
-
-
 class CandidateStore:
     def __init__(self, path: str | Path):
         self.path = Path(path)
@@ -202,7 +216,9 @@ class CandidateStore:
             con.close()
 
     # ---------------------------------------------------------------- ingest
-    def add_from_analysis(self, result, run_id: str | None = None, rows: pd.DataFrame | None = None) -> list[str]:
+    def add_from_analysis(
+        self, result, run_id: str | None = None, rows: pd.DataFrame | None = None
+    ) -> list[str]:
         """Register an analysis's candidates (or ``rows``); returns candidate IDs."""
         obs = result.observation
         sha = obs.provenance.sha256 or "NO-CHECKSUM"
@@ -216,12 +232,32 @@ class CandidateStore:
                 ra = float(r["ra"]) if "ra" in r and pd.notna(r["ra"]) else None
                 dec = float(r["dec"]) if "dec" in r and pd.notna(r["dec"]) else None
                 cid = candidate_id(sha, x, y)
-                self._detection(con, cid, run_id, now, "Selected by the ACHIRD pipeline.", {
-                    "source_file": obs.provenance.filename, "source_sha256": sha, "x": x, "y": y, "ra": ra, "dec": dec,
-                    "observatory": obs.observatory, "instrument": obs.instrument, "filter": obs.filter_name,
-                    "data_kind": obs.data_kind.value, "anomaly_rank": _f(r.get("anomaly_rank")), "snr": _f(r.get("snr")),
-                    "flags": str(r.get("rule_flags", "") or ""),
-                    "selection_reason": str(r.get("selection_reasons", r.get("selection_reason", "")) or "")}, r.to_dict())
+                self._detection(
+                    con,
+                    cid,
+                    run_id,
+                    now,
+                    "Selected by the ACHIRD pipeline.",
+                    {
+                        "source_file": obs.provenance.filename,
+                        "source_sha256": sha,
+                        "x": x,
+                        "y": y,
+                        "ra": ra,
+                        "dec": dec,
+                        "observatory": obs.observatory,
+                        "instrument": obs.instrument,
+                        "filter": obs.filter_name,
+                        "data_kind": obs.data_kind.value,
+                        "anomaly_rank": _f(r.get("anomaly_rank")),
+                        "snr": _f(r.get("snr")),
+                        "flags": str(r.get("rule_flags", "") or ""),
+                        "selection_reason": str(
+                            r.get("selection_reasons", r.get("selection_reason", "")) or ""
+                        ),
+                    },
+                    r.to_dict(),
+                )
                 ids.append(cid)
         return ids
 
@@ -233,39 +269,104 @@ class CandidateStore:
         """
         out = []
         now = utc_now()
-        finds = [(f, *_checked(f)) for f in finds]  # everything is checked first, because nothing can be taken back
+        finds = [
+            (f, *_checked(f)) for f in finds
+        ]  # everything is checked first, because nothing can be taken back
         with self._conn() as con:
             for f, kind, ra, dec in finds:
                 cid = f.candidate_id
-                if con.execute("SELECT 1 FROM detections WHERE candidate_id=? AND run_id=?", (cid, run_id)).fetchone():
+                if con.execute(
+                    "SELECT 1 FROM detections WHERE candidate_id=? AND run_id=?", (cid, run_id)
+                ).fetchone():
                     out.append((cid, False))
                     continue
-                new = self._detection(con, cid, run_id, now, f"Selected by {tool}.", {
-                    "source_file": f.source_file, "source_sha256": f.source_sha256, "x": None, "y": None, "ra": ra, "dec": dec,
-                    "observatory": f.observatory, "instrument": f.instrument, "filter": f.filter, "data_kind": kind.value,
-                    "anomaly_rank": None, "snr": _f(f.snr), "flags": f.flags, "selection_reason": f.reason}, f.row)
+                new = self._detection(
+                    con,
+                    cid,
+                    run_id,
+                    now,
+                    f"Selected by {tool}.",
+                    {
+                        "source_file": f.source_file,
+                        "source_sha256": f.source_sha256,
+                        "x": None,
+                        "y": None,
+                        "ra": ra,
+                        "dec": dec,
+                        "observatory": f.observatory,
+                        "instrument": f.instrument,
+                        "filter": f.filter,
+                        "data_kind": kind.value,
+                        "anomaly_rank": None,
+                        "snr": _f(f.snr),
+                        "flags": f.flags,
+                        "selection_reason": f.reason,
+                    },
+                    f.row,
+                )
                 for e_kind, summary, payload in f.evidence:
-                    con.execute("INSERT INTO evidence (candidate_id, utc, kind, actor, summary, payload_json) VALUES (?,?,?,?,?,?)",
-                                (cid, now, e_kind, SOFTWARE, summary, json.dumps(json_safe(payload))))
+                    con.execute(
+                        "INSERT INTO evidence (candidate_id, utc, kind, actor, summary, payload_json) VALUES (?,?,?,?,?,?)",
+                        (cid, now, e_kind, SOFTWARE, summary, json.dumps(json_safe(payload))),
+                    )
                 out.append((cid, new))
         return out
 
     @staticmethod
-    def _detection(con, cid: str, run_id: str | None, now: str, how: str, c: dict[str, Any], row: dict[str, Any]) -> bool:
+    def _detection(
+        con, cid: str, run_id: str | None, now: str, how: str, c: dict[str, Any], row: dict[str, Any]
+    ) -> bool:
         """Store one detection, and the candidate itself if it is not there yet. Returns whether it was new."""
         new = con.execute("SELECT 1 FROM candidates WHERE candidate_id=?", (cid,)).fetchone() is None
         if new:
             con.execute(
                 "INSERT INTO candidates VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (cid, designation(c["ra"], c["dec"]), now, c["ra"], c["dec"], c["x"], c["y"], c["source_file"], c["source_sha256"],
-                 c["observatory"], c["instrument"], c["filter"], c["data_kind"], S.DETECTED.value,
-                 ScientificClass.DETECTED_SIGNAL.value, now, c["anomaly_rank"], c["snr"], c["flags"], c["selection_reason"]))
-            con.execute("INSERT INTO transitions (candidate_id, utc, from_status, to_status, actor, reason, evidence_ids) "
-                        "VALUES (?,?,?,?,?,?,?)", (cid, now, None, S.DETECTED.value, SOFTWARE, how, "[]"))
-        con.execute("INSERT INTO detections (candidate_id, run_id, utc, source_file, source_sha256, x, y, ra, dec, "
-                    "snr, anomaly_rank, row_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                    (cid, run_id, now, c["source_file"], c["source_sha256"], c["x"], c["y"], c["ra"], c["dec"], c["snr"],
-                     c["anomaly_rank"], json.dumps(json_safe(row))))
+                (
+                    cid,
+                    designation(c["ra"], c["dec"]),
+                    now,
+                    c["ra"],
+                    c["dec"],
+                    c["x"],
+                    c["y"],
+                    c["source_file"],
+                    c["source_sha256"],
+                    c["observatory"],
+                    c["instrument"],
+                    c["filter"],
+                    c["data_kind"],
+                    S.DETECTED.value,
+                    ScientificClass.DETECTED_SIGNAL.value,
+                    now,
+                    c["anomaly_rank"],
+                    c["snr"],
+                    c["flags"],
+                    c["selection_reason"],
+                ),
+            )
+            con.execute(
+                "INSERT INTO transitions (candidate_id, utc, from_status, to_status, actor, reason, evidence_ids) "
+                "VALUES (?,?,?,?,?,?,?)",
+                (cid, now, None, S.DETECTED.value, SOFTWARE, how, "[]"),
+            )
+        con.execute(
+            "INSERT INTO detections (candidate_id, run_id, utc, source_file, source_sha256, x, y, ra, dec, "
+            "snr, anomaly_rank, row_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                cid,
+                run_id,
+                now,
+                c["source_file"],
+                c["source_sha256"],
+                c["x"],
+                c["y"],
+                c["ra"],
+                c["dec"],
+                c["snr"],
+                c["anomaly_rank"],
+                json.dumps(json_safe(row)),
+            ),
+        )
         return new
 
     # ---------------------------------------------------------------- reads
@@ -276,7 +377,10 @@ class CandidateStore:
                 raise InvalidDataError(f"No candidate {cid}.")
             out = dict(row)
             for t in ("detections", "transitions", "evidence", "classifications", "notes"):
-                out[t] = [dict(r) for r in con.execute(f"SELECT * FROM {t} WHERE candidate_id=? ORDER BY id", (cid,))]
+                out[t] = [
+                    dict(r)
+                    for r in con.execute(f"SELECT * FROM {t} WHERE candidate_id=? ORDER BY id", (cid,))
+                ]
         for e in out["evidence"]:
             e["payload"] = json.loads(e.pop("payload_json") or "null")
         return out
@@ -297,26 +401,33 @@ class CandidateStore:
             return pd.read_sql_query(q + " ORDER BY created_utc, candidate_id", con, params=args)
 
     # ---------------------------------------------------------------- writes
-    def add_evidence(self, cid: str, kind: str, summary: str, payload: Any = None, actor: str = SOFTWARE) -> int:
+    def add_evidence(
+        self, cid: str, kind: str, summary: str, payload: Any = None, actor: str = SOFTWARE
+    ) -> int:
         if kind not in EVIDENCE_KINDS:
             raise InvalidDataError(f"Unknown evidence kind {kind!r}; allowed: {EVIDENCE_KINDS}.")
         if not summary.strip():
             raise InvalidDataError("Evidence needs a summary.")
         self._require(cid)
         with self._conn() as con:
-            cur = con.execute("INSERT INTO evidence (candidate_id, utc, kind, actor, summary, payload_json) VALUES (?,?,?,?,?,?)",
-                              (cid, utc_now(), kind, actor, summary, json.dumps(json_safe(payload))))
+            cur = con.execute(
+                "INSERT INTO evidence (candidate_id, utc, kind, actor, summary, payload_json) VALUES (?,?,?,?,?,?)",
+                (cid, utc_now(), kind, actor, summary, json.dumps(json_safe(payload))),
+            )
             return int(cur.lastrowid)
 
     def add_note(self, cid: str, text: str, author: str) -> int:
         self._require(cid)
         with self._conn() as con:
-            cur = con.execute("INSERT INTO notes (candidate_id, utc, author, text) VALUES (?,?,?,?)",
-                              (cid, utc_now(), author, text))
+            cur = con.execute(
+                "INSERT INTO notes (candidate_id, utc, author, text) VALUES (?,?,?,?)",
+                (cid, utc_now(), author, text),
+            )
             return int(cur.lastrowid)
 
-    def transition(self, cid: str, to: str | S, reason: str, actor: str = SOFTWARE,
-                   evidence_ids: Iterable[int] = ()) -> None:
+    def transition(
+        self, cid: str, to: str | S, reason: str, actor: str = SOFTWARE, evidence_ids: Iterable[int] = ()
+    ) -> None:
         to = S(to)
         cand = self.get(cid)
         cur = S(cand["status"])
@@ -331,41 +442,77 @@ class CandidateStore:
             pass  # any state may be rejected or marked inconclusive, with a reason
         elif cur in TERMINAL_OPTIONAL and to == S.DETECTED:
             if not is_human(actor):
-                raise CandidateStateError("Re-opening a rejected/inconclusive candidate needs a named person.")
+                raise CandidateStateError(
+                    "Re-opening a rejected/inconclusive candidate needs a named person."
+                )
         else:
             rule = TRANSITION_RULES.get((cur, to))
             if rule is None:
-                allowed = [t.value for (f, t) in TRANSITION_RULES if f == cur] + [t.value for t in TERMINAL_OPTIONAL]
-                raise CandidateStateError(f"{cid}: {cur.value} → {to.value} is not allowed. Allowed: {allowed}.")
+                allowed = [t.value for (f, t) in TRANSITION_RULES if f == cur] + [
+                    t.value for t in TERMINAL_OPTIONAL
+                ]
+                raise CandidateStateError(
+                    f"{cid}: {cur.value} → {to.value} is not allowed. Allowed: {allowed}."
+                )
             kinds, human = rule
             if human and not is_human(actor):
-                raise CandidateStateError(f"{cur.value} → {to.value} must be made by a named person, not '{actor}'.")
+                raise CandidateStateError(
+                    f"{cur.value} → {to.value} must be made by a named person, not '{actor}'."
+                )
             if not any(evidence[i]["kind"] in kinds for i in ev_ids):
-                raise CandidateStateError(f"{cur.value} → {to.value} needs evidence of kind {kinds}; "
-                                          "attach it with add_evidence and pass its id.")
+                raise CandidateStateError(
+                    f"{cur.value} → {to.value} needs evidence of kind {kinds}; "
+                    "attach it with add_evidence and pass its id."
+                )
             if to == S.VALIDATED:
-                flagged = [i for i in ev_ids if evidence[i]["kind"] == "inspection"
-                           and (evidence[i]["payload"] or {}).get("artefact_evidence") in ("STRONG", "MODERATE", "UNKNOWN")]
+                flagged = [
+                    i
+                    for i in ev_ids
+                    if evidence[i]["kind"] == "inspection"
+                    and (evidence[i]["payload"] or {}).get("artefact_evidence")
+                    in ("STRONG", "MODERATE", "UNKNOWN")
+                ]
                 reviewed = any(evidence[i]["kind"] == "manual_review" for i in ev_ids)
                 if flagged and not reviewed:
-                    raise CandidateStateError("Inspection flagged artefact evidence; validation needs a manual_review "
-                                              "evidence item explaining why the candidate is kept.")
+                    raise CandidateStateError(
+                        "Inspection flagged artefact evidence; validation needs a manual_review "
+                        "evidence item explaining why the candidate is kept."
+                    )
                 if not is_human(actor) and not any(evidence[i]["kind"] == "inspection" for i in ev_ids):
-                    raise CandidateStateError("Automated validation needs an inspection evidence item with no flagged concerns.")
+                    raise CandidateStateError(
+                        "Automated validation needs an inspection evidence item with no flagged concerns."
+                    )
             if to == S.INDEPENDENTLY_REVIEWED:
                 earlier = {t["actor"].strip().lower() for t in cand["transitions"] if is_human(t["actor"])}
-                reviewers = {evidence[i]["actor"].strip().lower() for i in ev_ids if evidence[i]["kind"] == "independent_review"}
+                reviewers = {
+                    evidence[i]["actor"].strip().lower()
+                    for i in ev_ids
+                    if evidence[i]["kind"] == "independent_review"
+                }
                 if not reviewers or reviewers <= earlier or actor.strip().lower() in earlier:
-                    raise CandidateStateError("Independent review must be recorded by a person who has not moved this "
-                                              f"candidate before (earlier actors: {sorted(earlier)}).")
+                    raise CandidateStateError(
+                        "Independent review must be recorded by a person who has not moved this "
+                        f"candidate before (earlier actors: {sorted(earlier)})."
+                    )
         now = utc_now()
         with self._conn() as con:
-            con.execute("INSERT INTO transitions (candidate_id, utc, from_status, to_status, actor, reason, evidence_ids) "
-                        "VALUES (?,?,?,?,?,?,?)", (cid, now, cur.value, to.value, actor, reason, json.dumps(ev_ids)))
-            con.execute("UPDATE candidates SET status=?, status_utc=? WHERE candidate_id=?", (to.value, now, cid))
+            con.execute(
+                "INSERT INTO transitions (candidate_id, utc, from_status, to_status, actor, reason, evidence_ids) "
+                "VALUES (?,?,?,?,?,?,?)",
+                (cid, now, cur.value, to.value, actor, reason, json.dumps(ev_ids)),
+            )
+            con.execute(
+                "UPDATE candidates SET status=?, status_utc=? WHERE candidate_id=?", (to.value, now, cid)
+            )
 
-    def classify(self, cid: str, scientific_class: str | ScientificClass, justification: str,
-                 actor: str = SOFTWARE, evidence_ids: Iterable[int] = ()) -> None:
+    def classify(
+        self,
+        cid: str,
+        scientific_class: str | ScientificClass,
+        justification: str,
+        actor: str = SOFTWARE,
+        evidence_ids: Iterable[int] = (),
+    ) -> None:
         cls = ScientificClass(scientific_class)
         cand = self.get(cid)
         ev_ids = list(evidence_ids)
@@ -373,14 +520,21 @@ class CandidateStore:
         if not justification.strip():
             raise ScientificGuardError("A classification needs a justification.")
         with self._conn() as con:
-            con.execute("INSERT INTO classifications (candidate_id, utc, scientific_class, actor, justification, evidence_ids) "
-                        "VALUES (?,?,?,?,?,?)", (cid, utc_now(), cls.value, actor, justification, json.dumps(ev_ids)))
+            con.execute(
+                "INSERT INTO classifications (candidate_id, utc, scientific_class, actor, justification, evidence_ids) "
+                "VALUES (?,?,?,?,?,?)",
+                (cid, utc_now(), cls.value, actor, justification, json.dumps(ev_ids)),
+            )
             con.execute("UPDATE candidates SET scientific_class=? WHERE candidate_id=?", (cls.value, cid))
 
     def history(self, cid: str) -> pd.DataFrame:
         with self._conn() as con:
-            return pd.read_sql_query("SELECT utc, from_status, to_status, actor, reason, evidence_ids FROM transitions "
-                                     "WHERE candidate_id=? ORDER BY id", con, params=[cid])
+            return pd.read_sql_query(
+                "SELECT utc, from_status, to_status, actor, reason, evidence_ids FROM transitions "
+                "WHERE candidate_id=? ORDER BY id",
+                con,
+                params=[cid],
+            )
 
     def _require(self, cid: str) -> None:
         with self._conn() as con:
@@ -398,7 +552,11 @@ class CandidateStore:
         elif fmt in ("ecsv", "fits"):
             from astropy.table import Table
 
-            t = Table.from_pandas(df.fillna({"ra": np.nan, "dec": np.nan}).astype({c: str for c in df.columns if df[c].dtype == object}))
+            t = Table.from_pandas(
+                df.fillna({"ra": np.nan, "dec": np.nan}).astype(
+                    {c: str for c in df.columns if df[c].dtype == object}
+                )
+            )
             t.meta["ACHIRD"] = "Candidate catalogue export; statuses are workflow states, not discoveries."
             t.write(path, format="ascii.ecsv" if fmt == "ecsv" else "fits", overwrite=True)
         else:
@@ -411,12 +569,18 @@ def _checked(f: Find) -> tuple[DataKind, float | None, float | None]:
     try:
         kind = DataKind(f.data_kind)
     except ValueError as exc:
-        raise InvalidDataError(f"Unknown data kind {f.data_kind!r}; allowed: {[k.value for k in DataKind]}.") from exc
+        raise InvalidDataError(
+            f"Unknown data kind {f.data_kind!r}; allowed: {[k.value for k in DataKind]}."
+        ) from exc
     if not f.key or not f.source_sha256 or not f.reason.strip():
-        raise InvalidDataError("A find needs a key, the checksum of its source and the reason why it was selected.")
+        raise InvalidDataError(
+            "A find needs a key, the checksum of its source and the reason why it was selected."
+        )
     for e_kind, summary, _ in f.evidence:
         if e_kind not in EVIDENCE_KINDS or not summary.strip():
-            raise InvalidDataError(f"Evidence needs a summary and a kind from {EVIDENCE_KINDS}, not {e_kind!r}.")
+            raise InvalidDataError(
+                f"Evidence needs a summary and a kind from {EVIDENCE_KINDS}, not {e_kind!r}."
+            )
     ra, dec = _f(f.ra), _f(f.dec)
     if (ra is None) != (dec is None):
         raise InvalidDataError("Give both coordinates of a find, or neither.")
@@ -436,21 +600,35 @@ def _f(v) -> float | None:
 def record_inspection(store: CandidateStore, cid: str, inspection, transition: bool = True) -> int:
     """Store an InspectionResult as evidence and (optionally) move DETECTED → SCREENED."""
     d = inspection.to_dict()
-    eid = store.add_evidence(cid, "inspection", f"{d['status']} (artefact evidence {d['artefact_evidence']}): "
-                             + (", ".join(inspection.codes) or "no checks fired"), d)
+    eid = store.add_evidence(
+        cid,
+        "inspection",
+        f"{d['status']} (artefact evidence {d['artefact_evidence']}): "
+        + (", ".join(inspection.codes) or "no checks fired"),
+        d,
+    )
     if transition and store.get(cid)["status"] == S.DETECTED.value:
         store.transition(cid, S.SCREENED, "Automated artefact inspection recorded.", SOFTWARE, [eid])
     return eid
 
 
-def record_crossmatch(store: CandidateStore, cid: str, summary_rows: pd.DataFrame, settings: dict | None = None,
-                      transition: bool = False) -> int:
+def record_crossmatch(
+    store: CandidateStore,
+    cid: str,
+    summary_rows: pd.DataFrame,
+    settings: dict | None = None,
+    transition: bool = False,
+) -> int:
     """Store one candidate's cross-match rows as evidence (optionally VALIDATED → CROSS_MATCHED)."""
     rows = json_safe(summary_rows.to_dict(orient="records"))
     statuses = sorted({r.get("status") for r in rows})
     text = "; ".join(f"{r.get('catalog')}={r.get('status')}" for r in rows)
-    eid = store.add_evidence(cid, "crossmatch", text or "no catalogues", {"summary": rows, "statuses": statuses,
-                                                                          "settings": json_safe(settings)})
+    eid = store.add_evidence(
+        cid,
+        "crossmatch",
+        text or "no catalogues",
+        {"summary": rows, "statuses": statuses, "settings": json_safe(settings)},
+    )
     if transition and store.get(cid)["status"] == S.VALIDATED.value:
         store.transition(cid, S.CROSS_MATCHED, "Catalogue cross-match recorded.", SOFTWARE, [eid])
     return eid

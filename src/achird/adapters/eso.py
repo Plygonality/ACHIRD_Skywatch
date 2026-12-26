@@ -30,7 +30,9 @@ from achird.core.vocabulary import ImplementationStatus
 from achird.models.spectrum import Spectrum1D
 
 
-def read_sdp_spectrum(path: Path, adapter: ObservatoryAdapter, observatory: str, synthetic: bool = False) -> Spectrum1D:
+def read_sdp_spectrum(
+    path: Path, adapter: ObservatoryAdapter, observatory: str, synthetic: bool = False
+) -> Spectrum1D:
     with fc.open_fits(path) as (hdul, sha, nbytes):
         primary = hdul[0].header
         table = None
@@ -53,16 +55,31 @@ def read_sdp_spectrum(path: Path, adapter: ObservatoryAdapter, observatory: str,
             spectral_axis=np.ravel(np.array(row[wave_col], dtype=float)),
             flux=np.ravel(np.array(row[flux_col], dtype=float)),
             flux_err=None if err_col is None else np.ravel(np.array(row[err_col], dtype=float)),
-            observatory=observatory, data_kind=kind,
-            provenance=ProvenanceRecord(str(path.resolve()), path.name, sha, nbytes, adapter.name, adapter.version,
-                                        archive=(acquisition or {}).get("archive"),
-                                        archive_id=(acquisition or {}).get("archive_id"), reader="astropy.io.fits",
-                                        notes=[note]),
-            spectral_unit=table.columns[wave_col].unit, spectral_type="WAVELENGTH",
+            observatory=observatory,
+            data_kind=kind,
+            provenance=ProvenanceRecord(
+                str(path.resolve()),
+                path.name,
+                sha,
+                nbytes,
+                adapter.name,
+                adapter.version,
+                archive=(acquisition or {}).get("archive"),
+                archive_id=(acquisition or {}).get("archive_id"),
+                reader="astropy.io.fits",
+                notes=[note],
+            ),
+            spectral_unit=table.columns[wave_col].unit,
+            spectral_type="WAVELENGTH",
             flux_unit=table.columns[flux_col].unit,
-            instrument=fc.first([primary], "INSTRUME"), target=fc.first([primary], "OBJECT"),
-            ra_deg=fc.as_float(primary.get("RA")), dec_deg=fc.as_float(primary.get("DEC")),
-            metadata={"prodcatg": fc.first([primary], "PRODCATG"), "primary_header": fc.header_subset(primary)},
+            instrument=fc.first([primary], "INSTRUME"),
+            target=fc.first([primary], "OBJECT"),
+            ra_deg=fc.as_float(primary.get("RA")),
+            dec_deg=fc.as_float(primary.get("DEC")),
+            metadata={
+                "prodcatg": fc.first([primary], "PRODCATG"),
+                "primary_header": fc.header_subset(primary),
+            },
         )
 
 
@@ -109,11 +126,19 @@ class ESOAdapter(ObservatoryAdapter):
                 err = fc.find_hdu(hdul, "ERR") or fc.find_hdu(hdul, "ERRS")
                 primary = hdul[0].header
                 return build_image_observation(
-                    path, sha256=sha, nbytes=nbytes, science_hdu=sci, adapter=self, observatory=observatory,
-                    primary=primary, err_hdu=err, err_type="STDDEV",
+                    path,
+                    sha256=sha,
+                    nbytes=nbytes,
+                    science_hdu=sci,
+                    adapter=self,
+                    observatory=observatory,
+                    primary=primary,
+                    err_hdu=err,
+                    err_type="STDDEV",
                     instrument=fc.first([primary], "INSTRUME"),
                     filter_name=fc.first([primary], "FILTER", "HIERARCH ESO INS FILT1 NAME"),
-                    observation_id=fc.first([primary], "ARCFILE", "PROV1"), product_level="Phase 3",
+                    observation_id=fc.first([primary], "ARCFILE", "PROV1"),
+                    product_level="Phase 3",
                     product_type=category,
                 )
         raise UnsupportedProductError(f"{path.name}: ESO product category {category!r} is not supported.")

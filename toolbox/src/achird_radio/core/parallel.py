@@ -25,8 +25,10 @@ def available_memory() -> int:
     except OSError:
         pass
     try:
-        with open("/sys/fs/cgroup/memory.max", encoding="ascii") as fh, \
-             open("/sys/fs/cgroup/memory.current", encoding="ascii") as cur:
+        with (
+            open("/sys/fs/cgroup/memory.max", encoding="ascii") as fh,
+            open("/sys/fs/cgroup/memory.current", encoding="ascii") as cur,
+        ):
             text = fh.read().strip()
             if text != "max":
                 limits.append(max(0, int(text) - int(cur.read())))
@@ -41,7 +43,22 @@ def _windows_memory() -> int:
     import ctypes
 
     class Status(ctypes.Structure):  # MEMORYSTATUSEX
-        _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong), *[(n, ctypes.c_ulonglong) for n in ("total", "available", "total_page", "available_page", "total_virtual", "available_virtual", "extended")]]
+        _fields_ = [
+            ("length", ctypes.c_ulong),
+            ("load", ctypes.c_ulong),
+            *[
+                (n, ctypes.c_ulonglong)
+                for n in (
+                    "total",
+                    "available",
+                    "total_page",
+                    "available_page",
+                    "total_virtual",
+                    "available_virtual",
+                    "extended",
+                )
+            ],
+        ]
 
     s = Status(length=ctypes.sizeof(Status))
     if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(s)):
@@ -49,8 +66,14 @@ def _windows_memory() -> int:
     return int(s.available)
 
 
-def plan_chunks(n: int, bytes_per_item: float, memory_fraction: float = 0.25, max_bytes: float | None = None,
-                multiple_of: int = 1, workers: int = 1) -> list[slice]:
+def plan_chunks(
+    n: int,
+    bytes_per_item: float,
+    memory_fraction: float = 0.25,
+    max_bytes: float | None = None,
+    multiple_of: int = 1,
+    workers: int = 1,
+) -> list[slice]:
     """Split ``n`` items so that ``workers`` simultaneous chunks fit in the memory budget."""
     if n < 0 or bytes_per_item <= 0:
         raise InvalidDataError("plan_chunks needs n >= 0 and bytes_per_item > 0.")
@@ -60,7 +83,9 @@ def plan_chunks(n: int, bytes_per_item: float, memory_fraction: float = 0.25, ma
     return [slice(i, min(n, i + size)) for i in range(0, n, size)]
 
 
-def pmap(func: Callable[..., Any], items: Iterable[Any], backend: str = "threads", workers: int | None = None) -> list[Any]:
+def pmap(
+    func: Callable[..., Any], items: Iterable[Any], backend: str = "threads", workers: int | None = None
+) -> list[Any]:
     items = list(items)
     workers = min(workers or os.cpu_count() or 1, max(1, len(items)))
     if backend == "serial" or workers == 1 and backend in ("threads", "processes"):
@@ -68,7 +93,9 @@ def pmap(func: Callable[..., Any], items: Iterable[Any], backend: str = "threads
     if backend in ("threads", "processes"):
         from joblib import Parallel, delayed
 
-        return Parallel(n_jobs=workers, backend="threading" if backend == "threads" else "loky")(delayed(func)(x) for x in items)
+        return Parallel(n_jobs=workers, backend="threading" if backend == "threads" else "loky")(
+            delayed(func)(x) for x in items
+        )
     if backend == "mpi":
         comm = need("mpi4py.MPI", "mpi", "the MPI backend").COMM_WORLD
         mine = [(i, func(x)) for i, x in enumerate(items) if i % comm.Get_size() == comm.Get_rank()]
@@ -77,13 +104,17 @@ def pmap(func: Callable[..., Any], items: Iterable[Any], backend: str = "threads
     raise InvalidDataError(f"unknown backend {backend!r}; use serial, threads, processes or mpi.")
 
 
-def iter_image_tiles(shape: Sequence[int], tile: int, overlap: int = 0) -> Iterator[tuple[tuple[slice, slice], tuple[slice, slice]]]:
+def iter_image_tiles(
+    shape: Sequence[int], tile: int, overlap: int = 0
+) -> Iterator[tuple[tuple[slice, slice], tuple[slice, slice]]]:
     """Yield ``(padded, core)`` slices. Results computed on the padded tile are kept only inside the core."""
     ny, nx = shape
     for y in range(0, ny, tile):
         for x in range(0, nx, tile):
             core = (slice(y, min(ny, y + tile)), slice(x, min(nx, x + tile)))
-            padded = tuple(slice(max(0, s.start - overlap), min(n, s.stop + overlap)) for s, n in zip(core, (ny, nx)))
+            padded = tuple(
+                slice(max(0, s.start - overlap), min(n, s.stop + overlap)) for s, n in zip(core, (ny, nx))
+            )
             yield padded, core
 
 

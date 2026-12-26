@@ -34,7 +34,9 @@ def load_config_file(path: str | Path) -> dict[str, Any]:
         raise InvalidDataError(f"{path.name}: configuration must be a mapping.")
     bad = [k for k in _walk_keys(data) if any(h in k.lower() for h in SECRET_HINTS)]
     if bad:
-        raise InvalidDataError(f"{path.name}: keys {bad} look like secrets. Put credentials in environment variables.")
+        raise InvalidDataError(
+            f"{path.name}: keys {bad} look like secrets. Put credentials in environment variables."
+        )
     return data
 
 
@@ -61,7 +63,9 @@ def analysis_config(data: dict[str, Any] | None):
     an = data.get("anomaly", {}) or {}
     a_allowed = {f.name for f in fields(AnomalyConfig)}
     if set(an) - a_allowed:
-        raise InvalidDataError(f"Unknown anomaly settings {sorted(set(an) - a_allowed)}; allowed: {sorted(a_allowed)}.")
+        raise InvalidDataError(
+            f"Unknown anomaly settings {sorted(set(an) - a_allowed)}; allowed: {sorted(a_allowed)}."
+        )
     return AnalysisConfig.from_dict(data)
 
 
@@ -71,7 +75,12 @@ def setup_logging(verbosity: int = 0, log_file: str | Path | None = None) -> Non
     if log_file:
         Path(log_file).parent.mkdir(parents=True, exist_ok=True)
         handlers.append(logging.FileHandler(log_file, encoding="utf-8"))
-    logging.basicConfig(level=level, format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
-                        datefmt="%H:%M:%S", handlers=handlers, force=True)
+    logging.basicConfig(
+        level=level,
+        format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
+        datefmt="%H:%M:%S",
+        handlers=handlers,
+        force=True,
+    )
     for noisy in ("matplotlib", "PIL", "urllib3", "asdf"):
         logging.getLogger(noisy).setLevel(logging.WARNING)

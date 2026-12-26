@@ -36,8 +36,19 @@ from photutils.segmentation import SegmentationImage, SourceCatalog
 from achird.models.observation import Observation
 
 SEGMENT_COLUMNS = [
-    "label", "x_centroid", "y_centroid", "area", "segment_flux", "max_value", "eccentricity",
-    "semimajor_axis", "semiminor_axis", "orientation", "fwhm", "gini", "elongation",
+    "label",
+    "x_centroid",
+    "y_centroid",
+    "area",
+    "segment_flux",
+    "max_value",
+    "eccentricity",
+    "semimajor_axis",
+    "semiminor_axis",
+    "orientation",
+    "fwhm",
+    "gini",
+    "elongation",
 ]
 
 COLUMN_DOCS = {
@@ -52,7 +63,10 @@ COLUMN_DOCS = {
     "area": ("MEASURED", "Segment area (pixels)."),
     "segment_flux": ("MEASURED", "Sum of background-subtracted pixels in the segment (image unit × pixel)."),
     "segment_flux_err": ("DERIVED", "Uncertainty of segment_flux from the uncertainty plane."),
-    "aper_flux": ("MEASURED", "Circular-aperture flux (radius aper_radius_px), local-annulus background subtracted."),
+    "aper_flux": (
+        "MEASURED",
+        "Circular-aperture flux (radius aper_radius_px), local-annulus background subtracted.",
+    ),
     "aper_flux_err": ("DERIVED", "Aperture flux uncertainty (uncertainty plane, or annulus RMS)."),
     "max_value": ("MEASURED", "Peak background-subtracted pixel value."),
     "snr": ("DERIVED", "Segment signal-to-noise ratio (see snr_estimator)."),
@@ -61,9 +75,18 @@ COLUMN_DOCS = {
     "eccentricity": ("MEASURED", "Moment eccentricity."),
     "elongation": ("MEASURED", "Semi-major / semi-minor axis."),
     "gini": ("MEASURED", "Gini coefficient of segment pixels (light concentration)."),
-    "peak_fraction_over_psf": ("DERIVED", "Peak/segment flux divided by the value for a point source; > 2 is sharper than the PSF."),
-    "concentration": ("MEASURED", "aper_flux(r=FWHM) / aper_flux(r=3 FWHM); undefined (NaN) when the outer flux is <= 0."),
-    "rank_status": ("CLASSIFIED", "RANKED, or the reason the source was not ranked (low SNR, undefined feature)."),
+    "peak_fraction_over_psf": (
+        "DERIVED",
+        "Peak/segment flux divided by the value for a point source; > 2 is sharper than the PSF.",
+    ),
+    "concentration": (
+        "MEASURED",
+        "aper_flux(r=FWHM) / aper_flux(r=3 FWHM); undefined (NaN) when the outer flux is <= 0.",
+    ),
+    "rank_status": (
+        "CLASSIFIED",
+        "RANKED, or the reason the source was not ranked (low SNR, undefined feature).",
+    ),
     "n_masked_pixels": ("MEASURED", "Masked (DQ or non-finite) pixels inside the segment."),
     "touches_edge": ("MEASURED", "Segment touches the image border or a masked region boundary."),
 }
@@ -116,7 +139,9 @@ def build_catalog(
             frame["snr"] = np.where(rss > 0, flux / rss, np.nan)
         estimator = "uncorrelated_err_rss"
     else:
-        rms_sum = np.bincount(seg.ravel(), weights=np.where(np.isfinite(rms), rms, 0).ravel(), minlength=nlab)[labels]
+        rms_sum = np.bincount(
+            seg.ravel(), weights=np.where(np.isfinite(rms), rms, 0).ravel(), minlength=nlab
+        )[labels]
         area = frame["area"].to_numpy(dtype=float)
         mean_rms = np.where(area > 0, rms_sum / np.maximum(area, 1), np.nan)
         with np.errstate(divide="ignore", invalid="ignore"):
@@ -169,7 +194,9 @@ def build_catalog(
     ra, dec = obs.pixel_to_world(frame["x_centroid"].to_numpy(), frame["y_centroid"].to_numpy())
     frame["ra"], frame["dec"] = ra, dec
     scale = obs.pixel_scale_or_none()
-    frame["pos_err_arcsec"] = (np.hypot(frame["x_err_px"], frame["y_err_px"]) / np.sqrt(2) * scale) if scale else np.nan
+    frame["pos_err_arcsec"] = (
+        (np.hypot(frame["x_err_px"], frame["y_err_px"]) / np.sqrt(2) * scale) if scale else np.nan
+    )
     meta = {
         "snr_estimator": estimator,
         "flux_unit": obs.unit,

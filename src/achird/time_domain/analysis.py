@@ -76,7 +76,7 @@ def running_median(t: np.ndarray, f: np.ndarray, window: float) -> np.ndarray:
     lo = np.searchsorted(t, t - window / 2)
     hi = np.searchsorted(t, t + window / 2, side="right")
     for i in range(len(t)):
-        out[i] = np.median(f[lo[i]:hi[i]])
+        out[i] = np.median(f[lo[i] : hi[i]])
     return out
 
 
@@ -88,13 +88,18 @@ def robust_std(x: np.ndarray) -> float:
 def variability_metrics(t, f, e) -> dict[str, Any]:
     std = float(np.std(f))
     rstd = robust_std(f)
-    out = {"std": std, "robust_std": rstd, "amplitude_p95_p5": float(np.percentile(f, 95) - np.percentile(f, 5)),
-           "skewness": float(pd.Series(f).skew()), "von_neumann_eta": float(np.mean(np.diff(f) ** 2) / np.var(f)) if np.var(f) > 0 else None}
+    out = {
+        "std": std,
+        "robust_std": rstd,
+        "amplitude_p95_p5": float(np.percentile(f, 95) - np.percentile(f, 5)),
+        "skewness": float(pd.Series(f).skew()),
+        "von_neumann_eta": float(np.mean(np.diff(f) ** 2) / np.var(f)) if np.var(f) > 0 else None,
+    }
     if e is not None:
         chi2 = float(np.sum(((f - np.median(f)) / e) ** 2) / max(1, len(f) - 1))
         out["reduced_chi2_constant"] = chi2
         out["median_err"] = float(np.median(e))
-        out["excess_rms"] = float(np.sqrt(max(0.0, std ** 2 - np.median(e) ** 2)))
+        out["excess_rms"] = float(np.sqrt(max(0.0, std**2 - np.median(e) ** 2)))
     return out
 
 
@@ -106,9 +111,13 @@ def lomb_scargle(t, f, e, cfg: TimeSeriesConfig) -> dict[str, Any]:
     dt = np.median(np.diff(t))
     fmax = 1.0 / (cfg.min_period_d or max(2 * dt, 0.02))
     ls = LombScargle(t, f, e)
-    freq, power = ls.autopower(minimum_frequency=fmin, maximum_frequency=fmax, samples_per_peak=cfg.ls_samples_per_peak)
+    freq, power = ls.autopower(
+        minimum_frequency=fmin, maximum_frequency=fmax, samples_per_peak=cfg.ls_samples_per_peak
+    )
     i = int(np.argmax(power))
-    fap = float(ls.false_alarm_probability(power[i], minimum_frequency=fmin, maximum_frequency=fmax, method="baluev"))
+    fap = float(
+        ls.false_alarm_probability(power[i], minimum_frequency=fmin, maximum_frequency=fmax, method="baluev")
+    )
     top = np.argsort(power)[::-1]
     peaks = []
     for j in top:
@@ -118,10 +127,15 @@ def lomb_scargle(t, f, e, cfg: TimeSeriesConfig) -> dict[str, Any]:
             break
     for p in peaks:
         p.pop("_i")
-    return {"best_period_d": float(1 / freq[i]), "power": float(power[i]), "false_alarm_probability": fap,
-            "fap_method": "Baluev 2008 analytic (white-noise assumption)", "top_peaks": peaks,
-            "semi_amplitude": float(np.sqrt(power[i] * 2) * np.std(f)) if power[i] > 0 else None,
-            "frequency_grid": [float(fmin), float(fmax), int(len(freq))]}, (freq, power)
+    return {
+        "best_period_d": float(1 / freq[i]),
+        "power": float(power[i]),
+        "false_alarm_probability": fap,
+        "fap_method": "Baluev 2008 analytic (white-noise assumption)",
+        "top_peaks": peaks,
+        "semi_amplitude": float(np.sqrt(power[i] * 2) * np.std(f)) if power[i] > 0 else None,
+        "frequency_grid": [float(fmin), float(fmax), int(len(freq))],
+    }, (freq, power)
 
 
 def bls(t, f, e, cfg: TimeSeriesConfig) -> dict[str, Any]:
@@ -140,18 +154,35 @@ def bls(t, f, e, cfg: TimeSeriesConfig) -> dict[str, Any]:
     periods = np.exp(np.linspace(np.log(pmin), np.log(pmax), 20000))
     res = model.power(periods, durations, objective="snr")
     i = int(np.argmax(res.power))
-    period, t0, dur, depth = float(res.period[i]), float(res.transit_time[i]), float(res.duration[i]), float(res.depth[i])
+    period, t0, dur, depth = (
+        float(res.period[i]),
+        float(res.transit_time[i]),
+        float(res.duration[i]),
+        float(res.depth[i]),
+    )
     stats = model.compute_stats(period, dur, t0)
     n_transits = int(np.sum(stats["per_transit_count"] > 0))
     odd, even = stats["depth_odd"], stats["depth_even"]
-    odd_even_sigma = float(abs(odd[0] - even[0]) / np.hypot(odd[1], even[1])) if odd[1] > 0 and even[1] > 0 else None
-    return {"period_d": period, "t0": t0, "duration_h": dur * 24, "depth": depth,
-            "depth_err": float(res.depth_err[i]), "depth_snr": float(res.depth_snr[i]), "power": float(res.power[i]),
-            "n_transits_with_data": n_transits, "odd_even_depth_difference_sigma": odd_even_sigma,
-            "harmonic_delta_log_likelihood": float(stats["harmonic_delta_log_likelihood"]),
-            "note": ("A box-shaped dip. Odd/even depth difference or a positive harmonic Δlog L argue for an "
-                     "eclipsing binary or variability; contamination by nearby stars is not assessed here."),
-            "status": "COMPUTED"}
+    odd_even_sigma = (
+        float(abs(odd[0] - even[0]) / np.hypot(odd[1], even[1])) if odd[1] > 0 and even[1] > 0 else None
+    )
+    return {
+        "period_d": period,
+        "t0": t0,
+        "duration_h": dur * 24,
+        "depth": depth,
+        "depth_err": float(res.depth_err[i]),
+        "depth_snr": float(res.depth_snr[i]),
+        "power": float(res.power[i]),
+        "n_transits_with_data": n_transits,
+        "odd_even_depth_difference_sigma": odd_even_sigma,
+        "harmonic_delta_log_likelihood": float(stats["harmonic_delta_log_likelihood"]),
+        "note": (
+            "A box-shaped dip. Odd/even depth difference or a positive harmonic Δlog L argue for an "
+            "eclipsing binary or variability; contamination by nearby stars is not assessed here."
+        ),
+        "status": "COMPUTED",
+    }
 
 
 def find_events(t, resid, sigma, cfg: TimeSeriesConfig) -> list[dict[str, Any]]:
@@ -182,10 +213,19 @@ def find_events(t, resid, sigma, cfg: TimeSeriesConfig) -> list[dict[str, Any]]:
             if n_hot < cfg.event_min_points:
                 continue
             k = i + int(np.argmax(sign * resid[seg]))
-            events.append({"type": kind, "t_start": float(t[i]), "t_end": float(t[j]), "t_peak": float(t[k]),
-                           "n_points": n_hot, "duration_h": float((t[j] - t[i]) * 24),
-                           "peak_amplitude": float(resid[k]), "peak_sigma": float(abs(resid[k]) / sigma),
-                           "mean_amplitude": float(np.mean(resid[seg]))})
+            events.append(
+                {
+                    "type": kind,
+                    "t_start": float(t[i]),
+                    "t_end": float(t[j]),
+                    "t_peak": float(t[k]),
+                    "n_points": n_hot,
+                    "duration_h": float((t[j] - t[i]) * 24),
+                    "peak_amplitude": float(resid[k]),
+                    "peak_sigma": float(abs(resid[k]) / sigma),
+                    "mean_amplitude": float(np.mean(resid[seg])),
+                }
+            )
     return sorted(events, key=lambda ev: -ev["peak_sigma"])
 
 
@@ -214,29 +254,45 @@ def analyze_lightcurve(lc: LightCurve, config: TimeSeriesConfig | None = None) -
     if e is not None:
         frame["flux_err"], frame["flux_err_norm"] = e, en
     return {
-        "schema": "achird.timeseries/1", "utc": utc_now(), "lightcurve": lc.summary(), "cleaning": info,
+        "schema": "achird.timeseries/1",
+        "utc": utc_now(),
+        "lightcurve": lc.summary(),
+        "cleaning": info,
         "normalisation": {"median_flux": med, "unit": lc.flux_unit, "flux_column": lc.flux_column},
-        "detrending": {"method": "running median", "window_d": cfg.detrend_window_d,
-                       "note": "Signals longer than the window are removed from the detrended curve (not from the LS search)."},
+        "detrending": {
+            "method": "running median",
+            "window_d": cfg.detrend_window_d,
+            "note": "Signals longer than the window are removed from the detrended curve (not from the LS search).",
+        },
         "variability": variability_metrics(t, fn, en),
         "detrended_robust_std": sigma,
         "lomb_scargle": ls,
         "bls": b,
         "events": events,
-        "interpretation": ("Periodicity, dips and brightenings are light-curve features. They require vetting "
-                           "(pixel-level centroid tests, contamination, systematics) before any astrophysical claim."),
-        "frame": frame, "periodogram": pd.DataFrame({"frequency_per_d": freq, "power": power}),
+        "interpretation": (
+            "Periodicity, dips and brightenings are light-curve features. They require vetting "
+            "(pixel-level centroid tests, contamination, systematics) before any astrophysical claim."
+        ),
+        "frame": frame,
+        "periodogram": pd.DataFrame({"frequency_per_d": freq, "power": power}),
     }
 
 
-def read_csv_lightcurve(path: str | Path, time_col: str = "time", flux_col: str = "flux",
-                        err_col: str | None = "flux_err", time_format: str | None = None) -> LightCurve:
+def read_csv_lightcurve(
+    path: str | Path,
+    time_col: str = "time",
+    flux_col: str = "flux",
+    err_col: str | None = "flux_err",
+    time_format: str | None = None,
+) -> LightCurve:
     from achird.adapters.base import classify_kind, read_acquisition_record
     from achird.core.provenance import ProvenanceRecord, sha256_file, verify_unchanged
 
     path = Path(path)
     sha, size = sha256_file(path)
-    rec = ProvenanceRecord(str(path.resolve()), path.name, sha, size, "csv_lightcurve", "1", reader="pandas.read_csv")
+    rec = ProvenanceRecord(
+        str(path.resolve()), path.name, sha, size, "csv_lightcurve", "1", reader="pandas.read_csv"
+    )
     df = pd.read_csv(path)
     verify_unchanged(path, sha, size)
     for c in (time_col, flux_col):
@@ -244,7 +300,14 @@ def read_csv_lightcurve(path: str | Path, time_col: str = "time", flux_col: str 
             raise InvalidDataError(f"{path.name}: column {c!r} not found (columns: {list(df.columns)}).")
     acq = read_acquisition_record(path, rec.sha256)
     kind, note = classify_kind(acq, observatory="UNKNOWN")
-    return LightCurve(df[time_col].to_numpy(float), df[flux_col].to_numpy(float), "UNKNOWN", kind, rec,
-                      flux_err=df[err_col].to_numpy(float) if err_col and err_col in df else None,
-                      time_format=time_format, flux_column=flux_col,
-                      metadata={"data_kind_note": note, "source": "CSV"})
+    return LightCurve(
+        df[time_col].to_numpy(float),
+        df[flux_col].to_numpy(float),
+        "UNKNOWN",
+        kind,
+        rec,
+        flux_err=df[err_col].to_numpy(float) if err_col and err_col in df else None,
+        time_format=time_format,
+        flux_column=flux_col,
+        metadata={"data_kind_note": note, "source": "CSV"},
+    )

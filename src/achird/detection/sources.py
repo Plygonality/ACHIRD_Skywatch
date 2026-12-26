@@ -50,8 +50,13 @@ class DetectionSettings:
         return dict(self.__dict__)
 
 
-def settings_for(obs: Observation, threshold_sigma: float = 3.0, n_pixels: int | None = None,
-                 kernel_fwhm_px: float | None = None, measured_fwhm_px: float | None = None) -> DetectionSettings:
+def settings_for(
+    obs: Observation,
+    threshold_sigma: float = 3.0,
+    n_pixels: int | None = None,
+    kernel_fwhm_px: float | None = None,
+    measured_fwhm_px: float | None = None,
+) -> DetectionSettings:
     """Choose kernel and minimum area from what is known about the observation."""
     if obs.beam is not None and obs.pixel_scale_or_none():
         scale = obs.pixel_scale_or_none()
@@ -73,12 +78,17 @@ def settings_for(obs: Observation, threshold_sigma: float = 3.0, n_pixels: int |
         fwhm, source = FALLBACK_KERNEL_SIGMA * GAUSS_FWHM, "fallback (no PSF information)"
     fwhm = max(float(fwhm), 1.0)
     default_npix = max(3, int(np.ceil(0.5 * np.pi * (fwhm / 2.0) ** 2)))
-    return DetectionSettings(threshold_sigma=threshold_sigma, n_pixels=n_pixels or default_npix,
-                             kernel_fwhm_px=fwhm, kernel_source=source)
+    return DetectionSettings(
+        threshold_sigma=threshold_sigma,
+        n_pixels=n_pixels or default_npix,
+        kernel_fwhm_px=fwhm,
+        kernel_source=source,
+    )
 
 
-def detection_image(image: np.ndarray, mask: np.ndarray, rms: np.ndarray,
-                    settings: DetectionSettings) -> tuple[np.ndarray, np.ndarray]:
+def detection_image(
+    image: np.ndarray, mask: np.ndarray, rms: np.ndarray, settings: DetectionSettings
+) -> tuple[np.ndarray, np.ndarray]:
     if not settings.kernel_fwhm_px:
         return np.asarray(image, dtype=np.float64), settings.threshold_sigma * rms
     sigma = settings.kernel_fwhm_px / GAUSS_FWHM
@@ -88,23 +98,33 @@ def detection_image(image: np.ndarray, mask: np.ndarray, rms: np.ndarray,
     working = np.array(image, dtype=np.float64, copy=True)
     bad = np.asarray(mask, dtype=bool) | ~np.isfinite(working)
     working[bad] = np.nan  # interpolated by convolve, not treated as zero-valued sky
-    smoothed = convolve(working, kernel, boundary="extend", nan_treatment="interpolate",
-                        normalize_kernel=True, preserve_nan=False)
+    smoothed = convolve(
+        working,
+        kernel,
+        boundary="extend",
+        nan_treatment="interpolate",
+        normalize_kernel=True,
+        preserve_nan=False,
+    )
     return np.asarray(smoothed, dtype=np.float64), settings.threshold_sigma * rms * scale
 
 
-def detect(image: np.ndarray, mask: np.ndarray, rms: np.ndarray,
-           settings: DetectionSettings) -> SegmentationImage | None:
+def detect(
+    image: np.ndarray, mask: np.ndarray, rms: np.ndarray, settings: DetectionSettings
+) -> SegmentationImage | None:
     """Segment sources. Returns ``None`` when nothing is above threshold."""
     det, threshold = detection_image(image, mask, rms, settings)
     det = np.where(np.isfinite(det), det, 0.0)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", NoDetectionsWarning)
-        segm = detect_sources(det, threshold, n_pixels=int(settings.n_pixels), mask=np.asarray(mask, dtype=bool))
+        segm = detect_sources(
+            det, threshold, n_pixels=int(settings.n_pixels), mask=np.asarray(mask, dtype=bool)
+        )
         if segm is None:
             return None
         if settings.deblend and segm.n_labels > 0:
             kwargs = {} if "n_threads" in _DEBLEND_PARAMS else {"progress_bar": False}
-            segm = deblend_sources(det, segm, n_pixels=int(settings.n_pixels),
-                                   contrast=settings.deblend_contrast, **kwargs)
+            segm = deblend_sources(
+                det, segm, n_pixels=int(settings.n_pixels), contrast=settings.deblend_contrast, **kwargs
+            )
     return segm

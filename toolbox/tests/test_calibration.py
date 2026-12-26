@@ -14,7 +14,12 @@ from achird_radio.core import ms as msio
 from achird_radio.core.errors import ConvergenceError, InvalidDataError
 
 CFG = msio.SimConfig(n_ant=12, n_time=8, freq_hz=tuple(140e6 + 1e6 * np.arange(4)), max_radius_m=3000)
-SKY = SkyModel([Component(180.2, 52.1, 5.0, 150e6, name="a", patch="p0"), Component(179.4, 51.7, 2.0, 150e6, (-1.0,), name="b", patch="p1")])
+SKY = SkyModel(
+    [
+        Component(180.2, 52.1, 5.0, 150e6, name="a", patch="p0"),
+        Component(179.4, 51.7, 2.0, 150e6, (-1.0,), name="b", patch="p1"),
+    ]
+)
 
 
 def random_gains(shape, seed=0, amp=0.2):
@@ -28,14 +33,28 @@ def unref(g):  # remove the free phase, using antenna 0 (axis -1 is antenna)
 
 def test_flux_scale_coefficients_are_the_published_ones():
     """Values typed from the papers, with the precision printed there."""
-    sh12 = {"3C48": (64.768, -0.387, -0.420, 0.181), "3C147": (66.738, -0.022, -1.012, 0.549), "3C196": (83.084, -0.699, -0.110), "3C286": (27.477, -0.158, 0.032, -0.180),
-            "3C295": (97.763, -0.582, -0.298, 0.583, -0.363), "3C380": (77.352, -0.767)}
+    sh12 = {
+        "3C48": (64.768, -0.387, -0.420, 0.181),
+        "3C147": (66.738, -0.022, -1.012, 0.549),
+        "3C196": (83.084, -0.699, -0.110),
+        "3C286": (27.477, -0.158, 0.032, -0.180),
+        "3C295": (97.763, -0.582, -0.298, 0.583, -0.363),
+        "3C380": (77.352, -0.767),
+    }
     assert flux_scale.SH12 == sh12
-    pb17 = {"3C48": ("1.3253", "-0.7553", "-0.1914", "0.0498"), "3C147": ("1.4516", "-0.6961", "-0.201", "0.064", "-0.046", "0.029"), "3C196": ("1.2872", "-0.8530", "-0.153", "-0.0200", "0.0201"),
-            "3C286": ("1.2481", "-0.4507", "-0.1798", "0.0357"), "3C295": ("1.4701", "-0.7658", "-0.2780", "-0.0347", "0.0399")}
+    pb17 = {
+        "3C48": ("1.3253", "-0.7553", "-0.1914", "0.0498"),
+        "3C147": ("1.4516", "-0.6961", "-0.201", "0.064", "-0.046", "0.029"),
+        "3C196": ("1.2872", "-0.8530", "-0.153", "-0.0200", "0.0201"),
+        "3C286": ("1.2481", "-0.4507", "-0.1798", "0.0357"),
+        "3C295": ("1.4701", "-0.7658", "-0.2780", "-0.0347", "0.0399"),
+    }
     assert set(flux_scale.PB17) == set(pb17)
     for k, row in pb17.items():
-        assert tuple(f"{x:.{len(p.split('.')[1])}f}" for x, p in zip(flux_scale.PB17[k], row, strict=True)) == row
+        assert (
+            tuple(f"{x:.{len(p.split('.')[1])}f}" for x, p in zip(flux_scale.PB17[k], row, strict=True))
+            == row
+        )
 
 
 def test_flux_scales_agree_where_they_overlap():
@@ -48,7 +67,9 @@ def test_flux_scales_agree_where_they_overlap():
     assert float(flux_scale.calibrator_flux("3C 196", 150e6)) == pytest.approx(83.084)
     with pytest.raises(InvalidDataError, match="valid from"):
         flux_scale.calibrator_flux("3C196", 1.4e9)
-    assert flux_scale.nearest_calibrator(123.4, 48.2) == "3C196" and flux_scale.nearest_calibrator(0, 0) is None
+    assert (
+        flux_scale.nearest_calibrator(123.4, 48.2) == "3C196" and flux_scale.nearest_calibrator(0, 0) is None
+    )
 
 
 def test_predict_matches_direct_sum_for_points_and_gaussians():
@@ -71,15 +92,24 @@ def test_predict_matches_direct_sum_for_points_and_gaussians():
 
 
 def test_skymodel_round_trip_and_wsclean_component_list(tmp_path):
-    sky = SkyModel([Component(359.99, -5.5, 1.25, 144e6, (-0.7, 0.02), maj=12, min=8, pa=33, name="g", patch="x"), *SKY.components])
+    sky = SkyModel(
+        [
+            Component(359.99, -5.5, 1.25, 144e6, (-0.7, 0.02), maj=12, min=8, pa=33, name="g", patch="x"),
+            *SKY.components,
+        ]
+    )
     r = SkyModel.read(sky.write(tmp_path / "m.txt"))
     for a, b in zip(sky.components, r.components):
         assert (b.ra, b.dec) == pytest.approx((a.ra, a.dec), abs=1e-7)
-        assert (b.flux, b.maj, b.min, b.pa, b.patch, b.name) == pytest.approx((a.flux, a.maj, a.min, a.pa, a.patch, a.name))
+        assert (b.flux, b.maj, b.min, b.pa, b.patch, b.name) == pytest.approx(
+            (a.flux, a.maj, a.min, a.pa, a.patch, a.name)
+        )
         assert b.spectrum == pytest.approx(a.spectrum)
     (tmp_path / "w.txt").write_text(
         "Format = Name, Type, Ra, Dec, I, SpectralIndex, LogarithmicSI, ReferenceFrequency='147000000', MajorAxis, MinorAxis, Orientation\n"
-        "s0c0,POINT,-12:00:00.0,-00.30.00.0,1.5,[-0.1,0.2],false,147000000.0,,,\n", encoding="utf-8")
+        "s0c0,POINT,-12:00:00.0,-00.30.00.0,1.5,[-0.1,0.2],false,147000000.0,,,\n",
+        encoding="utf-8",
+    )
     c = SkyModel.read(tmp_path / "w.txt").components[0]
     assert c.ra == pytest.approx(180) and c.dec == pytest.approx(-0.5) and not c.log_si
     assert float(c.flux_at(147e6 * 1.1)) == pytest.approx(1.5 - 0.01 + 0.002)
@@ -126,12 +156,21 @@ def test_direction_dependent_gains():
     m = np.stack([SKY.patch(p).predict(uvw, f, CFG.ra, CFG.dec) for p in SKY.patches])
     g = random_gains((2, CFG.n_ant), 3, 0.1)
     v = sum(g[d][a1][:, None] * m[d] * g[d][a2][:, None].conj() for d in range(2))
-    got, _, x2, it = solve.solve_arrays(v[..., None], m[..., None], np.ones((*v.shape, 1)), a1, a2, CFG.n_ant,
-                                        cfg=solve.SolveConfig(max_iter=2000, tol=1e-10))
+    got, _, x2, it = solve.solve_arrays(
+        v[..., None],
+        m[..., None],
+        np.ones((*v.shape, 1)),
+        a1,
+        a2,
+        CFG.n_ant,
+        cfg=solve.SolveConfig(max_iter=2000, tol=1e-10),
+    )
     assert (it > 0).all()
     assert np.allclose(unref(got[0, 0, :, :, 0].T), unref(g), atol=1e-4)
     # A direction-independent solve cannot describe these data.
-    _, _, x1, _ = solve.solve_arrays(v[..., None], m.sum(0)[..., None], np.ones((*v.shape, 1)), a1, a2, CFG.n_ant)
+    _, _, x1, _ = solve.solve_arrays(
+        v[..., None], m.sum(0)[..., None], np.ones((*v.shape, 1)), a1, a2, CFG.n_ant
+    )
     assert x1[0, 0, 0] > 1e3 * x2[0, 0, 0]
 
 
@@ -149,7 +188,9 @@ def test_phase_only_dead_antenna_and_failure_modes():
     assert np.allclose(unref(got[live]), unref(g[live]), atol=1e-5)
     with pytest.raises(ValueError, match="out of range"):
         solve.solve_arrays(v, m, w, a1, a2 + 5, CFG.n_ant)
-    _, _, _, it = solve.solve_arrays(np.where(np.isnan(v), 0, v), m, w, a1, a2, CFG.n_ant, cfg=solve.SolveConfig(max_iter=2))
+    _, _, _, it = solve.solve_arrays(
+        np.where(np.isnan(v), 0, v), m, w, a1, a2, CFG.n_ant, cfg=solve.SolveConfig(max_iter=2)
+    )
     assert (it < 0).all(), "a solve that stops early must be reported as not converged"
 
 
@@ -174,7 +215,9 @@ def test_h5parm_round_trip(corrupted, tmp_path):
     s = solve.calibrate_ms(corrupted[0], SKY, solint_time=2)
     s.gains[0, 0, 2] = np.nan
     r = read_h5parm(write_h5parm(tmp_path / "s.h5", s))
-    assert np.allclose(r.gains, s.gains, equal_nan=True) and r.antennas == s.antennas and r.pols == ["XX", "YY"]
+    assert (
+        np.allclose(r.gains, s.gains, equal_nan=True) and r.antennas == s.antennas and r.pols == ["XX", "YY"]
+    )
 
 
 def test_clock_and_tec_are_separated_and_ambiguity_is_reported():
@@ -182,13 +225,17 @@ def test_clock_and_tec_are_separated_and_ambiguity_is_reported():
     r = np.random.default_rng(2)
     tec, clk = r.uniform(-0.4, 0.4, 60), r.uniform(-80e-9, 80e-9, 60)
     ph = ionosphere.tec_phase(tec[:, None], f) + ionosphere.clock_phase(clk[:, None], f)
-    fit = ionosphere.fit_clock_tec(np.angle(np.exp(1j * (ph + r.normal(0, 0.02, ph.shape)))), f, weight=np.full(60, 0.02**-2))
+    fit = ionosphere.fit_clock_tec(
+        np.angle(np.exp(1j * (ph + r.normal(0, 0.02, ph.shape)))), f, weight=np.full(60, 0.02**-2)
+    )
     for got, err, want in ((fit.dtec, fit.e_dtec, tec), (fit.clock_s, fit.e_clock_s, clk)):
         pull = (got - want) / err
         assert np.abs(pull).max() < 5 and 0.7 < pull.std() < 1.3
     assert fit.ambiguity_sigma.min() > 5
     # With 30 times the noise some solutions land on the wrong 2 pi branch. None of those may claim to be certain.
-    noisy = ionosphere.fit_clock_tec(np.angle(np.exp(1j * (ph + r.normal(0, 0.6, ph.shape)))), f, weight=np.full(60, 0.6**-2))
+    noisy = ionosphere.fit_clock_tec(
+        np.angle(np.exp(1j * (ph + r.normal(0, 0.6, ph.shape)))), f, weight=np.full(60, 0.6**-2)
+    )
     wrong = np.abs(noisy.dtec - tec) > 6 * noisy.e_dtec
     assert wrong.any() and noisy.ambiguity_sigma[wrong].max() < 5
     only = ionosphere.fit_clock_tec(ionosphere.tec_phase(tec[:, None], f), f, fit_clock=False)
@@ -258,7 +305,10 @@ def test_averaging_is_weighted_and_smearing_limits_hold(corrupted):
     w = np.where(b.flag, 0, b.weight)[sel][:, :3, 0]
     k = np.flatnonzero((av.ant1 == 1) & (av.ant2 == 4))[0]
     assert av.vis[k, 0, 0] == pytest.approx((w * b.vis[sel][:, :3, 0]).sum() / w.sum(), rel=1e-5)
-    assert av.weight.sum() == pytest.approx(np.where(b.flag, 0, b.weight).sum(), rel=1e-5) and av.vis.shape[1] == 2
+    assert (
+        av.weight.sum() == pytest.approx(np.where(b.flag, 0, b.weight).sum(), rel=1e-5)
+        and av.vis.shape[1] == 2
+    )
     dnu, dt = averaging.max_averaging(2.0, 6.0, 144e6, 0.02)
     assert 1 - averaging.bandwidth_smearing(2.0, 6.0, dnu, 144e6) == pytest.approx(0.02, abs=1e-6)
     assert 1 - averaging.time_smearing(2.0, 6.0, dt) == pytest.approx(0.02, abs=1e-6)
@@ -266,7 +316,11 @@ def test_averaging_is_weighted_and_smearing_limits_hold(corrupted):
 
 def test_dp3_parset_text():
     t = lofar_hba_preprocess("in.ms", "out.ms").applycal("sol.h5", "phase000").text()
-    assert "steps = [flagbl,aoflag,average,applycal]" in t and "aoflag.type = aoflagger" in t and "msout.storagemanager = dysco" in t
+    assert (
+        "steps = [flagbl,aoflag,average,applycal]" in t
+        and "aoflag.type = aoflagger" in t
+        and "msout.storagemanager = dysco" in t
+    )
     with pytest.raises(InvalidDataError, match="twice"):
         Parset("a").average().average()
 
@@ -283,9 +337,21 @@ def test_average_ms_matches_the_block_average(tmp_path):
     ref = average_block(next(msio.iter_blocks(src.path)), 4, 3)
     for limit in (None, 1.0):  # all at once, and one averaging interval at a time
         out = average_ms(src.path, tmp_path / f"b{limit}.ms", 4, 3, max_bytes=limit)
-        assert out.n_row == 15 * 3 and out.synthetic and np.allclose(out.freq[0], ref.freq) and out.antennas == src.antennas and out.interval == 4 * src.interval
+        assert (
+            out.n_row == 15 * 3
+            and out.synthetic
+            and np.allclose(out.freq[0], ref.freq)
+            and out.antennas == src.antennas
+            and out.interval == 4 * src.interval
+        )
         a = next(msio.iter_blocks(out.path))
-        assert np.array_equal(a.vis, ref.vis) and np.array_equal(a.flag, ref.flag) and np.allclose(a.weight, ref.weight) and np.allclose(a.uvw, ref.uvw) and np.allclose(a.time, ref.time)
+        assert (
+            np.array_equal(a.vis, ref.vis)
+            and np.array_equal(a.flag, ref.flag)
+            and np.allclose(a.weight, ref.weight)
+            and np.allclose(a.uvw, ref.uvw)
+            and np.allclose(a.time, ref.time)
+        )
         with msio._tables().table(f"{out.path}::SPECTRAL_WINDOW", ack=False) as t:
             assert t.getcell("CHAN_WIDTH", 0) == pytest.approx([3e5, 3e5, 1e5])
 
@@ -294,7 +360,13 @@ def test_flagger_accepts_a_gap_in_frequency(tmp_path):
     f = np.r_[139e6 + 2e5 * np.arange(16), 146e6 + 2e5 * np.arange(16)]
     c = msio.SimConfig(n_ant=6, n_time=20, sefd_noise_jy=0.5, freq_hz=tuple(f))
     n = 15 * 20
-    model = np.broadcast_to(np.where(f < 145e6, 80.0, 72.0), (n, 32)).astype(complex)  # a step at the gap, far above the noise
+    model = np.broadcast_to(np.where(f < 145e6, 80.0, 72.0), (n, 32)).astype(
+        complex
+    )  # a step at the gap, far above the noise
     msio.simulate_ms(tmp_path / "a.ms", c, model)
     assert flagging.flag_ms(tmp_path / "a.ms", dry_run=True)["flagged_after"] < 0.02
-    assert flagging._bands(f) == [slice(0, 16), slice(16, 32)] and flagging._bands(f[:16]) == [slice(0, 16)] and flagging._bands(f[14:30]) == [slice(0, 16)]
+    assert (
+        flagging._bands(f) == [slice(0, 16), slice(16, 32)]
+        and flagging._bands(f[:16]) == [slice(0, 16)]
+        and flagging._bands(f[14:30]) == [slice(0, 16)]
+    )

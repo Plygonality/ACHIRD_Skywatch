@@ -30,17 +30,38 @@ def _call(kind: str, url: str, func, use_cache: bool, **params: Any) -> Table:
     return TableCache(f"vo/{kind}").fetch(key_for(url=url, **params), make, url=url, **params)
 
 
-def cone_search(url: str, ra: float, dec: float, radius_deg: float, verbosity: int = 2, use_cache: bool = True) -> Table:
+def cone_search(
+    url: str, ra: float, dec: float, radius_deg: float, verbosity: int = 2, use_cache: bool = True
+) -> Table:
     dal = need("pyvo", purpose="VO queries").dal
-    return _call("scs", url, lambda: dal.conesearch(url, pos=(ra, dec), radius=radius_deg, verbosity=verbosity), use_cache, ra=ra, dec=dec, sr=radius_deg, v=verbosity)
+    return _call(
+        "scs",
+        url,
+        lambda: dal.conesearch(url, pos=(ra, dec), radius=radius_deg, verbosity=verbosity),
+        use_cache,
+        ra=ra,
+        dec=dec,
+        sr=radius_deg,
+        v=verbosity,
+    )
 
 
-def image_search(url: str, ra: float, dec: float, size_deg: float, version: int = 1, fmt: str | None = "image/fits", use_cache: bool = True) -> Table:
+def image_search(
+    url: str,
+    ra: float,
+    dec: float,
+    size_deg: float,
+    version: int = 1,
+    fmt: str | None = "image/fits",
+    use_cache: bool = True,
+) -> Table:
     dal = need("pyvo", purpose="VO queries").dal
     if version == 1:
+
         def go():
             return dal.imagesearch(url, pos=(ra, dec), size=size_deg, format=fmt or "all")
     elif version == 2:
+
         def go():
             return dal.sia2.search(url, pos=(ra * u.deg, dec * u.deg, size_deg / 2 * u.deg))
     else:
@@ -50,7 +71,15 @@ def image_search(url: str, ra: float, dec: float, size_deg: float, version: int 
 
 def spectrum_search(url: str, ra: float, dec: float, diameter_deg: float, use_cache: bool = True) -> Table:
     dal = need("pyvo", purpose="VO queries").dal
-    return _call("ssa", url, lambda: dal.spectrumsearch(url, pos=(ra, dec), diameter=diameter_deg), use_cache, ra=ra, dec=dec, d=diameter_deg)
+    return _call(
+        "ssa",
+        url,
+        lambda: dal.spectrumsearch(url, pos=(ra, dec), diameter=diameter_deg),
+        use_cache,
+        ra=ra,
+        dec=dec,
+        d=diameter_deg,
+    )
 
 
 def datalink(url: str, semantics: str | None = "#this") -> Table:
@@ -60,10 +89,22 @@ def datalink(url: str, semantics: str | None = "#this") -> Table:
         res = mod.DatalinkResults.from_result_url(url)
     except Exception as exc:  # noqa: BLE001
         raise ArchiveError(f"Could not read the DataLink document {url}: {exc}") from exc
-    rows = [(str(r.get("access_url") or ""), str(r.get("semantics") or ""), str(r.get("content_type") or ""), _int(r.get("content_length")),
-             str(r.get("description") or ""), str(r.get("error_message") or "")) for r in res]
-    t = Table(rows=rows or None, names=("access_url", "semantics", "content_type", "content_length", "description", "error_message"),
-              dtype=("U1024", "U64", "U128", "i8", "U1024", "U256"))
+    rows = [
+        (
+            str(r.get("access_url") or ""),
+            str(r.get("semantics") or ""),
+            str(r.get("content_type") or ""),
+            _int(r.get("content_length")),
+            str(r.get("description") or ""),
+            str(r.get("error_message") or ""),
+        )
+        for r in res
+    ]
+    t = Table(
+        rows=rows or None,
+        names=("access_url", "semantics", "content_type", "content_length", "description", "error_message"),
+        dtype=("U1024", "U64", "U128", "i8", "U1024", "U256"),
+    )
     return t if semantics is None else t[t["semantics"] == semantics]
 
 
@@ -82,7 +123,10 @@ def resolve_target(target: str | SkyCoord | tuple[float, float]) -> SkyCoord:
     if isinstance(target, SkyCoord):
         return target.icrs
     if isinstance(target, str):
-        for kw in ({"unit": (u.hourangle, u.deg)} if ":" in target or "h" in target.lower() else {"unit": "deg"}, {}):
+        for kw in (
+            {"unit": (u.hourangle, u.deg)} if ":" in target or "h" in target.lower() else {"unit": "deg"},
+            {},
+        ):
             try:
                 return SkyCoord(target, **kw).icrs
             except Exception:  # noqa: BLE001 - not a coordinate string; try the next form
@@ -90,6 +134,8 @@ def resolve_target(target: str | SkyCoord | tuple[float, float]) -> SkyCoord:
         try:
             return SkyCoord.from_name(target).icrs
         except Exception as exc:  # noqa: BLE001
-            raise ArchiveError(f"{target!r} is not a coordinate and could not be resolved as a name: {exc}") from exc
+            raise ArchiveError(
+                f"{target!r} is not a coordinate and could not be resolved as a name: {exc}"
+            ) from exc
     ra, dec = target
     return SkyCoord(float(ra), float(dec), unit="deg", frame="icrs")

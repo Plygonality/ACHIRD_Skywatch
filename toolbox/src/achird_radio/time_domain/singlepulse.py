@@ -38,7 +38,9 @@ def dm_plan(fb: Filterbank, dm_max: float, dm_min: float = 0.0, tolerance: float
     out = [dm_min]
     while out[-1] < dm_max:
         w = np.hypot(fb.tsamp, smearing(out[-1], f, df))
-        step = 2 * np.sqrt(tolerance**2 - 1) * w / (2 * K_DM * band * f**-3.0)  # the largest error is half a step
+        step = (
+            2 * np.sqrt(tolerance**2 - 1) * w / (2 * K_DM * band * f**-3.0)
+        )  # the largest error is half a step
         out.append(out[-1] + step)
     return np.array(out)
 
@@ -59,7 +61,9 @@ def clean(fb: Filterbank, cfg: SearchConfig) -> tuple[np.ndarray, np.ndarray]:
     mean, std = d.mean(1), d.std(1)
     good = std > 0
     d1 = np.zeros(len(d))
-    d1[good] = np.mean(np.diff(d[good], axis=1) ** 2, 1) / (2 * std[good] ** 2)  # below 1 when a channel has slow variations
+    d1[good] = np.mean(np.diff(d[good], axis=1) ** 2, 1) / (
+        2 * std[good] ** 2
+    )  # below 1 when a channel has slow variations
     for q in (np.log(np.where(good, std, 1)), d1):
         r = q - median_filter(q, min(31, len(q) // 2 * 2 - 1), mode="nearest")
         s = 1.4826 * np.median(np.abs(r[good] - np.median(r[good])))
@@ -88,14 +92,18 @@ def search(fb: Filterbank, dms: np.ndarray, config: SearchConfig | None = None) 
     ftop = float(fb.freq.max())
     delay = np.rint(dispersion_delay(dms[:, None], fb.freq[None, :], ftop) / fb.tsamp).astype(np.int64)
     if delay.max() >= fb.data.shape[1]:
-        raise InvalidDataError(f"A pulse at DM {dms.max():.0f} takes {delay.max() * fb.tsamp:.1f} s to cross the band, longer than the data ({fb.data.shape[1] * fb.tsamp:.1f} s).")
+        raise InvalidDataError(
+            f"A pulse at DM {dms.max():.0f} takes {delay.max() * fb.tsamp:.1f} s to cross the band, longer than the data ({fb.data.shape[1] * fb.tsamp:.1f} s)."
+        )
     raw = d if not cfg.zero_dm else clean(fb, SearchConfig(channel_clip=cfg.channel_clip, zero_dm=False))[0]
     widths = 2 ** np.arange(0, max(1, int(np.log2(max(1, cfg.max_width_s / fb.tsamp))) + 1))
     base = max(3, int(cfg.baseline_s / fb.tsamp))
     floor = 0.5 * np.sqrt(good.sum())
     rows = []
     dm0 = _norm(raw.sum(0, dtype=float), base, floor)
-    for block in np.array_split(np.arange(len(dms)), max(1, int(np.ceil(len(dms) * fb.data.shape[1] * 4 / 256e6)))):
+    for block in np.array_split(
+        np.arange(len(dms)), max(1, int(np.ceil(len(dms) * fb.data.shape[1] * 4 / 256e6)))
+    ):
         s = _kernels.dedisperse(d, delay[block])
         for i, ts in zip(block, s):
             z = _norm(ts, base, floor)
@@ -108,11 +116,21 @@ def search(fb: Filterbank, dms: np.ndarray, config: SearchConfig | None = None) 
                 k = np.nonzero(b > cfg.threshold)[0]
                 if len(k) > 20000:
                     k = k[np.argsort(-b[k])[:20000]]
-                rows += [(i, (j + (w - 1) / 2) * fb.tsamp, w * fb.tsamp, b[j], (dm0[j:j + w].sum() / np.sqrt(w))) for j in k]
+                rows += [
+                    (i, (j + (w - 1) / 2) * fb.tsamp, w * fb.tsamp, b[j], (dm0[j : j + w].sum() / np.sqrt(w)))
+                    for j in k
+                ]
     n_t = fb.data.shape[1] - int(delay.max())
     n_trials = float(len(dms) * np.sum(n_t / widths))
     names = ("dm", "time_s", "width_s", "snr", "snr_dm0", "n_members", "dm_index")
-    meta = {"n_trials": n_trials, "expected_false": float(n_trials * norm.sf(cfg.threshold)), "threshold": cfg.threshold, "masked_channels": int((~good).sum()), "synthetic": fb.synthetic, "status": "candidates, not confirmed"}
+    meta = {
+        "n_trials": n_trials,
+        "expected_false": float(n_trials * norm.sf(cfg.threshold)),
+        "threshold": cfg.threshold,
+        "masked_channels": int((~good).sum()),
+        "synthetic": fb.synthetic,
+        "status": "candidates, not confirmed",
+    }
     if not rows:
         return Table(names=names, dtype=("f8", "f8", "f8", "f8", "f8", "i8", "i8"), meta=meta)
     r = np.array(rows)
@@ -146,7 +164,9 @@ def _norm(x: np.ndarray, base: int, floor: float) -> np.ndarray:
     return (x - m) / max(1.4826 * np.median(np.abs(x - m)), floor)
 
 
-def inject_pulse(fb: Filterbank, dm: float, time_s: float, width_s: float, snr: float, spectral_index: float = 0.0) -> Filterbank:
+def inject_pulse(
+    fb: Filterbank, dm: float, time_s: float, width_s: float, snr: float, spectral_index: float = 0.0
+) -> Filterbank:
     """Add a Gaussian pulse (FWHM ``width_s``) whose S/N after ideal dedispersion and matched filtering is ``snr``, given the noise of the data. Channel smearing is included."""
     d = np.array(fb.data, np.float32)
     std = d.std(1)
@@ -159,15 +179,34 @@ def inject_pulse(fb: Filterbank, dm: float, time_s: float, width_s: float, snr: 
     amp = snr / np.sqrt(len(fb.freq) * np.sqrt(np.pi) * (width_s / 2.3548) / fb.tsamp)
     for c in range(len(d)):
         k = np.abs(t - t0[c]) < 6 * sig[c]
-        d[c, k] += amp * (width_s / 2.3548 / sig[c]) * spec[c] * std[c] * np.exp(-0.5 * ((t[k] - t0[c]) / sig[c]) ** 2)
+        d[c, k] += (
+            amp
+            * (width_s / 2.3548 / sig[c])
+            * spec[c]
+            * std[c]
+            * np.exp(-0.5 * ((t[k] - t0[c]) / sig[c]) ** 2)
+        )
     return Filterbank(d, fb.freq, fb.tsamp, fb.tstart_mjd, {**fb.header, "synthetic": True})
 
 
-def simulate(n_chan: int = 384, n_time: int = 16384, tsamp: float = 2.048e-3, f_low: float = 1220.0, f_high: float = 1520.0, seed: int = 0) -> Filterbank:
+def simulate(
+    n_chan: int = 384,
+    n_time: int = 16384,
+    tsamp: float = 2.048e-3,
+    f_low: float = 1220.0,
+    f_high: float = 1520.0,
+    seed: int = 0,
+) -> Filterbank:
     """Gaussian noise with the layout of an Apertif time-domain file (384 channels, 2.048 ms). SYNTHETIC."""
     df = (f_high - f_low) / n_chan
     d = np.random.default_rng(seed).normal(96, 10, (n_chan, n_time)).astype(np.float32)
-    return Filterbank(d, f_high - df * (np.arange(n_chan) + 0.5), tsamp, 60000.0, {"source_name": "SYNTHETIC", "synthetic": True})
+    return Filterbank(
+        d,
+        f_high - df * (np.arange(n_chan) + 0.5),
+        tsamp,
+        60000.0,
+        {"source_name": "SYNTHETIC", "synthetic": True},
+    )
 
 
 def dedispersed(fb: Filterbank, dm: float, ref_mhz: float | None = None) -> np.ndarray:
@@ -177,5 +216,5 @@ def dedispersed(fb: Filterbank, dm: float, ref_mhz: float | None = None) -> np.n
     n = fb.data.shape[1]
     for c, s in enumerate(k):
         if 0 <= s < n:
-            out[c, :n - s] = fb.data[c, s:]
+            out[c, : n - s] = fb.data[c, s:]
     return out

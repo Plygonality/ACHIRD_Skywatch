@@ -68,7 +68,13 @@ def test_surface_density_and_structure_function():
     assert d == 4 and (lo, hi) == pytest.approx((1.090, 10.24), rel=1e-3)  # Gehrels (1986)
     r = np.random.default_rng(0)
     walk = 10 + np.cumsum(r.normal(0, 0.1, 400))
-    lc = I.LightCurves(np.zeros(1), np.zeros(1), np.arange(400.0), (walk + r.normal(0, 0.05, 400))[None], np.full((1, 400), 0.05))
+    lc = I.LightCurves(
+        np.zeros(1),
+        np.zeros(1),
+        np.arange(400.0),
+        (walk + r.normal(0, 0.05, 400))[None],
+        np.full((1, 400), 0.05),
+    )
     s = I.structure_function(lc, 0)
     assert np.polyfit(np.log(s["lag_day"][:6]), np.log(s["sf"][:6]), 1)[0] == pytest.approx(1, abs=0.3)
 
@@ -98,7 +104,11 @@ def test_search_efficiency():
     for seed in range(8):
         fb = S.simulate(n_time=4096, seed=seed)
         for w in (0.002, 0.008):
-            t = S.search(S.inject_pulse(fb, 120.0, 3.0 + 4e-4 * seed, w, 20.0), S.dm_plan(fb, 200), S.SearchConfig(threshold=6))
+            t = S.search(
+                S.inject_pulse(fb, 120.0, 3.0 + 4e-4 * seed, w, 20.0),
+                S.dm_plan(fb, 200),
+                S.SearchConfig(threshold=6),
+            )
             eff.append(t["snr"].max() / 20)
     assert 0.78 < np.mean(eff) < 0.95
 
@@ -121,7 +131,9 @@ def test_sigproc_round_trip_and_partial_read(tmp_path):
     b = F.read_sigproc(p)
     assert np.array_equal(b.data, np.rint(fb.data)) and np.allclose(b.freq, fb.freq) and b.synthetic
     c = F.read_sigproc(p, 100, 50)
-    assert np.array_equal(c.data, b.data[:, 100:150]) and c.tstart_mjd == pytest.approx(60000 + 100 * fb.tsamp / 86400)
+    assert np.array_equal(c.data, b.data[:, 100:150]) and c.tstart_mjd == pytest.approx(
+        60000 + 100 * fb.tsamp / 86400
+    )
     (tmp_path / "bad.fil").write_bytes(b"\x05\x00\x00\x00hello")
     with pytest.raises(InvalidDataError, match="not a SIGPROC"):
         F.read_sigproc(tmp_path / "bad.fil")
@@ -138,9 +150,13 @@ def test_psrfits_bits_scales_and_weights(tmp_path, nbits):
         packed |= v.reshape(nsub, -1)[:, i::n] << (nbits * (n - 1 - i))
     wt = np.ones((nsub, nc), np.float32)
     wt[:, 3] = 0
-    cols = [fits.Column("DAT_FREQ", f"{nc}D", array=np.tile(1500.0 - np.arange(nc), (nsub, 1))), fits.Column("DAT_WTS", f"{nc}E", array=wt),
-            fits.Column("DAT_OFFS", f"{nc}E", array=np.full((nsub, nc), 2.0)), fits.Column("DAT_SCL", f"{nc}E", array=np.full((nsub, nc), 0.5)),
-            fits.Column("DATA", f"{packed.shape[1]}B", array=packed)]
+    cols = [
+        fits.Column("DAT_FREQ", f"{nc}D", array=np.tile(1500.0 - np.arange(nc), (nsub, 1))),
+        fits.Column("DAT_WTS", f"{nc}E", array=wt),
+        fits.Column("DAT_OFFS", f"{nc}E", array=np.full((nsub, nc), 2.0)),
+        fits.Column("DAT_SCL", f"{nc}E", array=np.full((nsub, nc), 0.5)),
+        fits.Column("DATA", f"{packed.shape[1]}B", array=packed),
+    ]
     h = fits.BinTableHDU.from_columns(cols, name="SUBINT")
     h.header.update(NBITS=nbits, NCHAN=nc, NPOL=1, NSBLK=ns, TBIN=2.048e-3, POL_TYPE="AA+BB")
     p = fits.PrimaryHDU()

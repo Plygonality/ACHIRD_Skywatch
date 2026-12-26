@@ -53,8 +53,9 @@ def test_binomial_intervals():
 
 @pytest.fixture(scope="module")
 def injection_report(epoch1_result):
-    return run_injection_recovery(epoch1_result.observation, InjectionConfig(n_per_trial=30, n_trials=2, seed=3),
-                                  baseline=epoch1_result)
+    return run_injection_recovery(
+        epoch1_result.observation, InjectionConfig(n_per_trial=30, n_trials=2, seed=3), baseline=epoch1_result
+    )
 
 
 def test_injection_completeness_rises_with_flux(injection_report):

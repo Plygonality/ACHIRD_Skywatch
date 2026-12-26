@@ -95,13 +95,17 @@ class RadioImage:
 
     def require_beam(self) -> Beam:
         if self.beam is None:
-            raise InvalidDataError(f"{self.path or 'image'} has no restoring beam (BMAJ/BMIN/BPA, a beam table or a CLEAN "
-                                   "history record). Set RadioImage.beam explicitly.")
+            raise InvalidDataError(
+                f"{self.path or 'image'} has no restoring beam (BMAJ/BMIN/BPA, a beam table or a CLEAN "
+                "history record). Set RadioImage.beam explicitly."
+            )
         return self.beam
 
     def require_freq(self) -> float:
         if self.freq is None or not np.isfinite(self.freq).all():
-            raise InvalidDataError(f"{self.path or 'image'} has no reference frequency. Set RadioImage.freq explicitly.")
+            raise InvalidDataError(
+                f"{self.path or 'image'} has no reference frequency. Set RadioImage.freq explicitly."
+            )
         return float(np.mean(self.freq))
 
     def replace(self, **kw: Any) -> RadioImage:
@@ -118,9 +122,15 @@ class RadioImage:
         if self.freq is not None:
             f = np.asarray(self.freq, float)
             h["CTYPE3"], h["CRPIX3"], h["CRVAL3"], h["CUNIT3"] = "FREQ", 1.0, float(f[0]), "Hz"
-            h["CDELT3"] = float((f[-1] - f[0]) / (len(f) - 1)) if len(f) > 1 else float(self.meta.get("bandwidth", 1.0))
-            if len(f) > 2 and np.max(np.abs(f - (f[0] + h["CDELT3"] * np.arange(len(f))))) > 1e-3 * abs(h["CDELT3"]):
-                raise InvalidDataError("The channels are not evenly spaced, so a FITS linear frequency axis cannot describe them.")
+            h["CDELT3"] = (
+                float((f[-1] - f[0]) / (len(f) - 1)) if len(f) > 1 else float(self.meta.get("bandwidth", 1.0))
+            )
+            if len(f) > 2 and np.max(np.abs(f - (f[0] + h["CDELT3"] * np.arange(len(f))))) > 1e-3 * abs(
+                h["CDELT3"]
+            ):
+                raise InvalidDataError(
+                    "The channels are not evenly spaced, so a FITS linear frequency axis cannot describe them."
+                )
             data = data if self.is_cube else data[None]
         if self.beam is not None:
             h["BMAJ"], h["BMIN"], h["BPA"] = self.beam.maj / 3600, self.beam.min / 3600, self.beam.pa
@@ -128,13 +138,25 @@ class RadioImage:
         h["DATE"] = utc_now().rstrip("Z")
         h["ORIGIN"] = "achird-radio"
         if history:
-            h.add_history(history.replace("±", "+/-").replace("²", "2").encode("ascii", "replace").decode())  # FITS headers are ASCII
+            h.add_history(
+                history.replace("±", "+/-").replace("²", "2").encode("ascii", "replace").decode()
+            )  # FITS headers are ASCII
         hdus = fits.HDUList([fits.PrimaryHDU(data, h)])
         if self.beams and any(b != self.beam for b in self.beams):  # CASA's table of beams per channel
             b = np.array([(x.maj, x.min, x.pa) if x else (0.0, 0.0, 0.0) for x in self.beams])
             hdus[0].header["CASAMBM"] = (True, "the BEAMS table has one beam per channel")
-            hdus.append(fits.BinTableHDU.from_columns([fits.Column("BMAJ", "E", "arcsec", array=b[:, 0]), fits.Column("BMIN", "E", "arcsec", array=b[:, 1]), fits.Column("BPA", "E", "deg", array=b[:, 2]),
-                                                       fits.Column("CHAN", "J", array=np.arange(len(b))), fits.Column("POL", "J", array=np.zeros(len(b), int))], name="BEAMS"))
+            hdus.append(
+                fits.BinTableHDU.from_columns(
+                    [
+                        fits.Column("BMAJ", "E", "arcsec", array=b[:, 0]),
+                        fits.Column("BMIN", "E", "arcsec", array=b[:, 1]),
+                        fits.Column("BPA", "E", "deg", array=b[:, 2]),
+                        fits.Column("CHAN", "J", array=np.arange(len(b))),
+                        fits.Column("POL", "J", array=np.zeros(len(b), int)),
+                    ],
+                    name="BEAMS",
+                )
+            )
         hdus.writeto(path, overwrite=overwrite)
         return path
 
@@ -147,8 +169,11 @@ def _header_beam(h: fits.Header) -> Beam | None:
         t = str(line).replace("=", " ").split()
         if "BMAJ" in t and "BMIN" in t:
             try:
-                return Beam(float(t[t.index("BMAJ") + 1]) * 3600, float(t[t.index("BMIN") + 1]) * 3600,
-                            float(t[t.index("BPA") + 1]) if "BPA" in t else 0.0)
+                return Beam(
+                    float(t[t.index("BMAJ") + 1]) * 3600,
+                    float(t[t.index("BMIN") + 1]) * 3600,
+                    float(t[t.index("BPA") + 1]) if "BPA" in t else 0.0,
+                )
             except (ValueError, IndexError, InvalidDataError):
                 continue
     return None
@@ -161,15 +186,28 @@ def _beam_table(hdul: fits.HDUList) -> list[Beam | None] | None:
             to = {"arcsec": 1.0, "deg": 3600.0}.get(str(hdu.columns["BMAJ"].unit or "arcsec").strip().lower())
             if to is None:
                 raise InvalidDataError(f"Unknown beam unit {hdu.columns['BMAJ'].unit!r} in the BEAMS table.")
-            return [Beam(float(r["BMAJ"]) * to, float(r["BMIN"]) * to, float(r["BPA"])) if r["BMIN"] > 0 else None for r in t]
+            return [
+                Beam(float(r["BMAJ"]) * to, float(r["BMIN"]) * to, float(r["BPA"])) if r["BMIN"] > 0 else None
+                for r in t
+            ]
     return None
 
 
 def _spectral_axis(h: fits.Header, w: WCS, n: int) -> np.ndarray | None:
     if w.wcs.spec < 0:
-        for key in ("RESTFRQ", "RESTFREQ", "FREQ", "CRVAL3", "OBSFREQ"):  # a two-dimensional image with a frequency keyword
+        for key in (
+            "RESTFRQ",
+            "RESTFREQ",
+            "FREQ",
+            "CRVAL3",
+            "OBSFREQ",
+        ):  # a two-dimensional image with a frequency keyword
             v = h.get(key)
-            if v and 1e6 < float(v) < 1e13 and (key != "CRVAL3" or str(h.get("CTYPE3", "")).startswith("FREQ")):
+            if (
+                v
+                and 1e6 < float(v) < 1e13
+                and (key != "CRVAL3" or str(h.get("CTYPE3", "")).startswith("FREQ"))
+            ):
                 return np.array([float(v)])
         return None
     s = w.sub([w.wcs.spec + 1])
@@ -186,12 +224,24 @@ def _spectral_axis(h: fits.Header, w: WCS, n: int) -> np.ndarray | None:
     return None
 
 
-def read_image(path: str | Path, stokes: int | str = 0, hdu: int | None = None, memmap: bool = True) -> RadioImage:
+def read_image(
+    path: str | Path, stokes: int | str = 0, hdu: int | None = None, memmap: bool = True
+) -> RadioImage:
     """Open a FITS image or cube. ``stokes`` picks one plane by index, or by name such as ``"Q"``."""
     path = Path(path)
     hdul = fits.open(path, memmap=memmap)
-    idx = hdu if hdu is not None else next((i for i, x in enumerate(hdul) if x.header.get("NAXIS", 0) >= 2 and
-                                            getattr(x, "is_image", False)), None)
+    idx = (
+        hdu
+        if hdu is not None
+        else next(
+            (
+                i
+                for i, x in enumerate(hdul)
+                if x.header.get("NAXIS", 0) >= 2 and getattr(x, "is_image", False)
+            ),
+            None,
+        )
+    )
     if idx is None:
         raise InvalidDataError(f"{path} has no image extension.")
     h = hdul[idx].header
@@ -202,9 +252,19 @@ def read_image(path: str | Path, stokes: int | str = 0, hdu: int | None = None, 
         raise InvalidDataError(f"{path} has no celestial coordinate system.")
     data = hdul[idx].data
     # Reduce the data to (y, x) or (chan, y, x). FITS axis i is NumPy axis naxis-1-i.
-    names = ["celestial" if i in (w.wcs.lng, w.wcs.lat) else "spectral" if i == w.wcs.spec else
-             "stokes" if w.wcs.ctype[i].strip() == "STOKES" else "other" for i in range(w.naxis)]
-    order = [names[data.ndim - 1 - k] if data.ndim - 1 - k < len(names) else "other" for k in range(data.ndim)]
+    names = [
+        "celestial"
+        if i in (w.wcs.lng, w.wcs.lat)
+        else "spectral"
+        if i == w.wcs.spec
+        else "stokes"
+        if w.wcs.ctype[i].strip() == "STOKES"
+        else "other"
+        for i in range(w.naxis)
+    ]
+    order = [
+        names[data.ndim - 1 - k] if data.ndim - 1 - k < len(names) else "other" for k in range(data.ndim)
+    ]
     label = "I"
     index: list[Any] = []
     for k, name in enumerate(order):
@@ -212,7 +272,10 @@ def read_image(path: str | Path, stokes: int | str = 0, hdu: int | None = None, 
             index.append(slice(None))
         elif name == "stokes":
             i = [n for n in range(len(names)) if names[n] == "stokes"][0]
-            codes = [int(round(w.wcs.crval[i] + (j + 1 - w.wcs.crpix[i]) * w.wcs.cdelt[i])) for j in range(data.shape[k])]
+            codes = [
+                int(round(w.wcs.crval[i] + (j + 1 - w.wcs.crpix[i]) * w.wcs.cdelt[i]))
+                for j in range(data.shape[k])
+            ]
             labels = [{1: "I", 2: "Q", 3: "U", 4: "V"}.get(c, f"code{c}") for c in codes]
             if isinstance(stokes, str):
                 if stokes not in labels:
@@ -224,11 +287,15 @@ def read_image(path: str | Path, stokes: int | str = 0, hdu: int | None = None, 
             index.append(j)
         else:
             if data.shape[k] != 1:
-                raise InvalidDataError(f"{path}: cannot interpret axis {k} of length {data.shape[k]} ({w.wcs.ctype}).")
+                raise InvalidDataError(
+                    f"{path}: cannot interpret axis {k} of length {data.shape[k]} ({w.wcs.ctype})."
+                )
             index.append(0)
     data = data[tuple(index)]
     if w.wcs.lng > w.wcs.lat:
-        raise InvalidDataError(f"{path}: the latitude axis comes before the longitude axis, which is not supported.")
+        raise InvalidDataError(
+            f"{path}: the latitude axis comes before the longitude axis, which is not supported."
+        )
     if data.ndim == 3 and order.index("spectral") > order.index("celestial"):
         data = np.moveaxis(data, -1, 0)
     freq = _spectral_axis(h, w, data.shape[0] if data.ndim == 3 else 1)
@@ -239,10 +306,14 @@ def read_image(path: str | Path, stokes: int | str = 0, hdu: int | None = None, 
     if beam is None and beams:
         ok = [b for b in beams if b]
         beam = max(ok, key=lambda b: b.maj * b.min) if ok else None
-    return RadioImage(data, w.celestial, h, beam, freq, str(h.get("BUNIT", "")).strip() or "unknown", label, path, beams)
+    return RadioImage(
+        data, w.celestial, h, beam, freq, str(h.get("BUNIT", "")).strip() or "unknown", label, path, beams
+    )
 
 
-def make_wcs(ra: float, dec: float, npix: int | tuple[int, int], cell_arcsec: float, projection: str = "SIN") -> WCS:
+def make_wcs(
+    ra: float, dec: float, npix: int | tuple[int, int], cell_arcsec: float, projection: str = "SIN"
+) -> WCS:
     """Tangent-point WCS with north up and east left. The reference pixel is ``npix // 2 + 1``, as WSClean uses."""
     nx, ny = (npix, npix) if np.isscalar(npix) else npix
     w = WCS(naxis=2)
@@ -263,7 +334,7 @@ def gaussian_kernel(cov_arcsec2: np.ndarray, wcs: WCS, truncate: float = 5.0) ->
     sig = np.sqrt(np.linalg.eigvalsh(cov_arcsec2)[-1])
     scale = np.sqrt(abs(np.linalg.det(m)))
     h = max(1, int(np.ceil(truncate * sig / scale)))
-    y, x = np.mgrid[-h:h + 1, -h:h + 1]
+    y, x = np.mgrid[-h : h + 1, -h : h + 1]
     e, n = m[0, 0] * x + m[0, 1] * y, m[1, 0] * x + m[1, 1] * y
     return np.exp(-0.5 * (inv[0, 0] * e * e + 2 * inv[0, 1] * e * n + inv[1, 1] * n * n))
 
@@ -278,7 +349,9 @@ def convolve_to_beam(img: RadioImage, target: Beam) -> RadioImage:
 
     have = img.require_beam()
     if img.is_cube:
-        raise InvalidDataError("convolve_to_beam works on one plane; use achird_radio.spectral.cube.to_common_beam for cubes.")
+        raise InvalidDataError(
+            "convolve_to_beam works on one plane; use achird_radio.spectral.cube.to_common_beam for cubes."
+        )
     if np.allclose(target.covariance(), have.covariance(), rtol=1e-6, atol=1e-6 * target.min**2):
         return img.replace(beam=target)
     kernel_beam = target.deconvolve(have)
@@ -287,13 +360,15 @@ def convolve_to_beam(img: RadioImage, target: Beam) -> RadioImage:
     minv = np.linalg.inv(img.wcs.pixel_scale_matrix * 3600)
     cov = minv @ kernel_beam.covariance() @ minv.T  # pixels², in (x, y)
     data = np.asarray(img.data, float)
-    pad = int(np.ceil(5 * np.sqrt(np.linalg.eigvalsh(cov)[-1]))) + 1  # keeps the two edges from wrapping onto each other
+    pad = (
+        int(np.ceil(5 * np.sqrt(np.linalg.eigvalsh(cov)[-1]))) + 1
+    )  # keeps the two edges from wrapping onto each other
     shape = [next_fast_len(n + pad, real=True) for n in data.shape]
     fy, fx = np.fft.fftfreq(shape[0])[:, None], np.fft.rfftfreq(shape[1])[None, :]
     k = np.exp(-2 * np.pi**2 * (cov[0, 0] * fx**2 + 2 * cov[0, 1] * fx * fy + cov[1, 1] * fy**2))
 
     def smooth(a: np.ndarray) -> np.ndarray:
-        return irfft2(rfft2(a, shape) * k, shape)[:a.shape[0], :a.shape[1]]
+        return irfft2(rfft2(a, shape) * k, shape)[: a.shape[0], : a.shape[1]]
 
     bad = ~np.isfinite(data)
     out = smooth(np.where(bad, 0.0, data)) * (target.sr / have.sr if "beam" in img.unit.lower() else 1.0)
@@ -312,17 +387,26 @@ def common_beam(beams: list[Beam]) -> Beam:
     uniq = list(dict.fromkeys(beams))
     if len(uniq) == 1:
         return uniq[0]
-    c = Beams(major=[b.maj for b in uniq] * u.arcsec, minor=[b.min for b in uniq] * u.arcsec,
-              pa=[b.pa for b in uniq] * u.deg).common_beam()
+    c = Beams(
+        major=[b.maj for b in uniq] * u.arcsec,
+        minor=[b.min for b in uniq] * u.arcsec,
+        pa=[b.pa for b in uniq] * u.deg,
+    ).common_beam()
     pad = 1.001
-    out = Beam(float(c.major.to_value(u.arcsec)) * pad, float(c.minor.to_value(u.arcsec)) * pad, float(c.pa.to_value(u.deg)))
+    out = Beam(
+        float(c.major.to_value(u.arcsec)) * pad,
+        float(c.minor.to_value(u.arcsec)) * pad,
+        float(c.pa.to_value(u.deg)),
+    )
     for b in uniq:
         if out.deconvolve(b) is None:
             raise InvalidDataError(f"The common beam {out} does not contain {b}.")
     return out
 
 
-def write_planes(path: str | Path, like: RadioImage, planes: Iterable[np.ndarray], history: str | None = None) -> Path:
+def write_planes(
+    path: str | Path, like: RadioImage, planes: Iterable[np.ndarray], history: str | None = None
+) -> Path:
     """Write a cube channel by channel, so that a cube larger than memory can be made. ``like`` supplies the header, the shape and the frequencies."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)

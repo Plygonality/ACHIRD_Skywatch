@@ -39,7 +39,9 @@ class Parset:
             raise InvalidDataError(f"The step name {name!r} is used twice.")
         self.steps.append(name)
         self.options[f"{name}.type"] = type_
-        self.options.update({f"{name}.{k.replace('__', '.')}": v for k, v in options.items() if v is not None})
+        self.options.update(
+            {f"{name}.{k.replace('__', '.')}": v for k, v in options.items() if v is not None}
+        )
         return self
 
     # Frequently used steps
@@ -54,15 +56,58 @@ class Parset:
 
     def demix(self, sources: Sequence[str], skymodel: str, time_step: int, freq_step: int) -> Parset:
         """Remove bright off-axis sources (CygA, CasA, TauA, VirA) from data that still have high resolution."""
-        return self.step("demix", "demixer", subtractsources=list(sources), skymodel=skymodel, timestep=time_step, freqstep=freq_step)
+        return self.step(
+            "demix",
+            "demixer",
+            subtractsources=list(sources),
+            skymodel=skymodel,
+            timestep=time_step,
+            freqstep=freq_step,
+        )
 
-    def gaincal(self, parmdb: str, sourcedb: str, caltype: str = "diagonal", solint: int = 1, nchan: int = 0, name: str = "gaincal",
-                use_beam: bool = True) -> Parset:
-        return self.step(name, "gaincal", parmdb=parmdb, sourcedb=sourcedb, caltype=caltype, solint=solint, nchan=nchan, usebeammodel=use_beam)
+    def gaincal(
+        self,
+        parmdb: str,
+        sourcedb: str,
+        caltype: str = "diagonal",
+        solint: int = 1,
+        nchan: int = 0,
+        name: str = "gaincal",
+        use_beam: bool = True,
+    ) -> Parset:
+        return self.step(
+            name,
+            "gaincal",
+            parmdb=parmdb,
+            sourcedb=sourcedb,
+            caltype=caltype,
+            solint=solint,
+            nchan=nchan,
+            usebeammodel=use_beam,
+        )
 
-    def ddecal(self, h5parm: str, sourcedb: str, mode: str = "scalarphase", solint: int = 1, nchan: int = 1, name: str = "ddecal",
-               use_beam: bool = True, **options: Any) -> Parset:
-        return self.step(name, "ddecal", h5parm=h5parm, sourcedb=sourcedb, mode=mode, solint=solint, nchan=nchan, usebeammodel=use_beam, **options)
+    def ddecal(
+        self,
+        h5parm: str,
+        sourcedb: str,
+        mode: str = "scalarphase",
+        solint: int = 1,
+        nchan: int = 1,
+        name: str = "ddecal",
+        use_beam: bool = True,
+        **options: Any,
+    ) -> Parset:
+        return self.step(
+            name,
+            "ddecal",
+            h5parm=h5parm,
+            sourcedb=sourcedb,
+            mode=mode,
+            solint=solint,
+            nchan=nchan,
+            usebeammodel=use_beam,
+            **options,
+        )
 
     def applycal(self, parmdb: str, correction: str, name: str = "applycal") -> Parset:
         return self.step(name, "applycal", parmdb=parmdb, correction=correction)
@@ -86,13 +131,22 @@ class Parset:
         return path
 
 
-def run_dp3(parset: Parset, parset_path: str | Path, runner: ToolRunner | None = None, log: str | Path | None = None,
-            mounts: Sequence[str | Path] = ()) -> ToolResult:
+def run_dp3(
+    parset: Parset,
+    parset_path: str | Path,
+    runner: ToolRunner | None = None,
+    log: str | Path | None = None,
+    mounts: Sequence[str | Path] = (),
+) -> ToolResult:
     p = parset.write(parset_path).resolve()
     inputs = [parset.msin] if isinstance(parset.msin, str) else list(parset.msin)
-    return (runner or ToolRunner.from_environment()).run(["DP3", str(p)], cwd=p.parent, mounts=[*inputs, *mounts], log=log)
+    return (runner or ToolRunner.from_environment()).run(
+        ["DP3", str(p)], cwd=p.parent, mounts=[*inputs, *mounts], log=log
+    )
 
 
-def lofar_hba_preprocess(msin: str | Sequence[str], msout: str, time_step: int = 4, freq_step: int = 4) -> Parset:
+def lofar_hba_preprocess(
+    msin: str | Sequence[str], msout: str, time_step: int = 4, freq_step: int = 4
+) -> Parset:
     """Flag and average a raw LOFAR HBA observation: autocorrelations, AOFlagger, then averaging."""
     return Parset(msin, msout).flag_baselines("*&&&").aoflag().average(time_step, freq_step)

@@ -19,12 +19,22 @@ from achird.version import __version__
 logger = logging.getLogger(__name__)
 
 CORE = ["numpy", "scipy", "astropy", "photutils", "pandas", "sklearn", "matplotlib"]
-OPTIONAL = {"astroquery": "archives", "requests": "archives", "pyvo": "archives", "roman_datamodels": "roman",
-            "asdf": "roman", "gwcs": "roman", "stdatamodels": "jwst", "reproject": "align", "yaml": "core"}
+OPTIONAL = {
+    "astroquery": "archives",
+    "requests": "archives",
+    "pyvo": "archives",
+    "roman_datamodels": "roman",
+    "asdf": "roman",
+    "gwcs": "roman",
+    "stdatamodels": "jwst",
+    "reproject": "align",
+    "yaml": "core",
+}
 
 
 def doctor() -> dict[str, Any]:
     """Report Python, packages and write permissions. Makes no network requests."""
+
     def ver(mod):
         try:
             m = importlib.import_module(mod)
@@ -47,14 +57,32 @@ def doctor() -> dict[str, Any]:
     from achird import tools
     from achird.adapters.base import list_adapters
 
-    return {"achird": __version__, "python": platform.python_version(), "platform": platform.platform(),
-            "executable": sys.executable, "core_packages": core, "optional_packages": opt,
-            "sub_tools": tools.status(), "adapters": [a.name for a in list_adapters()], "temp_writable": writable,
-            "status": "OK" if not problems else "PROBLEMS", "problems": problems, "utc": utc_now()}
+    return {
+        "achird": __version__,
+        "python": platform.python_version(),
+        "platform": platform.platform(),
+        "executable": sys.executable,
+        "core_packages": core,
+        "optional_packages": opt,
+        "sub_tools": tools.status(),
+        "adapters": [a.name for a in list_adapters()],
+        "temp_writable": writable,
+        "status": "OK" if not problems else "PROBLEMS",
+        "problems": problems,
+        "utc": utc_now(),
+    }
 
 
-def discover(path: str | Path, out: str | Path, *, db: str | Path | None = None, config=None,
-             crossmatch_catalogs=None, fetcher=None, inject: bool = False) -> dict[str, Any]:
+def discover(
+    path: str | Path,
+    out: str | Path,
+    *,
+    db: str | Path | None = None,
+    config=None,
+    crossmatch_catalogs=None,
+    fetcher=None,
+    inject: bool = False,
+) -> dict[str, Any]:
     """Analyse → inspect → register candidates → (optional) cross-match → reports.
 
     ``db`` is the candidate database, or ``"default"`` for the one that all ACHIRD tools share. With ``"default"``,
@@ -67,8 +95,12 @@ def discover(path: str | Path, out: str | Path, *, db: str | Path | None = None,
     out = Path(out)
     result = analyze(path, config)
     paths = result.write(out)
-    summary: dict[str, Any] = {"outputs": {k: str(v) for k, v in paths.items()}, "n_sources": len(result.catalog),
-                               "n_candidates": len(result.candidates), "data_kind": result.observation.data_kind.value}
+    summary: dict[str, Any] = {
+        "outputs": {k: str(v) for k, v in paths.items()},
+        "n_sources": len(result.catalog),
+        "n_candidates": len(result.candidates),
+        "data_kind": result.observation.data_kind.value,
+    }
     ids: list[str] = []
     if db == "default":
         db = run_db(out, result.observation.data_kind in (DataKind.SYNTHETIC, DataKind.SIMULATION))
@@ -90,7 +122,9 @@ def discover(path: str | Path, out: str | Path, *, db: str | Path | None = None,
         summary["crossmatch_status_counts"] = xm["summary"].groupby(["catalog", "status"]).size().to_dict()
         if db:
             for i, cid in enumerate(ids):
-                record_crossmatch(store, cid, xm["summary"][xm["summary"]["candidate_index"] == i], xm["settings"])
+                record_crossmatch(
+                    store, cid, xm["summary"][xm["summary"]["candidate_index"] == i], xm["settings"]
+                )
     if inject:
         from achird.reporting.reports import write_injection_report
         from achird.validation.injection import run_injection_recovery
@@ -98,7 +132,10 @@ def discover(path: str | Path, out: str | Path, *, db: str | Path | None = None,
         rep = run_injection_recovery(result.observation, baseline=result)
         write_injection_report(rep, out / "validation")
         summary["completeness_overall"] = rep["overall"]
-    write_json(out / "discover_summary.json", {k: (str(v) if isinstance(v, tuple) else v) for k, v in summary.items()})
+    write_json(
+        out / "discover_summary.json",
+        {k: (str(v) if isinstance(v, tuple) else v) for k, v in summary.items()},
+    )
     return summary
 
 
@@ -140,8 +177,12 @@ def run_demo(out: str | Path) -> dict[str, Any]:
     steps: dict[str, Any] = {"note": "All inputs are SYNTHETIC. Nothing here is an astronomical result."}
     r1 = analyze(files["image_epoch1"])
     r1.write(out / "analysis_epoch1")
-    truth = pd.read_csv(Path(files["image_epoch1"]).with_name(Path(files["image_epoch1"]).stem + "_truth.csv"))
-    m = match_positions(truth[["x", "y"]].to_numpy(), r1.catalog[["x_centroid", "y_centroid"]].to_numpy(), 5.0)
+    truth = pd.read_csv(
+        Path(files["image_epoch1"]).with_name(Path(files["image_epoch1"]).stem + "_truth.csv")
+    )
+    m = match_positions(
+        truth[["x", "y"]].to_numpy(), r1.catalog[["x_centroid", "y_centroid"]].to_numpy(), 5.0
+    )
     truth["detected"] = False
     truth.loc[m.truth_index, "detected"] = True
     steps["detection_vs_truth_note"] = "fraction of planted objects with a detection within 5 px"
@@ -162,13 +203,23 @@ def run_demo(out: str | Path) -> dict[str, Any]:
     steps["multiwavelength_detected_in"] = assoc["detected_in"].value_counts().to_dict()
     ts = analyze_lightcurve(open_dataset(files["lightcurve"]))
     write_timeseries_report(ts, out / "timeseries")
-    steps["timeseries"] = {"ls_period_d": ts["lomb_scargle"]["best_period_d"], "bls_period_d": ts["bls"].get("period_d"),
-                           "bls_depth": ts["bls"].get("depth"), "n_events": len(ts["events"]),
-                           "n_events_off_ephemeris": sum(not e.get("on_bls_ephemeris") for e in ts["events"])}
+    steps["timeseries"] = {
+        "ls_period_d": ts["lomb_scargle"]["best_period_d"],
+        "bls_period_d": ts["bls"].get("period_d"),
+        "bls_depth": ts["bls"].get("depth"),
+        "n_events": len(ts["events"]),
+        "n_events_off_ephemeris": sum(not e.get("on_bls_ephemeris") for e in ts["events"]),
+    }
     sp = analyze_spectrum(open_dataset(files["spectrum"]))
     write_spectrum_report(sp, out / "spectrum")
-    steps["spectrum_lines"] = [(ln["type"], round(ln.get("centre", float("nan")), 2),
-                                ln["identifications"][0]["line"] if ln["identifications"] else None) for ln in sp["lines"]]
+    steps["spectrum_lines"] = [
+        (
+            ln["type"],
+            round(ln.get("centre", float("nan")), 2),
+            ln["identifications"][0]["line"] if ln["identifications"] else None,
+        )
+        for ln in sp["lines"]
+    ]
     mom = cube_moments(open_dataset(files["cube"]))
     write_cube_report(mom, out / "cube")
     steps["cube_velocity_range_kms"] = mom["velocity_range_kms"]

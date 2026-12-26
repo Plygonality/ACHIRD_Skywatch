@@ -54,10 +54,15 @@ def measure(i: np.ndarray, q: np.ndarray, u: np.ndarray, sigma: np.ndarray, min_
     """
     i, q, u = (np.atleast_2d(np.asarray(x, float)) for x in (i, q, u))
     if i.shape[0] < min_sources:
-        raise InvalidDataError(f"Only {i.shape[0]} sources; at least {min_sources} are needed to tell leakage from intrinsic polarisation.")
+        raise InvalidDataError(
+            f"Only {i.shape[0]} sources; at least {min_sources} are needed to tell leakage from intrinsic polarisation."
+        )
     fq, fu = q / i, u / i
     n = np.isfinite(fq).sum(0)
-    spread = [1.2533 * 1.4826 * np.nanmedian(np.abs(f - np.nanmedian(f, 0)), 0) / np.sqrt(np.maximum(n, 1)) for f in (fq, fu)]
+    spread = [
+        1.2533 * 1.4826 * np.nanmedian(np.abs(f - np.nanmedian(f, 0)), 0) / np.sqrt(np.maximum(n, 1))
+        for f in (fq, fu)
+    ]
     return Leakage(np.nanmedian(fq, 0), np.nanmedian(fu, 0), *spread, int(i.shape[0]))
 
 
@@ -65,14 +70,18 @@ def correct(i, q, u, leak: Leakage, axis: int = 0) -> tuple[np.ndarray, np.ndarr
     """Subtract ``leakage × I`` from Q and U. ``axis`` is the channel axis."""
     sh = [1] * np.ndim(i)
     sh[axis] = -1
-    return np.asarray(q) - np.asarray(i) * leak.q.reshape(sh), np.asarray(u) - np.asarray(i) * leak.u.reshape(sh)
+    return np.asarray(q) - np.asarray(i) * leak.q.reshape(sh), np.asarray(u) - np.asarray(i) * leak.u.reshape(
+        sh
+    )
 
 
 def derotate(q, u, freq_hz, rm: float | np.ndarray, axis: int = 0) -> tuple[np.ndarray, np.ndarray]:
     """Remove a known Faraday rotation, for example the ionospheric one from :func:`achird_radio.calibration.ionosphere.ionospheric_rm`."""
     sh = [1] * np.ndim(q)
     sh[axis] = -1
-    p = (np.asarray(q) + 1j * np.asarray(u)) * np.exp(-2j * np.asarray(rm) * lambda_squared(freq_hz).reshape(sh))
+    p = (np.asarray(q) + 1j * np.asarray(u)) * np.exp(
+        -2j * np.asarray(rm) * lambda_squared(freq_hz).reshape(sh)
+    )
     return p.real, p.imag
 
 

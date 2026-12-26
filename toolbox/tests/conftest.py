@@ -39,7 +39,9 @@ def _isolated_cache(tmp_path_factory, monkeypatch):
 def runner() -> ToolRunner:
     r = ToolRunner.from_environment()
     if not r.available("wsclean"):
-        if os.environ.get("ACHIRD_RADIO_REQUIRE_WSCLEAN"):  # set in CI, so these tests cannot be skipped there unnoticed
+        if os.environ.get(
+            "ACHIRD_RADIO_REQUIRE_WSCLEAN"
+        ):  # set in CI, so these tests cannot be skipped there unnoticed
             pytest.fail("ACHIRD_RADIO_REQUIRE_WSCLEAN is set, but WSClean does not start.")
         pytest.skip("WSClean is not available; set ACHIRD_RADIO_CONTAINER to run these tests")
     return r

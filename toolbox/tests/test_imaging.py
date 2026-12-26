@@ -12,7 +12,9 @@ from achird_radio.core.errors import InvalidDataError
 from achird_radio.core.image import Beam, RadioImage, gaussian_kernel, make_wcs
 from achird_radio.imaging import casa, mosaic, primary_beam, quicklook, wsclean
 
-CFG = msio.SimConfig(n_ant=20, n_time=30, interval_s=400, max_radius_m=3000, freq_hz=(144e6, 148e6), sefd_noise_jy=0.05)
+CFG = msio.SimConfig(
+    n_ant=20, n_time=30, interval_s=400, max_radius_m=3000, freq_hz=(144e6, 148e6), sefd_noise_jy=0.05
+)
 SKY = SkyModel([Component(180.35, 52.25, 3.0, 146e6, (0.0,)), Component(179.8, 51.8, 1.0, 146e6, (0.0,))])
 
 
@@ -31,7 +33,7 @@ def test_quicklook_puts_sources_at_the_right_place_and_flux(ms):
     for c in SKY.components:
         x, y = im.wcs.world_to_pixel_values(c.ra, c.dec)
         x, y = int(round(float(x))), int(round(float(y)))
-        cut = im.data[y - 3:y + 4, x - 3:x + 4]
+        cut = im.data[y - 3 : y + 4, x - 3 : x + 4]
         assert cut.max() == pytest.approx(c.flux, rel=0.05)
         iy, ix = np.unravel_index(cut.argmax(), cut.shape)
         assert abs(iy - 3) <= 1 and abs(ix - 3) <= 1
@@ -81,15 +83,25 @@ def test_beam_fit_recovers_a_known_beam():
     k = gaussian_kernel(b.covariance(), make_wcs(0, 0, 128, 5.0))
     p = np.zeros((128, 128))
     h = k.shape[0] // 2
-    p[64 - h:65 + h, 64 - h:65 + h] = k
+    p[64 - h : 65 + h, 64 - h : 65 + h] = k
     got = quicklook.fit_beam(p, 5.0)
     assert (got.maj, got.min, got.pa) == pytest.approx((40, 25, 65), rel=1e-4)
 
 
 def test_wsclean_configuration_checks():
     a = wsclean.preset("lofar-hba-6arcsec").arguments("x")
-    assert a[a.index("-scale") + 1] == "1.5asec" and "-join-channels" in a and a[a.index("-weight") + 1:a.index("-weight") + 3] == ["briggs", "-0.5"]
-    for bad in ({"size": 101}, {"weight": "briggs"}, {"join_channels": True}, {"auto_mask": 1.0, "auto_threshold": 3.0}, {"squared_channel_joining": True}):
+    assert (
+        a[a.index("-scale") + 1] == "1.5asec"
+        and "-join-channels" in a
+        and a[a.index("-weight") + 1 : a.index("-weight") + 3] == ["briggs", "-0.5"]
+    )
+    for bad in (
+        {"size": 101},
+        {"weight": "briggs"},
+        {"join_channels": True},
+        {"auto_mask": 1.0, "auto_threshold": 3.0},
+        {"squared_channel_joining": True},
+    ):
         with pytest.raises(InvalidDataError):
             wsclean.WSCleanConfig(**bad).check()
     for name in wsclean.PRESETS:
@@ -102,7 +114,12 @@ def test_geometry_and_tclean_mapping(ms):
     g = wsclean.suggest_geometry(ms, 1.0)
     assert g["size"] % 2 == 0 and g["size"] * g["scale_arcsec"] >= 3600
     kw = casa.tclean_arguments(ms, "x", wsclean.preset("vla-l-band", min_uv_l=100.0))
-    assert kw["deconvolver"] == "mtmfs" and kw["nterms"] == 3 and kw["robust"] == 0 and kw["uvrange"] == ">100lambda"
+    assert (
+        kw["deconvolver"] == "mtmfs"
+        and kw["nterms"] == 3
+        and kw["robust"] == 0
+        and kw["uvrange"] == ">100lambda"
+    )
 
 
 def test_primary_beam_correction_is_applied_once():
@@ -136,13 +153,13 @@ def test_mosaic_weights_give_unbiased_flux_and_lower_noise():
         d *= 0.01 / d.std()
         x, y = (int(round(float(v))) for v in w.world_to_pixel_values(150, 40))
         h = k.shape[0] // 2
-        d[y - h:y + h + 1, x - h:x + h + 1] += k * pb[y, x]
+        d[y - h : y + h + 1, x - h : x + h + 1] += k * pb[y, x]
         c, _ = primary_beam.correct(im.replace(data=d), pb, 0.1)
         ims.append(c)
         pbs.append(pb)
     m, n = mosaic.mosaic(ims, pbs)
     x, y = (int(round(float(v))) for v in m.wcs.world_to_pixel_values(150, 40))
-    assert np.nansum(m.data[y - 5:y + 6, x - 5:x + 6]) / m.pixels_per_beam == pytest.approx(1.0, abs=0.07)
+    assert np.nansum(m.data[y - 5 : y + 6, x - 5 : x + 6]) / m.pixels_per_beam == pytest.approx(1.0, abs=0.07)
     one = 0.01 / primary_beam.gaussian(0.1 * np.cos(np.radians(40)), 0.6)
     assert n.data[y, x] == pytest.approx(one / np.sqrt(2), rel=0.1)
 

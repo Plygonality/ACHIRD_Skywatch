@@ -31,10 +31,22 @@ from achird.core.vocabulary import CandidateStatus as S
 from achird.core.vocabulary import DataKind
 from achird.core.vocabulary import ScientificClass as C
 
-ORDER = [S.DETECTED, S.SCREENED, S.VALIDATED, S.CROSS_MATCHED, S.INVESTIGATED,
-         S.INDEPENDENTLY_REVIEWED, S.PUBLICATION_READY]
+ORDER = [
+    S.DETECTED,
+    S.SCREENED,
+    S.VALIDATED,
+    S.CROSS_MATCHED,
+    S.INVESTIGATED,
+    S.INDEPENDENTLY_REVIEWED,
+    S.PUBLICATION_READY,
+]
 CLASS_ORDER = list(C)
-SOFTWARE_MAX = {C.DETECTED_SIGNAL, C.TECHNICALLY_VALIDATED_CANDIDATE, C.KNOWN_ASTRONOMICAL_OBJECT, C.UNCATALOGUED_CANDIDATE}
+SOFTWARE_MAX = {
+    C.DETECTED_SIGNAL,
+    C.TECHNICALLY_VALIDATED_CANDIDATE,
+    C.KNOWN_ASTRONOMICAL_OBJECT,
+    C.UNCATALOGUED_CANDIDATE,
+}
 
 
 def _at_least(status: str, minimum: S) -> bool:
@@ -62,9 +74,13 @@ def check_classification(cand: dict, cls: C, actor: str, evidence_ids: list[int]
 
     if status in (S.REJECTED.value,) and cls != C.DETECTED_SIGNAL:
         fail("candidate is REJECTED.")
-    if kind in (DataKind.SYNTHETIC, DataKind.SIMULATION) and CLASS_ORDER.index(cls) > CLASS_ORDER.index(C.TECHNICALLY_VALIDATED_CANDIDATE):
+    if kind in (DataKind.SYNTHETIC, DataKind.SIMULATION) and CLASS_ORDER.index(cls) > CLASS_ORDER.index(
+        C.TECHNICALLY_VALIDATED_CANDIDATE
+    ):
         fail(f"data kind is {kind.value}; synthetic/simulated data cannot support claims about the sky.")
-    if kind == DataKind.UNVERIFIED and CLASS_ORDER.index(cls) > CLASS_ORDER.index(C.POTENTIALLY_INTERESTING_ASTROPHYSICAL_CANDIDATE):
+    if kind == DataKind.UNVERIFIED and CLASS_ORDER.index(cls) > CLASS_ORDER.index(
+        C.POTENTIALLY_INTERESTING_ASTROPHYSICAL_CANDIDATE
+    ):
         fail("data provenance is UNVERIFIED; establish that it is an archive observation first.")
     if cls not in SOFTWARE_MAX and not is_human(actor):
         fail("this class must be assigned by a named person.")
@@ -79,7 +95,12 @@ def check_classification(cand: dict, cls: C, actor: str, evidence_ids: list[int]
         xm = [e for e in cited if e["kind"] == "crossmatch"]
         if not any(_statuses(e) & {"MATCHED"} for e in xm):
             fail("needs cited crossmatch evidence containing a MATCHED catalogue.")
-        if cls == C.UNUSUAL_KNOWN_OBJECT and not kinds & {"manual_review", "multiwavelength", "time_domain", "spectroscopy"}:
+        if cls == C.UNUSUAL_KNOWN_OBJECT and not kinds & {
+            "manual_review",
+            "multiwavelength",
+            "time_domain",
+            "spectroscopy",
+        }:
             fail("needs investigation evidence explaining what is unusual.")
         return
     if cls == C.UNCATALOGUED_CANDIDATE:
@@ -110,7 +131,9 @@ def check_classification(cand: dict, cls: C, actor: str, evidence_ids: list[int]
         if status != S.PUBLICATION_READY.value:
             fail(f"status must be PUBLICATION_READY (is {status}).")
         if not {"independent_review", "external_reference"} <= kinds:
-            fail("needs cited independent_review AND external_reference evidence (e.g. a refereed paper or community report).")
+            fail(
+                "needs cited independent_review AND external_reference evidence (e.g. a refereed paper or community report)."
+            )
         return
 
 

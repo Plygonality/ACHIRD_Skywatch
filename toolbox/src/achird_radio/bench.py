@@ -37,7 +37,9 @@ def predict() -> tuple[str, float, float, str]:
     r = np.random.default_rng(0)
     n, nf, ns = 20000, 16, 50
     freq, uvw = np.linspace(120e6, 168e6, nf), _uvw(n, r)
-    sky = SkyModel([Component(180 + float(x), 50 + float(y), 1.0, 144e6) for x, y in r.uniform(-1, 1, (ns, 2))])
+    sky = SkyModel(
+        [Component(180 + float(x), 50 + float(y), 1.0, 144e6) for x, y in r.uniform(-1, 1, (ns, 2))]
+    )
     t = _best(lambda: sky.predict(uvw, freq, 180.0, 50.0))
     return "visibilities × sources", n * nf * ns, t, "prediction by direct Fourier transform"
 
@@ -78,7 +80,10 @@ def dedispersion() -> tuple[str, float, float, str]:
 
     fb = S.simulate(n_time=16384, seed=0)
     dms = S.dm_plan(fb, 1000.0)
-    shift = np.round((S.dispersion_delay(dms[:, None], fb.freq[None]) - S.dispersion_delay(dms[:, None], fb.freq.max())) / fb.tsamp).astype(np.int64)
+    shift = np.round(
+        (S.dispersion_delay(dms[:, None], fb.freq[None]) - S.dispersion_delay(dms[:, None], fb.freq.max()))
+        / fb.tsamp
+    ).astype(np.int64)
     data = np.ascontiguousarray(fb.data, np.float32)
     t = _best(lambda: _kernels.dedisperse(data, shift))
     return "samples × channels × DMs", fb.data.size * len(dms), t, "incoherent dedispersion"
@@ -98,7 +103,9 @@ def source_finding() -> tuple[str, float, float, str]:
     return "pixels", img.data.size, t, "built-in source finder, 200 sources in 1024² pixels"
 
 
-BENCHMARKS: dict[str, Callable[[], tuple[str, float, float, str]]] = {f.__name__: f for f in (predict, gridding, flagging, rm_synthesis, dedispersion, source_finding)}
+BENCHMARKS: dict[str, Callable[[], tuple[str, float, float, str]]] = {
+    f.__name__: f for f in (predict, gridding, flagging, rm_synthesis, dedispersion, source_finding)
+}
 
 
 def run(names: list[str] | None = None) -> Table:
@@ -110,7 +117,12 @@ def run(names: list[str] | None = None) -> Table:
         unit, size, t, what = BENCHMARKS[n]()
         rows.append((n, what, unit, size, round(t, 4), round(size / t / 1e6, 2)))
     t = Table(rows=rows, names=("benchmark", "step", "unit", "size", "seconds", "million_per_s"))
-    t.meta.update(cpu_count=os.cpu_count(), machine=platform.machine(), python=platform.python_version(), numpy=np.__version__)
+    t.meta.update(
+        cpu_count=os.cpu_count(),
+        machine=platform.machine(),
+        python=platform.python_version(),
+        numpy=np.__version__,
+    )
     return t
 
 

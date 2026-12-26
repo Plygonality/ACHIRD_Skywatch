@@ -86,9 +86,13 @@ class JWSTAdapter(ObservatoryAdapter):
             if np.ndim(sci.data) == 3 and suffix == "s3d":
                 from achird.adapters.alma import cube_from_hdu
 
-                return cube_from_hdu(path, sci, primary, sha, nbytes, self, "JWST", err_hdu=fc.find_hdu(hdul, "ERR"))
+                return cube_from_hdu(
+                    path, sci, primary, sha, nbytes, self, "JWST", err_hdu=fc.find_hdu(hdul, "ERR")
+                )
             if np.ndim(sci.data) != 2:
-                raise UnsupportedProductError(f"{path.name} SCI has shape {np.shape(sci.data)}; ACHIRD image analysis needs 2-D.")
+                raise UnsupportedProductError(
+                    f"{path.name} SCI has shape {np.shape(sci.data)}; ACHIRD image analysis needs 2-D."
+                )
             photom = str(primary.get("S_PHOTOM", "")).strip().upper()
             if photom and photom != "COMPLETE":
                 raise UnsupportedProductError(
@@ -100,7 +104,11 @@ class JWSTAdapter(ObservatoryAdapter):
             if pupil and str(pupil).upper() not in {"CLEAR", "CLEARP"} and str(pupil).upper().startswith("F"):
                 filter_name = f"{filter_name}+{pupil}"  # NIRCam pupil-wheel filters
             pixar = fc.as_float(sci.header.get("PIXAR_A2"))
-            scale = SourcedValue(float(np.sqrt(pixar)), "SCI header PIXAR_A2 (nominal pixel area)") if pixar else None
+            scale = (
+                SourcedValue(float(np.sqrt(pixar)), "SCI header PIXAR_A2 (nominal pixel area)")
+                if pixar
+                else None
+            )
             level = "3" if suffix == "i2d" else "2b"
             extras = {}
             for name in ("VAR_POISSON", "VAR_RNOISE", "VAR_FLAT", "WHT", "CON"):
@@ -109,20 +117,35 @@ class JWSTAdapter(ObservatoryAdapter):
                     extras[name.lower()] = fc.float_copy(hdu.data)
             dq_hdu = fc.find_hdu(hdul, "DQ")
             obs = build_image_observation(
-                path, sha256=sha, nbytes=nbytes, science_hdu=sci, adapter=self,
-                observatory=self.observatory, primary=primary,
-                err_hdu=fc.find_hdu(hdul, "ERR"), err_type="STDDEV",
-                dq_hdu=dq_hdu, dq_dictionary=jwst_dictionary(),
-                instrument=instrument, detector=fc.first([primary], "DETECTOR"),
+                path,
+                sha256=sha,
+                nbytes=nbytes,
+                science_hdu=sci,
+                adapter=self,
+                observatory=self.observatory,
+                primary=primary,
+                err_hdu=fc.find_hdu(hdul, "ERR"),
+                err_type="STDDEV",
+                dq_hdu=dq_hdu,
+                dq_dictionary=jwst_dictionary(),
+                instrument=instrument,
+                detector=fc.first([primary], "DETECTOR"),
                 filter_name=filter_name,
                 observation_id=fc.first([primary], "OBS_ID", "FILENAME"),
                 product_level=level,
                 product_type=fc.first([primary], "DATAMODL") or suffix.upper(),
-                calibration={"cal_ver": fc.first([primary], "CAL_VER"),
-                             "crds_context": fc.first([primary], "CRDS_CTX")},
-                psf_fwhm_arcsec=reference.jwst_fwhm(instrument, str(filter_name).split("+")[-1] if filter_name else None),
+                calibration={
+                    "cal_ver": fc.first([primary], "CAL_VER"),
+                    "crds_context": fc.first([primary], "CRDS_CTX"),
+                },
+                psf_fwhm_arcsec=reference.jwst_fwhm(
+                    instrument, str(filter_name).split("+")[-1] if filter_name else None
+                ),
                 extra_planes=extras,
-                metadata={"program": fc.first([primary], "PROGRAM"), "exp_type": fc.first([primary], "EXP_TYPE")},
+                metadata={
+                    "program": fc.first([primary], "PROGRAM"),
+                    "exp_type": fc.first([primary], "EXP_TYPE"),
+                },
                 **({"pixel_scale_arcsec": scale} if scale else {}),
             )
             obs.wcs_kind = "FITS_APPROXIMATION" if obs.wcs is not None else "NONE"
@@ -132,29 +155,49 @@ class JWSTAdapter(ObservatoryAdapter):
         hdu = hdul[ext] if ext is not None else fc.find_hdu(hdul, "EXTRACT1D")
         data = hdu.data
         names = [n.upper() for n in data.columns.names]
+
         def col(name):
-            return np.array(data[data.columns.names[names.index(name)]], dtype=float) if name in names else None
+            return (
+                np.array(data[data.columns.names[names.index(name)]], dtype=float) if name in names else None
+            )
+
         wave, flux = col("WAVELENGTH"), col("FLUX")
         if wave is None or flux is None:
             raise UnsupportedProductError(f"{path.name} EXTRACT1D lacks WAVELENGTH/FLUX columns.")
         err = col("FLUX_ERROR")
         dq = col("DQ")
-        unit = lambda name: data.columns[data.columns.names[names.index(name)]].unit if name in names else None  # noqa: E731
+        unit = lambda name: (
+            data.columns[data.columns.names[names.index(name)]].unit if name in names else None
+        )  # noqa: E731
         primary = hdul[0].header
         acquisition = read_acquisition_record(path, sha)
         kind, note = classify_kind(acquisition, observatory="JWST")
         return Spectrum1D(
-            spectral_axis=wave, flux=flux, flux_err=err,
+            spectral_axis=wave,
+            flux=flux,
+            flux_err=err,
             mask=None if dq is None else (dq.astype(np.int64) & 1) != 0,
-            observatory=self.observatory, data_kind=kind,
-            provenance=ProvenanceRecord(str(path.resolve()), path.name, sha, nbytes, self.name, self.version,
-                                        archive=(acquisition or {}).get("archive"),
-                                        archive_id=(acquisition or {}).get("archive_id"), reader="astropy.io.fits",
-                                        notes=[note]),
-            spectral_unit=unit("WAVELENGTH") or None, spectral_type="WAVELENGTH",
+            observatory=self.observatory,
+            data_kind=kind,
+            provenance=ProvenanceRecord(
+                str(path.resolve()),
+                path.name,
+                sha,
+                nbytes,
+                self.name,
+                self.version,
+                archive=(acquisition or {}).get("archive"),
+                archive_id=(acquisition or {}).get("archive_id"),
+                reader="astropy.io.fits",
+                notes=[note],
+            ),
+            spectral_unit=unit("WAVELENGTH") or None,
+            spectral_type="WAVELENGTH",
             flux_unit=unit("FLUX") or None,
-            instrument=fc.first([primary], "INSTRUME"), target=fc.first([primary], "TARGPROP", "TARGNAME"),
-            ra_deg=fc.as_float(primary.get("TARG_RA")), dec_deg=fc.as_float(primary.get("TARG_DEC")),
+            instrument=fc.first([primary], "INSTRUME"),
+            target=fc.first([primary], "TARGPROP", "TARGNAME"),
+            ra_deg=fc.as_float(primary.get("TARG_RA")),
+            dec_deg=fc.as_float(primary.get("TARG_DEC")),
             metadata={"primary_header": fc.header_subset(primary)},
         )
 

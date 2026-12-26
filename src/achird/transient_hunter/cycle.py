@@ -165,17 +165,19 @@ def _catalogue_loader(home: Path) -> detect.Load:
     return load
 
 
-def _overlapping(rows: list, anchor) -> list:
-    def distance(r):
-        dra = (r["ra"] - anchor["ra"] + 180) % 360 - 180
-        return np.hypot(dra * np.cos(np.radians(anchor["dec"])), r["dec"] - anchor["dec"])
+def _distance(r, anchor) -> float:
+    """Degrees between the centres of two catalogues."""
+    dra = (r["ra"] - anchor["ra"] + 180) % 360 - 180
+    return np.hypot(dra * np.cos(np.radians(anchor["dec"])), r["dec"] - anchor["dec"])
 
+
+def _overlapping(rows: list, anchor) -> list:
     return [
         r
         for r in rows
         if r["filter"] == anchor["filter"]
         and r["name"] != anchor["name"]
-        and distance(r) < r["radius"] + anchor["radius"]
+        and _distance(r, anchor) < r["radius"] + anchor["radius"]
     ]
 
 
@@ -186,7 +188,7 @@ def _closest_per_epoch(rows: list, anchor, epoch_gap: float) -> list[dict]:
         return round(r["mjd"] / epoch_gap)
 
     def order(r):
-        return epoch(r), np.hypot(r["ra"] - anchor["ra"], r["dec"] - anchor["dec"])
+        return epoch(r), _distance(r, anchor)
 
     count, keep = {}, []
     for r in sorted(rows, key=order):

@@ -22,6 +22,7 @@ ruff check src tests examples
 | `test_cli_reports.py` | every CLI command; how sub tools are started; reports; full demo (`slow`) |
 | `test_version.py` | one version number in all packages, containers and release notes |
 | `test_transient_hunter.py` | the full Achird Transient Hunter cycle on synthetic catalogues and images, with false finds that it must reject; its candidates in the shared database; no TNS submission; isolation from the core (skipped without the `transient-hunter` extra) |
+| `test_transient_hunter_services.py` | archive searches, TNS, SIMBAD and Gaia checks, and the `hunter` commands, with fake services (skipped without the `transient-hunter` extra) |
 | `test_example_adapter.py` | the documented example adapter |
 
 Achird Radio has its own tests in `toolbox/tests` (`.github/workflows/toolbox.yml`).

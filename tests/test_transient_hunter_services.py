@@ -1,0 +1,451 @@
+"""Achird Transient Hunter: archive, known objects and command line, with fake services; no network."""
+
+from __future__ import annotations
+
+import importlib
+import io
+import json
+import logging
+import os
+import re
+import sys
+import types
+import webbrowser
+import zipfile
+
+import numpy as np
+import pytest
+from astropy.table import Table
+
+pytest.importorskip("pyarrow", reason="needs the transient-hunter extra")
+requests = pytest.importorskip("requests", reason="needs the transient-hunter extra")
+
+archive, cli, config, cycle, known = (
+    importlib.import_module(f"achird.transient_hunter.{name}")
+    for name in ("archive", "cli", "config", "cycle", "known")
+)
+
+NOW = 1.9e9
+T1_02 = 150.162047, 2.117035
+
+
+@pytest.fixture(autouse=True)
+def clock(monkeypatch):
+    """A fixed time. Returns the list of the waits that the code asked for."""
+    waits = []
+    monkeypatch.setattr("time.time", lambda: NOW)
+    monkeypatch.setattr("time.sleep", waits.append)
+    return waits
+
+
+def module(monkeypatch, name, **attributes):
+    m = types.ModuleType(name)
+    vars(m).update(attributes)
+    monkeypatch.setitem(sys.modules, name, m)
+
+
+def set_age(path, hours):
+    os.utime(path, (NOW - hours * 3600,) * 2)
+
+
+# ---------------------------------------------------------------- archive
+
+
+def exposure(i, **changes):
+    row = {
+        "fileSetName": f"r{i:019d}_0001_wfi{i % 18 + 1:02d}_f062",
+        "program": 1049,
+        "detector": f"wfi{i % 18 + 1:02d}",
+        "exposure_type": "WFI_IMAGE",
+        "exposure_start_time": "2026-10-24T09:29:58.1100000",
+    }
+    return {**row, **changes}
+
+
+@pytest.fixture
+def missions(monkeypatch):
+    """A stand-in for astroquery's MastMissions. ``answers`` maps (programme, detector) to a result, or to a
+    list of errors that come first."""
+
+    class Missions:
+        answers, queries, requests, files = {}, [], [], {}
+
+        def __init__(self, mission):
+            assert mission == "roman_wfi"
+            self._session = types.SimpleNamespace(request=lambda *a, **k: self.requests.append(k))
+
+        def query_criteria(self, **k):
+            self.queries.append(k)
+            answer = self.answers.get((k.get("program"), k.get("detector")), [])
+            if answer and isinstance(answer[0], Exception):
+                raise answer.pop(0)
+            return answer
+
+        def download_file(self, name, local_path, **k):
+            if name not in self.files:
+                return "ERROR", "404", None
+            with open(local_path, "wb") as f:
+                f.write(self.files[name])
+            return "COMPLETE", None, None
+
+        def get_product(self, name):
+            return f"image {name}"
+
+    module(monkeypatch, "astroquery.mast", MastMissions=Missions)
+    return Missions
+
+
+def test_archive_search_by_programme(missions):
+    missions.answers = {(1, None): [exposure(1), exposure(2)], (2, None): [exposure(2), exposure(3)]}
+    rows = archive.Mast().exposures([1, 2])
+    assert [r["name"] for r in rows] == [exposure(i)["fileSetName"] for i in (1, 2, 3)]
+    assert rows[0] == {
+        "name": exposure(1)["fileSetName"],
+        "program": 1049,
+        "detector": "WFI02",
+        "filter": "F062",
+        "mjd": pytest.approx(61337.395811),
+    }
+    assert len(missions.queries) == 2
+    assert missions.queries[0] == {
+        "product_type": "l2",
+        "program": 1,
+        "select_cols": archive.COLS,
+        "limit": archive.ROW_CAP,
+    }
+
+
+@pytest.mark.parametrize("programs", [[1], []])
+def test_large_searches_are_split_by_detector(missions, monkeypatch, caplog, programs):
+    monkeypatch.setattr(archive, "ROW_CAP", 3)
+    program = programs[0] if programs else None
+    missions.answers = {
+        (program, None): [exposure(i) for i in range(3)],
+        (program, "WFI01"): [exposure(1)],
+        (program, "WFI07"): [exposure(i) for i in range(10, 13)],
+    }
+    assert len(archive.Mast().exposures(programs)) == 4
+    assert [q.get("detector") for q in missions.queries][-18:] == [f"WFI{d:02d}" for d in range(1, 19)]
+    # without a programme there is no point in asking for everything at once
+    assert len(missions.queries) == (19 if programs else 18)
+    assert all(("program" in q) == bool(programs) for q in missions.queries)
+    assert [r.getMessage() for r in caplog.records] == [
+        f"programme {program} WFI07 hit the 3 row cap: results incomplete"
+    ]
+
+
+def test_archive_search_is_repeated_twice(missions, clock, caplog):
+    missions.answers = {(1, None): [TimeoutError(), ValueError(), exposure(1)]}
+    assert len(archive.Mast().exposures([1])) == 1 and clock == [15, 30]
+    assert "MAST query failed (TimeoutError), retrying" in caplog.text
+    missions.answers = {(1, None): [TimeoutError(), TimeoutError(), TimeoutError("still down"), exposure(1)]}
+    with pytest.raises(TimeoutError, match="still down"):
+        archive.Mast().exposures([1])
+
+
+def test_archive_requests_have_a_timeout(missions):
+    session = archive.Mast(timeout=7).m._session
+    session.request("GET", "url")
+    session.request("GET", "url", timeout=None)
+    session.request("GET", "url", timeout=3)
+    assert missions.requests == [{"timeout": 7}, {"timeout": 7}, {"timeout": 3}]
+
+
+def test_archive_files(missions, tmp_path):
+    missions.files = {"a_cat.parquet": b"data", "empty_cat.parquet": b""}
+    mast = archive.Mast()
+    f = tmp_path / "f.parquet"
+    assert mast.fetch("a", f) is True and f.read_bytes() == b"data"
+    assert mast.fetch("empty", f) is False and mast.fetch("absent", f) is False
+    assert mast.image("a") == "image a_cal.asdf"
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"exposure_type": "WFI_GRISM"},
+        {"exposure_start_time": "not a date"},
+        {"exposure_start_time": "nan"},
+        {"fileSetName": "r0000000000000000001_0001_wfi01_grism"},
+    ],
+)
+def test_archive_rows_that_are_left_out(changes):
+    assert archive.parse_row(exposure(1)) and archive.parse_row(exposure(1, **changes)) is None
+
+
+@pytest.mark.parametrize(
+    "value", [61337.5, "61337.5", 2461338.0, "2026-10-24 12:00:00Z", "2026-10-24T12:00:00"]
+)
+def test_archive_dates(value):
+    assert archive.to_mjd(value) == pytest.approx(61337.5, abs=1e-9)
+
+
+# ---------------------------------------------------------------- known objects
+
+
+def tns_file(*rows):
+    z = io.BytesIO()
+    with zipfile.ZipFile(z, "w") as f:
+        head = '"2026-12-22 00:00:00 - 23:59:59"\n"objid","name_prefix","name","ra","declination"\n'
+        lines = "".join(f'"{i}","AT","{name}","{ra}","{dec}"\n' for i, (name, ra, dec) in enumerate(rows))
+        f.writestr("tns_public_objects.csv", head + lines)
+    return z.getvalue()
+
+
+@pytest.fixture
+def tns(monkeypatch):
+    """The TNS. ``content`` is its catalogue, or an error."""
+
+    class Tns:
+        content, calls = tns_file(("2026anlz", *T1_02)), []
+
+        @classmethod
+        def post(cls, url, **k):
+            cls.calls.append((url, k))
+            if isinstance(cls.content, Exception):
+                raise cls.content
+            return types.SimpleNamespace(content=cls.content, raise_for_status=lambda: None)
+
+    monkeypatch.setattr(requests, "post", Tns.post)
+    return Tns
+
+
+USER = {"user_id": 5, "user_name": "someone"}
+
+
+def test_tns_catalogue_is_refreshed_every_six_hours(tmp_path, tns):
+    for incomplete in ({"user_id": 0, "user_name": "x"}, {"user_id": 5, "user_name": ""}):
+        known.tns_refresh(tmp_path, incomplete)
+    assert not tns.calls and not (tmp_path / "tns.npz").exists()
+    known.tns_refresh(tmp_path, USER)
+    ((url, request),) = tns.calls
+    assert url == known.TNS_URL and request["timeout"] == 180
+    agent = request["headers"]["User-Agent"]
+    assert agent.startswith("tns_marker")
+    assert json.loads(agent.removeprefix("tns_marker")) == {"tns_id": 5, "type": "user", "name": "someone"}
+    for hours, calls in ((5, 1), (7, 2)):
+        set_age(tmp_path / "tns.npz", hours)
+        known.tns_refresh(tmp_path, USER)
+        assert len(tns.calls) == calls
+
+
+@pytest.mark.parametrize("content", [OSError("down"), b"<html>an error page</html>"])
+def test_a_failed_refresh_keeps_the_old_catalogue(tmp_path, tns, caplog, content):
+    known.tns_refresh(tmp_path, USER)
+    set_age(tmp_path / "tns.npz", 7)
+    tns.content = content
+    known.tns_refresh(tmp_path, USER)
+    assert "TNS catalogue not refreshed" in caplog.text
+    assert known.tns_match(tmp_path, *T1_02) == ("AT 2026anlz at 0.00 arcsec", "AT 2026anlz")
+
+
+def test_tns_match(tmp_path):
+    assert known.tns_match(tmp_path, 1, 2) == ("not checked", None)
+    known.save_tns(tns_file(("2026a", 359.99999, 60.0), ("nowhere", "", "")), tmp_path / "tns.npz")
+    set_age(tmp_path / "tns.npz", 1)
+    note, name = known.tns_match(tmp_path, 0.0004, 60.0)  # 0.74 arcsec, across the zero of RA
+    assert name == "AT 2026a" and note == "AT 2026a at 0.74 arcsec"
+    assert known.tns_match(tmp_path, 0.004, 60.0) == (
+        "no match within 3 arcsec (daily copy, 1 h old)",
+        None,
+    )
+    assert known.tns_match(tmp_path, 0.004, 60.0, radius=10)[1] == "AT 2026a"
+    set_age(tmp_path / "tns.npz", 49)
+    assert known.tns_match(tmp_path, 0.0, 60.0) == ("not checked (local copy is 49 h old)", None)
+
+
+@pytest.fixture
+def star_catalogues(monkeypatch):
+    """Sets what SIMBAD and Gaia answer: a table, or an error."""
+
+    def answer(simbad, gaia):
+        def query(result):
+            def query_region(*a, **k):
+                if isinstance(result, Exception):
+                    raise result
+                return result
+
+            return query_region
+
+        vizier = types.SimpleNamespace(query_region=query(gaia))
+        module(monkeypatch, "astroquery.simbad", Simbad=types.SimpleNamespace(query_region=query(simbad)))
+        module(monkeypatch, "astroquery.vizier", Vizier=lambda columns: vizier)
+
+    return answer
+
+
+def gaia(motion, motion_error, parallax=0.1, parallax_error=1.0):
+    row = {"Source": [123], "Gmag": [20.123], "Plx": [parallax], "e_Plx": [parallax_error]}
+    return [Table({**row, "PM": [motion], "e_pmRA": [motion_error]})]
+
+
+def test_stars_nothing_there(star_catalogues):
+    star_catalogues(None, [])
+    nothing = {"SIMBAD": "no match within 2 arcsec", "Gaia DR3": "no match within 1 arcsec"}
+    assert known.stars(*T1_02) == (nothing, False)
+
+
+@pytest.mark.parametrize(
+    "table, star",
+    [
+        (gaia(10.0, 1.0), True),
+        (gaia(1.0, 1.0), False),
+        (gaia(1.0, 1.0, 9.0, 1.0), True),
+        (gaia(np.nan, np.nan, np.nan, np.nan), False),
+    ],
+)
+def test_stars_move_or_have_a_parallax(star_catalogues, table, star):
+    star_catalogues(Table({"main_id": ["NGC 1", "M 2"]}), table)
+    notes, is_star = known.stars(*T1_02)
+    assert notes["SIMBAD"] == "NGC 1, M 2" and is_star is star
+    assert notes["Gaia DR3"] == "123, G=20.12" + (", moving: Milky Way star" if star else "")
+
+
+def test_stars_a_check_that_failed_is_not_clean(star_catalogues):
+    star_catalogues(OSError(), ValueError())
+    unchecked = {"SIMBAD": "not checked (OSError)", "Gaia DR3": "not checked (ValueError)"}
+    assert known.stars(*T1_02) == (unchecked, False)
+
+
+# ---------------------------------------------------------------- command line
+
+
+@pytest.fixture
+def hunter(tmp_path):
+    """Runs ``hunter`` in a folder of its own, with the log set up as in a new process."""
+    root = logging.getLogger()
+    home = tmp_path / "home"
+
+    def run(*argv):
+        before, root.handlers = root.handlers, []
+        level = root.level
+        try:
+            return cli.main(["--home", str(home), *argv])
+        finally:
+            for h in root.handlers:
+                h.close()
+            root.handlers = before
+            root.setLevel(level)
+
+    run.home = home
+    return run
+
+
+def test_init_keeps_existing_settings(hunter, capsys):
+    assert hunter("init") == 0
+    out = capsys.readouterr().out
+    topic = config.load(hunter.home)["alert"]["ntfy_topic"]
+    assert str(hunter.home / "config.toml") in out and topic in out and topic.startswith("th-")
+    assert hunter("init") == 0 and topic in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("text", ["[nonsense]\na = 1", "[tns]\nnonsense = 1"])
+def test_settings_with_a_typing_error_are_refused(hunter, text):
+    hunter.home.mkdir()
+    (hunter.home / "config.toml").write_text(text)
+    with pytest.raises(SystemExit, match="config.toml: unknown .*nonsense"):
+        hunter("init")
+
+
+def test_open_shows_the_dashboard(hunter, monkeypatch):
+    opened = []
+    monkeypatch.setattr(webbrowser, "open", opened.append)
+    assert hunter("open") == 0 and opened == [(hunter.home / "dashboard.html").as_uri()]
+
+
+def test_push(hunter, tns, capsys):
+    assert hunter("test-push") == 0 and capsys.readouterr().out == "sent\n"
+    ((url, request),) = tns.calls
+    assert url == "https://ntfy.sh/" + config.load(hunter.home)["alert"]["ntfy_topic"]
+    assert request["headers"] == {"Title": "Transient Hunter"} and request["timeout"] == 30
+    tns.content = OSError("no network")
+    assert hunter("test-push") == 0 and capsys.readouterr().out == "failed, see hunter.log\n"
+    assert "WARNING notification failed: no network" in (hunter.home / "hunter.log").read_text("utf-8")
+
+
+@pytest.fixture
+def one_cycle(monkeypatch):
+    """Replaces the cycle by a function that a test can change."""
+    calls = []
+    monkeypatch.setattr(archive, "Mast", lambda: "mast")
+    monkeypatch.setattr(cycle, "run", lambda store, cfg, mast: calls.append((store.home, mast)))
+    return calls
+
+
+def test_run_and_its_lock(hunter, one_cycle):
+    lock = hunter.home / "hunter.lock"
+    assert hunter("run") == 0 and one_cycle == [(hunter.home, "mast")] and not lock.exists()
+    lock.touch()
+    set_age(lock, 1)
+    assert hunter("run") == 0 and len(one_cycle) == 1 and lock.exists()  # another cycle is running
+    assert "INFO another cycle is still running" in (hunter.home / "hunter.log").read_text("utf-8")
+    set_age(lock, 7)
+    assert hunter("run") == 0 and len(one_cycle) == 2 and not lock.exists()  # that one had crashed
+
+
+def test_a_failed_run_is_logged(hunter, one_cycle, monkeypatch):
+    def fail(*a):
+        raise TimeoutError("MAST down")
+
+    monkeypatch.setattr(cycle, "run", fail)
+    assert hunter("run") == 1 and not (hunter.home / "hunter.lock").exists()
+    lines = (hunter.home / "hunter.log").read_text("utf-8").splitlines()
+    assert re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3} ERROR cycle failed", lines[0])
+    assert lines[1].startswith("Traceback") and lines[-1] == "TimeoutError: MAST down"
+
+
+class DoctorMast:
+    rows = [{"name": f"e{i}"} for i in range(9)]
+    asked = []
+
+    def exposures(self, programs):
+        assert programs == [1049]
+        return self.rows
+
+    def fetch(self, name, path):
+        self.asked.append(name)
+        return False
+
+
+def test_doctor_reports_every_service(hunter, monkeypatch, capsys):
+    monkeypatch.setattr(archive, "Mast", DoctorMast)
+    monkeypatch.setattr(known, "stars", lambda ra, dec: ({"SIMBAD": "not checked (OSError)"}, False))
+    assert hunter("doctor") == 1
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == "OK    MAST search: 9 detector exposures"
+    assert lines[1] == "FAIL  MAST catalogue: RuntimeError: none of 5 exposures has a source catalogue"
+    assert lines[2].startswith("FAIL  TNS, tested on T1-02: RuntimeError: set tns.user_id")
+    assert lines[3].startswith("FAIL  SIMBAD and Gaia: RuntimeError") and len(lines) == 4
+    monkeypatch.setattr(DoctorMast, "rows", [])
+    assert hunter("doctor") == 1
+    assert "FAIL  MAST search: RuntimeError: no imaging exposures found" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("name, code", [("2026anlz", 0), ("2026other", 1)])
+def test_doctor_checks_a_known_transient(hunter, tns, monkeypatch, capsys, name, code):
+    monkeypatch.setattr(archive, "Mast", DoctorMast)
+    monkeypatch.setattr(DoctorMast, "fetch", lambda self, name, path: path.write_bytes(b"x") and True)
+    monkeypatch.setattr(
+        importlib.import_module("achird.transient_hunter.catalog"), "slim", lambda a, b: (42,)
+    )
+    monkeypatch.setattr(known, "stars", lambda ra, dec: ({"SIMBAD": "none"}, False))
+    tns.content = tns_file((name, *T1_02))
+    hunter("init")
+    f = hunter.home / "config.toml"
+    f.write_text(
+        f.read_text("utf-8")
+        .replace("user_id = 0", "user_id = 5")
+        .replace('user_name = ""', 'user_name = "x"')
+    )
+    real = known.tns_refresh
+
+    def refresh(home, cfg):
+        real(home, cfg)
+        set_age(home / "tns.npz", 0)
+
+    monkeypatch.setattr(known, "tns_refresh", refresh)
+    assert hunter("doctor") == code
+    out = capsys.readouterr().out
+    assert "OK    MAST catalogue: 42 sources in e0" in out
+    assert (f"AT {name} at 0.00 arcsec" in out) and ("FAIL" in out) == bool(code)
+    assert not (hunter.home / "doctor.parquet").exists()

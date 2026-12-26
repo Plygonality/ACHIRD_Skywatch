@@ -21,7 +21,7 @@ from achird.core.dq import DQDictionary
 from achird.core.errors import InvalidDataError, UnsupportedProductError
 from achird.core.provenance import ProvenanceRecord
 from achird.core.vocabulary import DataKind, ImplementationStatus
-from achird.models.observation import MISSING, Observation, SourcedValue, validate_observation
+from achird.models.observation import Observation, validate_observation
 
 ERR_NAMES = {"ERR": "STDDEV", "ERROR": "STDDEV", "SIGMA": "STDDEV", "RMS": "STDDEV", "STD": "STDDEV",
              "VAR": "VARIANCE", "VARIANCE": "VARIANCE", "IVAR": "INVERSE_VARIANCE", "IVM": "INVERSE_VARIANCE"}
@@ -165,10 +165,6 @@ class GenericFITSAdapter(ObservatoryAdapter):
 
 
 register(GenericFITSAdapter())
-
-
-def sourced(value: float | None, source: str) -> SourcedValue:
-    return SourcedValue(value, source) if value is not None else MISSING
 
 
 __all__ = ["GenericFITSAdapter", "build_image_observation", "DataKind"]

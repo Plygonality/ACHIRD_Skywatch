@@ -143,11 +143,6 @@ class ProvenanceRecord:
         return asdict(self)
 
 
-def file_record(path: str | Path, role: str) -> dict[str, Any]:
-    sha, size = sha256_file(path)
-    return {"role": role, "path": str(Path(path)), "sha256": sha, "nbytes": size}
-
-
 def write_json(path: str | Path, payload: Any) -> Path:
     """Write JSON with sorted keys and a trailing newline. Creates parents."""
     from achird.core.jsonutil import json_safe

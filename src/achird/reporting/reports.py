@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -229,7 +228,3 @@ def write_candidate_catalogue_report(store, out: Path) -> dict[str, Path]:
     d.p("Rejected candidates are kept with their reasons; statuses are workflow states, not discoveries.")
     paths.update({f"report_{k}": v for k, v in d.write(out, "candidate_catalogue").items()})
     return paths
-
-
-def to_jsonable(obj: Any) -> Any:
-    return json_safe(obj)

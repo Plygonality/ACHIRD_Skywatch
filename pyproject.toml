@@ -49,14 +49,14 @@ astron = "achird.cli:main"  # the first name of the command
 hunter = "achird.transient_hunter.cli:main"  # needs the transient-hunter extra
 
 [project.urls]
-Homepage = "https://github.com/Plygonality/ASTRON_Observatory_tools"
-Documentation = "https://github.com/Plygonality/ASTRON_Observatory_tools/tree/main/docs"
+Homepage = "https://github.com/Plygonality/ACHIRD_Skywatch"
+Documentation = "https://github.com/Plygonality/ACHIRD_Skywatch/tree/main/docs"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-achird = ["py.typed", "schemas/*.json"]
+achird = ["py.typed"]
 "achird.transient_hunter" = ["README.md", "LICENSE", "setup.ps1"]
 
 [tool.pytest.ini_options]

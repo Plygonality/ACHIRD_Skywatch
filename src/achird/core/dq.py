@@ -45,8 +45,6 @@ GEOMETRIC = "GEOMETRIC"  # non-science / reference pixel / off-footprint
 RESERVED = "RESERVED"
 INFORMATIONAL = "INFORMATIONAL"
 
-REVIEW_CATEGORIES = frozenset({EXCLUSION, EXPOSURE_CONDITION})
-
 POLICIES = ("DEFAULT", "EXCLUDE_NONZERO", "INCLUDE_ALL")
 
 
@@ -420,8 +418,3 @@ def rubin_mask_dictionary(header) -> DQDictionary | None:
         default_exclude=exclude,
         note="DETECTED and other informational planes are never used to exclude pixels.",
     )
-
-
-def tess_default_bitmask() -> int:
-    dictionary = tess_quality_dictionary()
-    return dictionary.bits_for(dictionary.default_exclude)

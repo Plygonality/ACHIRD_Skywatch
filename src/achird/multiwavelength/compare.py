@@ -2,11 +2,6 @@
 
 Three operations:
 
-``region_summary``
-    Cutouts of one sky position in several observations, each with its
-    wavelength, resolution, pixel scale, depth and whether the position is
-    covered at all. Cutouts are never resampled for display.
-
 ``forced_photometry`` / ``associate``
     For every source detected in any band, measure aperture flux at the same
     sky position in every other band. Where the flux is below
@@ -23,6 +18,10 @@ Three operations:
     classifications (a "new" source may be a moving object, a cosmic ray or a
     PSF difference). Different bands or instruments are refused unless
     ``allow_mixed=True`` (then labels carry ``CROSS_INSTRUMENT``).
+
+``difference_image``
+    One observation minus another, on the grid of the second. The PSFs are not
+    matched.
 
 Depth: the 5σ point-source limit in the image unit is
 ``5 × RMS × sqrt(4π σ_psf²)`` (optimal PSF-weighted noise-equivalent area).
@@ -49,15 +48,6 @@ def point_source_limit(rms: float, fwhm_px: float | None, n_sigma: float = 5.0) 
     return float(n_sigma * rms * np.sqrt(nea))
 
 
-def _robust_rms(obs: Observation) -> float:
-    d = np.asarray(obs.science, float)
-    d = d[np.isfinite(d)]
-    if d.size == 0:
-        return float("nan")
-    med = np.median(d)
-    return float(1.4826 * np.median(np.abs(d - med)))
-
-
 @dataclass
 class BandInfo:
     label: str
@@ -72,10 +62,6 @@ class BandInfo:
         return cls(label or _label(obs), obs, result.background.median_rms,
                    result.run_record.get("psf_fwhm_px_used"), result.image)
 
-    @classmethod
-    def from_observation(cls, obs: Observation, label: str | None = None) -> BandInfo:
-        return cls(label or _label(obs), obs, _robust_rms(obs), obs.resolution_fwhm_px(), None)
-
     def describe(self) -> dict[str, Any]:
         o = self.observation
         return {"band": self.label, "observatory": o.observatory, "instrument": o.instrument,
@@ -88,27 +74,6 @@ class BandInfo:
 
 def _label(obs: Observation) -> str:
     return "/".join(str(p) for p in (obs.observatory, obs.instrument, obs.filter_name) if p) or obs.provenance.filename
-
-
-def region_summary(bands: list[BandInfo], ra: float, dec: float, size_arcsec: float = 10.0) -> list[dict[str, Any]]:
-    from astropy.nddata import Cutout2D
-
-    out = []
-    for b in bands:
-        o = b.observation
-        info = b.describe()
-        if not o.has_celestial_wcs or not o.contains(ra, dec):
-            info.update(covered=False, cutout=None)
-            out.append(info)
-            continue
-        x, y = o.world_to_pixel(ra, dec)
-        scale = o.pixel_scale_or_none() or 0.1
-        npx = max(5, int(round(size_arcsec / scale)))
-        data = b.image if b.image is not None else o.science
-        cut = Cutout2D(np.asarray(data), (float(x[0]), float(y[0])), (npx, npx), mode="partial", fill_value=np.nan)
-        info.update(covered=True, x=float(x[0]), y=float(y[0]), cutout=cut.data, cutout_size_px=npx)
-        out.append(info)
-    return out
 
 
 def forced_photometry(band: BandInfo, ra: np.ndarray, dec: np.ndarray, radius_arcsec: float | None = None,

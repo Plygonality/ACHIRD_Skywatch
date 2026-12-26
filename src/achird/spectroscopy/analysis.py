@@ -62,14 +62,6 @@ class SpectrumConfig:
     line_list: dict[str, float] | None = None
 
 
-def to_angstrom(spec: Spectrum1D) -> np.ndarray | None:
-    unit = (spec.spectral_unit or "").strip().lower().replace("ångström", "angstrom")
-    if spec.spectral_type not in (None, "WAVELENGTH"):
-        return None
-    factor = _TO_ANGSTROM.get(unit)
-    return None if factor is None else np.asarray(spec.spectral_axis, float) * factor
-
-
 def continuum(flux: np.ndarray, window: int, n_iter: int = 3, clip: float = 3.0) -> np.ndarray:
     from scipy.ndimage import median_filter
 

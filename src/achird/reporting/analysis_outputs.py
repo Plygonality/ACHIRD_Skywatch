@@ -20,7 +20,6 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from achird.core.jsonutil import json_safe
 from achird.core.provenance import write_json
 from achird.reporting import figures
 from achird.reporting.document import Document
@@ -137,7 +136,3 @@ def analysis_document(result, cands: pd.DataFrame, inspections, cut_paths, out: 
                  "Artefact inspection covers the listed checks only; 'no flagged concerns' is not validation."):
         d.p("• " + text)
     return d
-
-
-def jsonable_report(report: dict) -> dict:
-    return json_safe({k: v for k, v in report.items() if not isinstance(v, (pd.DataFrame, np.ndarray))})

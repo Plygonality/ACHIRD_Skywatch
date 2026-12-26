@@ -60,11 +60,6 @@ class Beam:
     minor_arcsec: float
     pa_deg: float
 
-    def area_sr(self) -> float:
-        """Gaussian beam solid angle, pi * bmaj * bmin / (4 ln 2)."""
-        rad = np.pi / 180.0 / 3600.0
-        return float(np.pi * self.major_arcsec * rad * self.minor_arcsec * rad / (4 * np.log(2)))
-
 
 @dataclass
 class ValidationIssue:

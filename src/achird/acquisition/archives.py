@@ -175,21 +175,5 @@ def obscore_search(archive: str, ra: float, dec: float, radius_deg: float = 0.05
     return out
 
 
-def resolve_datalink(access_url: str, semantics: str = "#this") -> list[dict[str, Any]]:
-    """Resolve a DataLink URL into direct file links (ALMA and others). EXPERIMENTAL."""
-    try:
-        from pyvo.dal.adhoc import DatalinkResults
-    except ImportError as exc:
-        raise OptionalDependencyError("pyvo", "archives", "DataLink resolution") from exc
-    links = DatalinkResults.from_result_url(access_url)
-    out = []
-    for row in links:
-        if semantics and str(row.get("semantics")) != semantics:
-            continue
-        out.append({"url": str(row.get("access_url")), "content_type": str(row.get("content_type")),
-                    "content_length": row.get("content_length"), "description": str(row.get("description"))})
-    return out
-
-
 def archive_status() -> pd.DataFrame:
     return pd.DataFrame([a.__dict__ for a in ARCHIVES.values()])

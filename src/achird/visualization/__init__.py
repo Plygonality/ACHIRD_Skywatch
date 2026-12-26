@@ -1,1 +1,0 @@
-"""ACHIRD visualization package."""

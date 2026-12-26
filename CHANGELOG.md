@@ -2,6 +2,13 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- Achird Transient Hunter also sends the alert "Transient Hunter is down" when
+  three cycles in a row fail because the dashboard cannot be written. Before,
+  only failures in the search counted.
+
 ## [0.1.2] — 2026-12-26
 
 ### Fixed

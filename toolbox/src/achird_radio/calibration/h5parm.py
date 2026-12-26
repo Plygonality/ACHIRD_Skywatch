@@ -1,7 +1,7 @@
 """Calibration solutions in H5parm files, the HDF5 layout shared by DP3, LoSoTo, LINC and WSClean.
 
-A file holds solution sets (``sol000``) with solution tables (``amplitude000``, ``phase000``). Each table has the
-arrays ``val`` and ``weight``, whose ``AXES`` attribute names their dimensions, and one array per axis.
+A file holds solution sets (``sol000``) with solution tables (``amplitude000``, ``phase000``). Each table has
+the arrays ``val`` and ``weight``, whose ``AXES`` attribute names their dimensions, and one array per axis.
 """
 
 from __future__ import annotations
@@ -18,8 +18,14 @@ from achird_radio.core.errors import InvalidDataError
 _AXES = ("time", "freq", "ant", "dir", "pol")
 
 
-def write_h5parm(path: str | Path, sol: Solutions, positions: np.ndarray | None = None, directions_rad: np.ndarray | None = None,
-                 solset: str = "sol000", overwrite: bool = False) -> Path:
+def write_h5parm(
+    path: str | Path,
+    sol: Solutions,
+    positions: np.ndarray | None = None,
+    directions_rad: np.ndarray | None = None,
+    solset: str = "sol000",
+    overwrite: bool = False,
+) -> Path:
     """Write gains as amplitude and phase tables. Failed solutions get value 1 or 0 and weight 0."""
     path = Path(path)
     if path.exists() and not overwrite:
@@ -42,7 +48,10 @@ def write_h5parm(path: str | Path, sol: Solutions, positions: np.ndarray | None 
         if directions_rad is not None:
             src["dir"] = directions_rad
         s.create_dataset("source", data=src)
-        for kind, val in (("amplitude", np.where(ok, np.abs(sol.gains), 1.0)), ("phase", np.where(ok, np.angle(sol.gains), 0.0))):
+        for kind, val in (
+            ("amplitude", np.where(ok, np.abs(sol.gains), 1.0)),
+            ("phase", np.where(ok, np.angle(sol.gains), 0.0)),
+        ):
             t = s.create_group(f"{kind}000")
             t.attrs["TITLE"] = np.bytes_(kind)
             for name, data in (("val", val.astype("<f8")), ("weight", ok.astype("<f4"))):
@@ -57,8 +66,12 @@ def write_h5parm(path: str | Path, sol: Solutions, positions: np.ndarray | None 
     return path
 
 
-def read_h5parm(path: str | Path, solset: str = "sol000", tables: tuple[str, ...] = ("amplitude000", "phase000")) -> Solutions:
-    """Read amplitude and phase tables as complex gains. Axes may come in any order, and missing ones are added."""
+def read_h5parm(
+    path: str | Path, solset: str = "sol000", tables: tuple[str, ...] = ("amplitude000", "phase000")
+) -> Solutions:
+    """Read amplitude and phase tables as complex gains. Axes may come in any order, and missing ones are
+    added.
+    """
     amp = phase = meta = None
     with h5py.File(path, "r") as f:
         if solset not in f:
@@ -79,10 +92,19 @@ def read_h5parm(path: str | Path, solset: str = "sol000", tables: tuple[str, ...
             v = v.transpose([axes.index(a) for a in have])
             v = v.reshape([v.shape[have.index(a)] if a in have else 1 for a in _AXES])
             txt = lambda k: [x.decode() for x in t[k][()]] if k in t else [""]  # noqa: B023, E731
-            m = {"time": t["time"][()] if "time" in t else np.zeros(1), "freq": t["freq"][()] if "freq" in t else np.zeros(1),
-                 "ant": txt("ant"), "dir": txt("dir"), "pol": txt("pol")}
-            if meta is not None and (len(m["time"]) != len(meta["time"]) or len(m["freq"]) != len(meta["freq"])):
-                raise InvalidDataError(f"{path}: the amplitude and phase tables have different grids; read them one at a time.")
+            m = {
+                "time": t["time"][()] if "time" in t else np.zeros(1),
+                "freq": t["freq"][()] if "freq" in t else np.zeros(1),
+                "ant": txt("ant"),
+                "dir": txt("dir"),
+                "pol": txt("pol"),
+            }
+            if meta is not None and (
+                len(m["time"]) != len(meta["time"]) or len(m["freq"]) != len(meta["freq"])
+            ):
+                raise InvalidDataError(
+                    f"{path}: the amplitude and phase tables have different grids; read them one at a time."
+                )
             meta = m
             if name.startswith("amplitude"):
                 amp = v
@@ -90,5 +112,15 @@ def read_h5parm(path: str | Path, solset: str = "sol000", tables: tuple[str, ...
                 phase = v
     g = (1.0 if amp is None else amp) * np.exp(1j * (0.0 if phase is None else phase))
     nan = np.full(g.shape, np.nan)
-    return Solutions(g, nan, nan[:, :, 0, 0], np.ones(g[:, :, 0, 0].shape, int), meta["time"], meta["freq"], meta["ant"],
-                     [d.strip("[]") for d in meta["dir"]], meta["pol"], {"file": str(path)})
+    return Solutions(
+        g,
+        nan,
+        nan[:, :, 0, 0],
+        np.ones(g[:, :, 0, 0].shape, int),
+        meta["time"],
+        meta["freq"],
+        meta["ant"],
+        [d.strip("[]") for d in meta["dir"]],
+        meta["pol"],
+        {"file": str(path)},
+    )

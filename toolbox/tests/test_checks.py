@@ -31,7 +31,11 @@ def test_no_checks_is_not_a_pass(tmp_path):
 
 def test_a_check_that_did_not_run_is_not_a_pass(tmp_path):
     s, text = _summary(tmp_path, ("good", 1.0, 0, 2), ("skipped", "too few channels"))
-    assert s["status"] == "incomplete" and s["passed"] is False and [c["ran"] for c in s["checks"]] == [True, False]
+    assert (
+        s["status"] == "incomplete"
+        and s["passed"] is False
+        and [c["ran"] for c in s["checks"]] == [True, False]
+    )
     assert "**NOT RUN**" in text and "too few channels" in text and "not fully checked" in text
 
 
@@ -42,18 +46,39 @@ def test_failed_and_passed(tmp_path):
     assert s["status"] == "passed" and s["passed"] is True and "cannot show that a result is right" in text
 
 
-@pytest.mark.parametrize("checks,code,words", [([("good", 1.0, 0, 2)], 0, "All 1 checks passed"), ([("bad", 3.0, 0, 2)], 2, "FAILED"), ([("good", 1.0, 0, 2), ("skipped", "why")], 3, "NOT RUN"), ([], 3, "NO CHECK RAN")])
+@pytest.mark.parametrize(
+    "checks,code,words",
+    [
+        ([("good", 1.0, 0, 2)], 0, "All 1 checks passed"),
+        ([("bad", 3.0, 0, 2)], 2, "FAILED"),
+        ([("good", 1.0, 0, 2), ("skipped", "why")], 3, "NOT RUN"),
+        ([], 3, "NO CHECK RAN"),
+    ],
+)
 def test_the_command_says_what_happened(tmp_path, monkeypatch, capsys, checks, code, words):
     _summary(tmp_path, *checks)
     monkeypatch.setattr(common, "run", lambda *a, **k: tmp_path / "report.md")
-    a = argparse.Namespace(action="run", name="x", workdir=str(tmp_path), set=None, config=None, cores=1, dry_run=False, snakemake=None, db=None, no_db=False)
+    a = argparse.Namespace(
+        action="run",
+        name="x",
+        workdir=str(tmp_path),
+        set=None,
+        config=None,
+        cores=1,
+        dry_run=False,
+        snakemake=None,
+        db=None,
+        no_db=False,
+    )
     assert cli.workflow(a) == code
     out = capsys.readouterr().out
     assert words in out and (code == 0) == ("checks passed" in out)
 
 
 def _edge_noise(path):
-    """The simulated cube with noise that grows towards the edge, like an image that was corrected for the primary beam."""
+    """The simulated cube with noise that grows towards the edge, like an image that was corrected for the
+    primary beam.
+    """
     from achird_radio.core.image import read_image
 
     c = read_image(path)
@@ -66,13 +91,23 @@ def _edge_noise(path):
     s = c.beam.maj * 0.4247 / c.pixel_scale[0]
     extra = gaussian_filter(extra, (0, s, s))
     extra *= float(np.nanmedian(C.channel_rms(c))) / extra.std()
-    return c.replace(data=np.where(np.isfinite(gain), np.asarray(c.data) + extra * np.sqrt(np.maximum(gain**2 - 1, 0)), np.nan).astype(np.float32))
+    return c.replace(
+        data=np.where(
+            np.isfinite(gain), np.asarray(c.data) + extra * np.sqrt(np.maximum(gain**2 - 1, 0)), np.nan
+        ).astype(np.float32)
+    )
 
 
 def _cube_run(tmp_path, monkeypatch, uniform, change=_edge_noise):
     from achird_radio.workflows.spectral_line_cube import steps as S
 
-    cfg = yaml.safe_load(common.prepare("spectral_line_cube", tmp_path, settings={"line": {"velocity_range_kms": [1200, 1640]}, "flux": {"injections": 0}}).read_text(encoding="utf-8"))
+    cfg = yaml.safe_load(
+        common.prepare(
+            "spectral_line_cube",
+            tmp_path,
+            settings={"line": {"velocity_range_kms": [1200, 1640]}, "flux": {"injections": 0}},
+        ).read_text(encoding="utf-8")
+    )
     for d in ("data", "line", "moments", "measure"):
         (tmp_path / d).mkdir(exist_ok=True)
     S.acquire(cfg, tmp_path / "data/acquire.run.json")
@@ -83,7 +118,12 @@ def _cube_run(tmp_path, monkeypatch, uniform, change=_edge_noise):
         monkeypatch.setattr(C, "noise_model", lambda c, *a, **k: C.NoiseModel(C.channel_rms(c)))
     S.subtract_continuum(cfg, tmp_path / "data/acquire.run.json", tmp_path / "line/contsub.run.json")
     S.moments(cfg, tmp_path / "line/line.fits", tmp_path / "moments/moments.run.json")
-    S.measure(cfg, tmp_path / "line/line.fits", tmp_path / "moments/mask.fits", tmp_path / "measure/measure.run.json")
+    S.measure(
+        cfg,
+        tmp_path / "line/line.fits",
+        tmp_path / "moments/mask.fits",
+        tmp_path / "measure/measure.run.json",
+    )
     S.report({**cfg, "mode": "live"}, tmp_path)
     return cfg, common.read_json(tmp_path / "summary.json")
 
@@ -106,21 +146,30 @@ def test_a_mask_without_free_channels_cannot_pass(tmp_path, monkeypatch):
 
     cfg = _cube_run(tmp_path, monkeypatch, uniform=False)[0]
     m = read_image(tmp_path / "moments/mask.fits")
-    full = m.replace(data=np.ones(m.data.shape, np.float32)).write(tmp_path / "moments/full.fits")  # a new file: Windows does not replace one that is still open
+    # a new file: Windows does not replace one that is still open
+    full = m.replace(data=np.ones(m.data.shape, np.float32)).write(tmp_path / "moments/full.fits")
     S.measure(cfg, tmp_path / "line/line.fits", full, tmp_path / "measure/measure.run.json")
     S.report({**cfg, "mode": "live"}, tmp_path)
     s = common.read_json(tmp_path / "summary.json")
-    assert s["passed"] is False and any(not c["ran"] and "Fewer than 10 channels" in c["note"] for c in s["checks"])
+    assert s["passed"] is False and any(
+        not c["ran"] and "Fewer than 10 channels" in c["note"] for c in s["checks"]
+    )
 
 
 def _artefacts(path):
-    """Rings around the galaxy in the channels with the line, as sidelobes or missing short spacings make them."""
+    """Rings around the galaxy in the channels with the line, as sidelobes or missing short spacings make
+    them.
+    """
     from achird_radio.core.image import read_image
 
     c = read_image(path)
     yy, xx = np.indices(c.data.shape[1:]) - np.array(c.data.shape[1:])[:, None, None] / 2
     line = np.abs(C.velocity(c) - 1420) < 170
-    return c.replace(data=(np.asarray(c.data) + 3e-3 * np.sin(np.hypot(yy, xx) / 3) * line[:, None, None]).astype(np.float32))
+    return c.replace(
+        data=(np.asarray(c.data) + 3e-3 * np.sin(np.hypot(yy, xx) / 3) * line[:, None, None]).astype(
+            np.float32
+        )
+    )
 
 
 def test_artefacts_around_the_emission_cannot_pass(tmp_path, monkeypatch):

@@ -25,10 +25,20 @@ def _jac(x: np.ndarray, p: np.ndarray) -> np.ndarray:
     return np.stack([g, a * g * z / s, a * g * z**2 / s], 1).reshape(-1, len(x)).T
 
 
-def fit_spectrum(x: np.ndarray, y: np.ndarray, err: np.ndarray, max_components: int = 2, min_snr: float = 4.0, noise_correlation: float = 1.0, absorption: bool = False) -> dict:
-    """Fit 0 to ``max_components`` Gaussians. ``x`` in km/s. Returns parameters (amplitude, centre, sigma), their errors, BIC and χ².
+def fit_spectrum(
+    x: np.ndarray,
+    y: np.ndarray,
+    err: np.ndarray,
+    max_components: int = 2,
+    min_snr: float = 4.0,
+    noise_correlation: float = 1.0,
+    absorption: bool = False,
+) -> dict:
+    """Fit 0 to ``max_components`` Gaussians. ``x`` in km/s. Returns parameters (amplitude, centre, sigma),
+    their errors, BIC and χ².
 
-    A component is added only when it lowers the BIC by more than 6 and its integrated S/N exceeds ``min_snr``. The widths include the instrumental resolution.
+    A component is added only when it lowers the BIC by more than 6 and its integrated S/N exceeds
+    ``min_snr``. The widths include the instrumental resolution.
     """
     from scipy.optimize import least_squares
 
@@ -54,11 +64,20 @@ def fit_spectrum(x: np.ndarray, y: np.ndarray, err: np.ndarray, max_components: 
                 best = (f[i], x[i], w * dx / 2.355)
         i = int(np.argmin(np.abs(x - best[1])))
         h = max(1, int(best[2] / dx))
-        amp = float(np.mean((y - (gaussians(x, p) if len(p) else 0))[max(0, i - h):i + h + 1]))
+        amp = float(np.mean((y - (gaussians(x, p) if len(p) else 0))[max(0, i - h) : i + h + 1]))
         q0 = np.r_[p, amp if amp != 0 else e[i], best[1], max(best[2], 0.6 * dx)]
         lo, hi = np.tile([lo_amp, x.min(), 0.3 * dx], k), np.tile([hi_amp, x.max(), np.ptp(x)], k)
-        q0 = np.clip(q0, np.where(np.isfinite(lo), lo + 1e-9 * dx, lo), np.where(np.isfinite(hi), hi - 1e-9 * dx, hi))
-        s = least_squares(lambda q: (gaussians(x, q) - y) / e, q0, jac=lambda q: _jac(x, q) / e[:, None], bounds=(lo, hi), x_scale="jac", max_nfev=200)
+        q0 = np.clip(
+            q0, np.where(np.isfinite(lo), lo + 1e-9 * dx, lo), np.where(np.isfinite(hi), hi - 1e-9 * dx, hi)
+        )
+        s = least_squares(
+            lambda q: (gaussians(x, q) - y) / e,
+            q0,
+            jac=lambda q: _jac(x, q) / e[:, None],
+            bounds=(lo, hi),
+            x_scale="jac",
+            max_nfev=200,
+        )
         chi2 = 2 * s.cost / noise_correlation
         bic = chi2 + 3 * k * np.log(n)
         cov = np.linalg.pinv(s.jac.T @ s.jac) * noise_correlation
@@ -70,7 +89,14 @@ def fit_spectrum(x: np.ndarray, y: np.ndarray, err: np.ndarray, max_components: 
         p = s.x
         o = np.argsort(-np.abs(a * sg))
         idx = (3 * o[:, None] + np.arange(3)).ravel()
-        out = {"n": k, "p": s.x[idx], "e": err_p[idx], "bic": bic, "chi2": chi2, "dof": int(max(1, n - 3 * k))}
+        out = {
+            "n": k,
+            "p": s.x[idx],
+            "e": err_p[idx],
+            "bic": bic,
+            "chi2": chi2,
+            "dof": int(max(1, n - 3 * k)),
+        }
     return out
 
 
@@ -91,8 +117,17 @@ def _worker(args) -> list[dict]:
     return [fit_spectrum(x, y, err * f, **kw) for y, f in zip(ys, factor)]
 
 
-def fit_cube(cube: RadioImage, rest_hz: float = U.HI_REST_HZ, mask2d: np.ndarray | None = None, rms: np.ndarray | NoiseModel | None = None, max_components: int = 2, backend: str = "processes",
-             workers: int | None = None, batch: int = 256, **kw) -> LineFitMaps:
+def fit_cube(
+    cube: RadioImage,
+    rest_hz: float = U.HI_REST_HZ,
+    mask2d: np.ndarray | None = None,
+    rms: np.ndarray | NoiseModel | None = None,
+    max_components: int = 2,
+    backend: str = "processes",
+    workers: int | None = None,
+    batch: int = 256,
+    **kw,
+) -> LineFitMaps:
     """Fit every spectrum in ``mask2d``. ``backend="mpi"`` spreads the work over MPI ranks."""
     c = _cube(cube)
     v = velocity(c, rest_hz)
@@ -104,10 +139,23 @@ def fit_cube(cube: RadioImage, rest_hz: float = U.HI_REST_HZ, mask2d: np.ndarray
     m = m & np.isfinite(pattern)
     y, x = np.nonzero(m)
     kw["max_components"] = max_components
-    jobs = [(v, np.asarray(c.data[:, y[i:i + batch], x[i:i + batch]], float).T, noise.channel, pattern[y[i:i + batch], x[i:i + batch]], kw) for i in range(0, len(y), batch)]
+    jobs = [
+        (
+            v,
+            np.asarray(c.data[:, y[i : i + batch], x[i : i + batch]], float).T,
+            noise.channel,
+            pattern[y[i : i + batch], x[i : i + batch]],
+            kw,
+        )
+        for i in range(0, len(y), batch)
+    ]
     res = [r for part in pmap(_worker, jobs, backend, workers) for r in part]
     n = np.zeros(m.shape, int)
-    par, err, red = np.full((max_components, 3, *m.shape), np.nan), np.full((max_components, 3, *m.shape), np.nan), np.full(m.shape, np.nan)
+    par, err, red = (
+        np.full((max_components, 3, *m.shape), np.nan),
+        np.full((max_components, 3, *m.shape), np.nan),
+        np.full(m.shape, np.nan),
+    )
     for yy, xx, r in zip(y, x, res):
         k = n[yy, xx] = r["n"]
         par[:k, :, yy, xx], err[:k, :, yy, xx] = r["p"].reshape(-1, 3), r["e"].reshape(-1, 3)

@@ -65,20 +65,25 @@ class AnomalyConfig:
 
 def feature_frame(catalog: pd.DataFrame) -> pd.DataFrame:
     def num(name):
-        return pd.to_numeric(catalog.get(name, pd.Series(np.nan, index=catalog.index)), errors="coerce").to_numpy(float)
+        return pd.to_numeric(
+            catalog.get(name, pd.Series(np.nan, index=catalog.index)), errors="coerce"
+        ).to_numpy(float)
 
     flux, area, maxv = num("segment_flux"), num("area"), num("max_value")
     a, b = num("semimajor_axis"), num("semiminor_axis")
     with np.errstate(divide="ignore", invalid="ignore"):
-        feats = pd.DataFrame({
-            "log_flux": np.where(flux > 0, np.log10(flux), np.nan),
-            "log_area": np.where(area > 0, np.log10(area), np.nan),
-            "axis_ratio": np.where(a > 0, b / a, np.nan),
-            "eccentricity": num("eccentricity"),
-            "gini": num("gini"),
-            "concentration": num("concentration"),
-            "peak_fraction": np.where(flux > 0, maxv / flux, np.nan),
-        }, index=catalog.index)
+        feats = pd.DataFrame(
+            {
+                "log_flux": np.where(flux > 0, np.log10(flux), np.nan),
+                "log_area": np.where(area > 0, np.log10(area), np.nan),
+                "axis_ratio": np.where(a > 0, b / a, np.nan),
+                "eccentricity": num("eccentricity"),
+                "gini": num("gini"),
+                "concentration": num("concentration"),
+                "peak_fraction": np.where(flux > 0, maxv / flux, np.nan),
+            },
+            index=catalog.index,
+        )
     ratio = num("fwhm_over_psf")
     if np.isfinite(ratio).sum() > 0:
         feats["log_fwhm_over_psf"] = np.where(ratio > 0, np.log10(ratio), np.nan)
@@ -101,9 +106,12 @@ def score(catalog: pd.DataFrame, config: AnomalyConfig | None = None) -> tuple[p
         bad = [c for c, ok in zip(feats.columns, finite[i]) if not ok]
         status[i] = "NOT_RANKED: undefined feature " + ",".join(bad)
     out["rank_status"] = status
-    info = {"features": list(feats.columns), "n_scored": int(usable.sum()), "config": {
-        k: v for k, v in config.__dict__.items() if k != "notes"},
-        "interpretation": "Percentile ranks within this catalogue. Not probabilities of discovery."}
+    info = {
+        "features": list(feats.columns),
+        "n_scored": int(usable.sum()),
+        "config": {k: v for k, v in config.__dict__.items() if k != "notes"},
+        "interpretation": "Percentile ranks within this catalogue. Not probabilities of discovery.",
+    }
     if usable.sum() < MIN_TRAINING_ROWS:
         info["status"] = f"NOT_SCORED: {int(usable.sum())} usable sources < {MIN_TRAINING_ROWS}"
         out.loc[usable, "rank_status"] = "NOT_RANKED: too few sources to rank"
@@ -140,7 +148,13 @@ def _rules(frame: pd.DataFrame, config: AnomalyConfig) -> list[str]:
     def num(name):
         return pd.to_numeric(frame.get(name, pd.Series(np.nan, index=frame.index)), errors="coerce")
 
-    ratio, elong, area, flux, maxv = num("fwhm_over_psf"), num("elongation"), num("area"), num("segment_flux"), num("max_value")
+    ratio, elong, area, flux, maxv = (
+        num("fwhm_over_psf"),
+        num("elongation"),
+        num("area"),
+        num("segment_flux"),
+        num("max_value"),
+    )
     pf_ratio, snr = num("peak_fraction_over_psf"), num("snr")
     peak_frac = maxv / flux.where(flux > 0)
     area_hi = area.quantile(0.99) if area.notna().sum() >= 20 else np.inf
@@ -150,7 +164,9 @@ def _rules(frame: pd.DataFrame, config: AnomalyConfig) -> list[str]:
         f = []
         significant = snr.get(i, np.nan) >= config.min_snr
         edge = bool(frame.at[i, "touches_edge"]) if "touches_edge" in frame else False
-        if significant and (ratio.get(i, np.nan) < config.sharp_ratio or pf_ratio.get(i, np.nan) > config.sharp_peak_ratio):
+        if significant and (
+            ratio.get(i, np.nan) < config.sharp_ratio or pf_ratio.get(i, np.nan) > config.sharp_peak_ratio
+        ):
             f.append("SHARPER_THAN_PSF")
         if significant and not edge and elong.get(i, np.nan) > config.elongation_threshold:
             f.append("HIGHLY_ELONGATED")
@@ -191,6 +207,7 @@ def select_candidates(scored: pd.DataFrame, config: AnomalyConfig | None = None)
     selected = scored.loc[list(reasons)].copy()
     selected["selection_reasons"] = [";".join(reasons[i]) for i in selected.index]
     selected["artefact_warnings"] = [
-        ";".join(sorted(set(filter(None, str(f).split(";"))) & ARTEFACT_RULES)) for f in selected["rule_flags"]
+        ";".join(sorted(set(filter(None, str(f).split(";"))) & ARTEFACT_RULES))
+        for f in selected["rule_flags"]
     ]
     return selected.sort_values("anomaly_rank", ascending=False, na_position="last")

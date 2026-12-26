@@ -39,8 +39,9 @@ class MatchResult:
         return int(self.truth_index.size)
 
 
-def match_positions(truth_xy: np.ndarray, detection_xy: np.ndarray, radius: float,
-                    eligible: np.ndarray | None = None) -> MatchResult:
+def match_positions(
+    truth_xy: np.ndarray, detection_xy: np.ndarray, radius: float, eligible: np.ndarray | None = None
+) -> MatchResult:
     if not np.isfinite(radius) or radius <= 0:
         raise InvalidDataError(f"Match radius must be positive and finite, got {radius}.")
     truth_xy = np.asarray(truth_xy, dtype=float).reshape(-1, 2)
@@ -88,5 +89,10 @@ def match_positions(truth_xy: np.ndarray, detection_xy: np.ndarray, radius: floa
                 keep_d.append(d_idx[ud[b]])
                 keep_s.append(cost[a, b])
     order = np.argsort(keep_t)
-    return MatchResult(np.array(keep_t, int)[order], np.array(keep_d, int)[order],
-                       np.array(keep_s, float)[order], n_cand_det, n_cand_truth)
+    return MatchResult(
+        np.array(keep_t, int)[order],
+        np.array(keep_d, int)[order],
+        np.array(keep_s, float)[order],
+        n_cand_det,
+        n_cand_truth,
+    )

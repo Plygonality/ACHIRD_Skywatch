@@ -1,12 +1,14 @@
 """Flux-density scales of standard calibrators.
 
-* ``SH12``: Scaife & Heald 2012, MNRAS 423, L30, valid 30-300 MHz, ``S = A0 · 10^(Σ_{i≥1} A_i log10(ν/150 MHz)^i)``.
-  This is the usual scale for LOFAR.
+* ``SH12``: Scaife & Heald 2012, MNRAS 423, L30, valid 30-300 MHz,
+  ``S = A0 · 10^(Σ_{i≥1} A_i log10(ν/150 MHz)^i)``. This is the usual scale for LOFAR.
 * ``PB17``: Perley & Butler 2017, ApJS 230, 7, valid 50 MHz-50 GHz for the sources here,
   ``log10 S = Σ_{i≥0} a_i log10(ν/1 GHz)^i``.
 
-All coefficients were compared with the papers: Table 3 of SH12 (the fits that the authors selected, arXiv:1203.0977) and Table 5 of PB17 (arXiv:1609.05940). The amplitudes of SH12 have errors of 1.5 to 4 %,
-and the authors advise against 3C 147 and 3C 295 below 70 MHz. At 150 MHz the two scales agree within 10 % (3C 286: SH12 is 8.5 % lower, 3C 295: 9.7 % higher; the rest within 5 %).
+All coefficients were compared with the papers: Table 3 of SH12 (the fits that the authors selected,
+arXiv:1203.0977) and Table 5 of PB17 (arXiv:1609.05940). The amplitudes of SH12 have errors of 1.5 to 4 %, and
+the authors advise against 3C 147 and 3C 295 below 70 MHz. At 150 MHz the two scales agree within 10 % (3C
+286: SH12 is 8.5 % lower, 3C 295: 9.7 % higher; the rest within 5 %).
 """
 
 from __future__ import annotations
@@ -33,14 +35,19 @@ PB17 = {
 RANGE_HZ = {"SH12": (30e6, 300e6), "PB17": (50e6, 50e9)}
 # J2000 positions in degrees
 POSITIONS = {
-    "3C48": (24.42208, 33.15976), "3C147": (85.65057, 49.85201), "3C196": (123.40014, 48.21739),
-    "3C286": (202.78453, 30.50915), "3C295": (212.83527, 52.20264),
+    "3C48": (24.42208, 33.15976),
+    "3C147": (85.65057, 49.85201),
+    "3C196": (123.40014, 48.21739),
+    "3C286": (202.78453, 30.50915),
+    "3C295": (212.83527, 52.20264),
     "3C380": (277.38242, 48.74616),
 }
 
 
 def calibrator_flux(name: str, freq_hz, scale: str = "SH12", extrapolate: bool = False) -> np.ndarray:
-    """Flux density in Jy. Frequencies outside the fitted range raise an error unless ``extrapolate`` is set."""
+    """Flux density in Jy. Frequencies outside the fitted range raise an error unless ``extrapolate`` is
+    set.
+    """
     key = name.upper().replace(" ", "")
     tab = {"SH12": SH12, "PB17": PB17}.get(scale)
     if tab is None:
@@ -50,7 +57,9 @@ def calibrator_flux(name: str, freq_hz, scale: str = "SH12", extrapolate: bool =
     f = np.asarray(freq_hz, float)
     lo, hi = RANGE_HZ[scale]
     if not extrapolate and np.any((f < lo) | (f > hi)):
-        raise InvalidDataError(f"{scale} is valid from {lo / 1e6:g} to {hi / 1e6:g} MHz. Pass extrapolate=True to go outside it.")
+        raise InvalidDataError(
+            f"{scale} is valid from {lo / 1e6:g} to {hi / 1e6:g} MHz. Pass extrapolate=True to go outside it."
+        )
     c = tab[key]
     if scale == "SH12":
         x = np.log10(f / 150e6)
@@ -62,6 +71,22 @@ def calibrator_flux(name: str, freq_hz, scale: str = "SH12", extrapolate: bool =
 def nearest_calibrator(ra: float, dec: float, max_sep_deg: float = 1.0) -> str | None:
     """Name of the standard calibrator within ``max_sep_deg`` of a position, or ``None``."""
     r, d = np.radians(ra), np.radians(dec)
-    best = min(((np.degrees(np.arccos(np.clip(np.sin(d) * np.sin(np.radians(b)) + np.cos(d) * np.cos(np.radians(b)) *
-                                              np.cos(r - np.radians(a)), -1, 1))), k) for k, (a, b) in POSITIONS.items()))
+    best = min(
+        (
+            (
+                np.degrees(
+                    np.arccos(
+                        np.clip(
+                            np.sin(d) * np.sin(np.radians(b))
+                            + np.cos(d) * np.cos(np.radians(b)) * np.cos(r - np.radians(a)),
+                            -1,
+                            1,
+                        )
+                    )
+                ),
+                k,
+            )
+            for k, (a, b) in POSITIONS.items()
+        )
+    )
     return best[1] if best[0] <= max_sep_deg else None

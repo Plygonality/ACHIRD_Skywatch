@@ -23,9 +23,10 @@ achird radio workflow run radio_multiwavelength -w runs/field -s mode=live -s 'f
 
 ```python
 from achird_radio.data_access import catalogs, space
-space.heasarc_search("chanmaster", (150.12, 2.21), 0.1)     # Chandra observations
-catalogs.irsa("allwise_p3as_psd", (150.12, 2.21), 0.05)      # WISE
-space.gaia_search((150.12, 2.21), 0.1)                       # stars, to check the astrometry
+
+space.heasarc_search("chanmaster", (150.12, 2.21), 0.1)  # Chandra observations
+catalogs.irsa("allwise_p3as_psd", (150.12, 2.21), 0.05)  # WISE
+space.gaia_search((150.12, 2.21), 0.1)  # stars, to check the astrometry
 ```
 
 `multiwavelength.sed` fits radio spectra with absorption or a thermal part, and dust with a modified blackbody. It handles upper limits. `q_ir` gives the far-infrared to radio ratio, which separates star formation from active nuclei.

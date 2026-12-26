@@ -27,9 +27,25 @@ class PVSlice:
 
     def write(self, path: str | Path) -> Path:
         h = fits.Header()
-        h["CTYPE1"], h["CUNIT1"], h["CRPIX1"], h["CRVAL1"], h["CDELT1"] = "OFFSET", "arcsec", 1.0, float(self.offset[0]), float(self.offset[1] - self.offset[0])
-        h["CTYPE2"], h["CUNIT2"], h["CRPIX2"], h["CRVAL2"], h["CDELT2"] = "VELO", "km/s", 1.0, float(self.velocity[0]), float(self.velocity[1] - self.velocity[0])
-        h["BUNIT"], h["PVWIDTH"], h["SYNTHET"] = self.unit, (self.width_arcsec, "averaging width, arcsec"), self.synthetic
+        h["CTYPE1"], h["CUNIT1"], h["CRPIX1"], h["CRVAL1"], h["CDELT1"] = (
+            "OFFSET",
+            "arcsec",
+            1.0,
+            float(self.offset[0]),
+            float(self.offset[1] - self.offset[0]),
+        )
+        h["CTYPE2"], h["CUNIT2"], h["CRPIX2"], h["CRVAL2"], h["CDELT2"] = (
+            "VELO",
+            "km/s",
+            1.0,
+            float(self.velocity[0]),
+            float(self.velocity[1] - self.velocity[0]),
+        )
+        h["BUNIT"], h["PVWIDTH"], h["SYNTHET"] = (
+            self.unit,
+            (self.width_arcsec, "averaging width, arcsec"),
+            self.synthetic,
+        )
         fits.PrimaryHDU(self.data.astype(np.float32), h).writeto(path, overwrite=True)
         return Path(path)
 
@@ -38,11 +54,22 @@ def path_from_center(center: SkyCoord, pa_deg: float, length_arcsec: float) -> l
     """End points of a slice through a position. Offsets grow in the direction of the position angle."""
     from astropy import units as u
 
-    return [center.directional_offset_by((pa_deg + 180) * u.deg, length_arcsec / 2 * u.arcsec), center.directional_offset_by(pa_deg * u.deg, length_arcsec / 2 * u.arcsec)]
+    return [
+        center.directional_offset_by((pa_deg + 180) * u.deg, length_arcsec / 2 * u.arcsec),
+        center.directional_offset_by(pa_deg * u.deg, length_arcsec / 2 * u.arcsec),
+    ]
 
 
-def pv_slice(cube: RadioImage, path: Sequence[SkyCoord], width_arcsec: float = 0.0, rest_hz: float = U.HI_REST_HZ, step_arcsec: float | None = None) -> PVSlice:
-    """Slice along a path of two or more positions, averaged over ``width_arcsec`` across it. Bilinear interpolation; blank pixels are left out of the average."""
+def pv_slice(
+    cube: RadioImage,
+    path: Sequence[SkyCoord],
+    width_arcsec: float = 0.0,
+    rest_hz: float = U.HI_REST_HZ,
+    step_arcsec: float | None = None,
+) -> PVSlice:
+    """Slice along a path of two or more positions, averaged over ``width_arcsec`` across it. Bilinear
+    interpolation; blank pixels are left out of the average.
+    """
     from scipy.ndimage import map_coordinates
 
     c = _cube(cube)

@@ -27,10 +27,10 @@ from scipy.spatial import cKDTree
 from achird.models.observation import SourcedValue
 
 
-def measure_psf_fwhm(catalog: pd.DataFrame, pixel_scale_arcsec: float | None,
-                     min_stars: int = 5, min_snr: float = 20.0) -> tuple[SourcedValue, dict]:
-    info: dict = {"method": "median photutils moment FWHM of bright isolated compact sources",
-                  "n_stars": 0}
+def measure_psf_fwhm(
+    catalog: pd.DataFrame, pixel_scale_arcsec: float | None, min_stars: int = 5, min_snr: float = 20.0
+) -> tuple[SourcedValue, dict]:
+    info: dict = {"method": "median photutils moment FWHM of bright isolated compact sources", "n_stars": 0}
     needed = {"fwhm", "snr", "x_centroid", "y_centroid"}
     if catalog is None or catalog.empty or not needed <= set(catalog.columns):
         info["status"] = "NOT_MEASURED: catalogue lacks required columns"
@@ -56,6 +56,9 @@ def measure_psf_fwhm(catalog: pd.DataFrame, pixel_scale_arcsec: float | None,
     mad = float(np.median(np.abs(compact["fwhm"] - fwhm_px)) * 1.4826)
     info.update(status="MEASURED", n_stars=int(len(compact)), fwhm_px=fwhm_px, scatter_px=mad)
     if pixel_scale_arcsec:
-        return SourcedValue(fwhm_px * pixel_scale_arcsec, "measured from stars in this image",
-                            f"{len(compact)} stars, scatter {mad:.2f} px"), info
+        return SourcedValue(
+            fwhm_px * pixel_scale_arcsec,
+            "measured from stars in this image",
+            f"{len(compact)} stars, scatter {mad:.2f} px",
+        ), info
     return SourcedValue(None, "measured in pixels only (no pixel scale)"), info

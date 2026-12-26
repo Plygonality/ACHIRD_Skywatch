@@ -20,7 +20,26 @@ from achird_radio.core.errors import ExternalToolError, InvalidDataError, need
 
 HERE = Path(__file__).parent
 _FREE = {"extra", "columns"}  # configuration sections whose keys are up to the user
-_PATHS = {"target_ms", "calibrator_ms", "target_surls", "calibrator_surls", "webdav_list", "macaroon_file", "file", "cube", "single_dish", "i_image", "q_cube", "u_cube", "catalog", "radio_catalog", "image", "images", "reference", "beamformed"}
+_PATHS = {
+    "target_ms",
+    "calibrator_ms",
+    "target_surls",
+    "calibrator_surls",
+    "webdav_list",
+    "macaroon_file",
+    "file",
+    "cube",
+    "single_dish",
+    "i_image",
+    "q_cube",
+    "u_cube",
+    "catalog",
+    "radio_catalog",
+    "image",
+    "images",
+    "reference",
+    "beamformed",
+}
 
 
 def available() -> dict[str, str]:
@@ -46,7 +65,9 @@ _SCIENTIFIC = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)[eE][+-]?\d+")
 
 
 def _numbers(v: Any) -> Any:
-    """YAML reads ``230.538e9`` as text, because it wants a sign in the exponent. Turn such values into numbers."""
+    """YAML reads ``230.538e9`` as text, because it wants a sign in the exponent. Turn such values into
+    numbers.
+    """
     if isinstance(v, dict):
         return {k: _numbers(x) for k, x in v.items()}
     if isinstance(v, list):
@@ -55,7 +76,9 @@ def _numbers(v: Any) -> Any:
 
 
 def merge(base: dict[str, Any], new: dict[str, Any], where: str = "") -> dict[str, Any]:
-    """Update a configuration. A key that the defaults do not have is an error, so a typing mistake cannot pass unnoticed."""
+    """Update a configuration. A key that the defaults do not have is an error, so a typing mistake cannot
+    pass unnoticed.
+    """
     out = dict(base)
     for k, v in new.items():
         if k not in base and where.rstrip(".") not in _FREE:
@@ -84,20 +107,38 @@ def assignments(items: list[str]) -> dict[str, Any]:
 
 
 def _absolute(cfg: dict[str, Any], base: Path) -> dict[str, Any]:
-    """Make paths of existing files absolute. The steps run in the work folder, where a path relative to the user's folder would not be found."""
+    """Make paths of existing files absolute. The steps run in the work folder, where a path relative to
+    the user's folder would not be found.
+    """
+
     def one(v):
         return str((base / v).resolve()) if isinstance(v, str) and v and (base / v).exists() else v
 
     out = {}
     for k, v in cfg.items():
-        out[k] = _absolute(v, base) if isinstance(v, dict) else [one(x) for x in v] if k in _PATHS and isinstance(v, list) else one(v) if k in _PATHS else v
+        out[k] = (
+            _absolute(v, base)
+            if isinstance(v, dict)
+            else [one(x) for x in v]
+            if k in _PATHS and isinstance(v, list)
+            else one(v)
+            if k in _PATHS
+            else v
+        )
     return out
 
 
-def prepare(name: str, workdir: str | Path, config: str | Path | dict[str, Any] | None = None, settings: dict[str, Any] | None = None) -> Path:
-    """Write the complete configuration of a run to ``workdir/config.yaml`` and return its path. A configuration that is already there is the starting point.
+def prepare(
+    name: str,
+    workdir: str | Path,
+    config: str | Path | dict[str, Any] | None = None,
+    settings: dict[str, Any] | None = None,
+) -> Path:
+    """Write the complete configuration of a run to ``workdir/config.yaml`` and return its path. A
+    configuration that is already there is the starting point.
 
-    Paths in ``settings`` are relative to the current folder, and paths in a configuration file are relative to that file.
+    Paths in ``settings`` are relative to the current folder, and paths in a configuration file are relative
+    to that file.
     """
     work = Path(workdir)
     work.mkdir(parents=True, exist_ok=True)
@@ -106,8 +147,17 @@ def prepare(name: str, workdir: str | Path, config: str | Path | dict[str, Any] 
     if dst.exists() and config is None:
         cfg = merge(cfg, yaml.safe_load(dst.read_text(encoding="utf-8")) or {})
     if config is not None:
-        new = config if isinstance(config, dict) else yaml.safe_load(Path(config).read_text(encoding="utf-8")) or {}
-        cfg = merge(cfg, _absolute(_numbers(new), Path.cwd() if isinstance(config, dict) else Path(config).resolve().parent))
+        new = (
+            config
+            if isinstance(config, dict)
+            else yaml.safe_load(Path(config).read_text(encoding="utf-8")) or {}
+        )
+        cfg = merge(
+            cfg,
+            _absolute(
+                _numbers(new), Path.cwd() if isinstance(config, dict) else Path(config).resolve().parent
+            ),
+        )
     cfg = merge(cfg, _absolute(settings or {}, Path.cwd()))
     if cfg["mode"] not in ("synthetic", "live"):
         raise InvalidDataError("mode must be synthetic or live.")
@@ -117,9 +167,17 @@ def prepare(name: str, workdir: str | Path, config: str | Path | dict[str, Any] 
     return dst
 
 
-def run(name: str, workdir: str | Path, config: str | Path | dict[str, Any] | None = None, settings: dict[str, Any] | None = None, cores: int | None = None, dry_run: bool = False,
-        extra: list[str] | None = None) -> Path:
-    """Run a workflow, or continue one that stopped. Steps that are complete are skipped. Returns the path of the report.
+def run(
+    name: str,
+    workdir: str | Path,
+    config: str | Path | dict[str, Any] | None = None,
+    settings: dict[str, Any] | None = None,
+    cores: int | None = None,
+    dry_run: bool = False,
+    extra: list[str] | None = None,
+) -> Path:
+    """Run a workflow, or continue one that stopped. Steps that are complete are skipped. Returns the path of
+    the report.
 
     ``extra`` passes options to Snakemake, such as ``["--executor", "slurm"]``.
     """
@@ -131,24 +189,59 @@ def run(name: str, workdir: str | Path, config: str | Path | dict[str, Any] | No
         import snakemake  # noqa: F401
     except ImportError as exc:
         raise ExternalToolError("Install the workflow extra: pip install 'achird-radio[workflows]'.") from exc
-    cmd = [sys.executable, "-m", "snakemake", "--snakefile", str(_folder(name) / "Snakefile"), "--directory", str(work), "--configfile", str(cfg), "--cores", str(cores or os.cpu_count() or 1),
-           "--rerun-incomplete", "--show-failed-logs", "--rerun-triggers", "mtime", "params", "input", *(["--dry-run"] if dry_run else []), *(extra or [])]
-    env = {**os.environ, "MPLBACKEND": "Agg", "PYTHONUTF8": "1"}  # UTF-8: the logs contain units and Greek letters, which the default on Windows cannot write
+    cmd = [
+        sys.executable,
+        "-m",
+        "snakemake",
+        "--snakefile",
+        str(_folder(name) / "Snakefile"),
+        "--directory",
+        str(work),
+        "--configfile",
+        str(cfg),
+        "--cores",
+        str(cores or os.cpu_count() or 1),
+        "--rerun-incomplete",
+        "--show-failed-logs",
+        "--rerun-triggers",
+        "mtime",
+        "params",
+        "input",
+        *(["--dry-run"] if dry_run else []),
+        *(extra or []),
+    ]
+    # UTF-8: the logs contain units and Greek letters, which the default on Windows cannot write
+    env = {
+        **os.environ,
+        "MPLBACKEND": "Agg",
+        "PYTHONUTF8": "1",
+    }
+    # a container that runs with a user number without a name; Snakemake asks for one
     try:
         getpass.getuser()
-    except (OSError, KeyError):  # a container that runs with a user number without a name; Snakemake asks for one
+    except (
+        OSError,
+        KeyError,
+    ):
         env["USER"] = "user"
-    done = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
+    done = subprocess.run(
+        cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace"
+    )
     (work / "logs").mkdir(exist_ok=True)
     (work / "logs" / "snakemake.log").write_text(done.stdout, encoding="utf-8")
     if done.returncode:
-        raise ExternalToolError(f"Workflow {name} stopped with status {done.returncode}. Full log: {work / 'logs' / 'snakemake.log'}\n{done.stdout[-3000:]}")
+        raise ExternalToolError(
+            f"Workflow {name} stopped with status {done.returncode}. Full log: "
+            f"{work / 'logs' / 'snakemake.log'}\n{done.stdout[-3000:]}"
+        )
     return work / "report.md"
 
 
 @dataclass
 class Check:
-    """One number with the range in which it is acceptable. ``value`` is None when the check could not run; ``note`` then gives the reason."""
+    """One number with the range in which it is acceptable. ``value`` is None when the check could not run;
+    ``note`` then gives the reason.
+    """
 
     name: str
     value: float | None
@@ -162,10 +255,20 @@ class Check:
 
     @property
     def passed(self) -> bool:
-        return bool(self.value is not None and np.isfinite(self.value) and self.low <= self.value <= self.high)
+        return bool(
+            self.value is not None and np.isfinite(self.value) and self.low <= self.value <= self.high
+        )
 
     def to_dict(self) -> dict[str, Any]:
-        return {"name": self.name, "value": self.value, "low": self.low, "high": self.high, "ran": self.ran, "passed": self.passed, "note": self.note}
+        return {
+            "name": self.name,
+            "value": self.value,
+            "low": self.low,
+            "high": self.high,
+            "ran": self.ran,
+            "passed": self.passed,
+            "note": self.note,
+        }
 
 
 @dataclass
@@ -193,7 +296,9 @@ class Report:
 
     @property
     def status(self) -> str:
-        """``failed`` when a check failed, ``incomplete`` when one could not run or there are none, otherwise ``passed``."""
+        """``failed`` when a check failed, ``incomplete`` when one could not run or there are none,
+        otherwise ``passed``.
+        """
         if any(c.ran and not c.passed for c in self.checks):
             return "failed"
         return "passed" if self.checks and all(c.ran for c in self.checks) else "incomplete"
@@ -202,16 +307,44 @@ class Report:
         work = Path(work)
         L = [f"# {self.title}", ""]
         if self.synthetic:
-            L += ["**SYNTHETIC DATA. Nothing in this report describes a real object.** The input was simulated, so the results can be compared with the truth.", ""]
+            L += [
+                (
+                    "**SYNTHETIC DATA. Nothing in this report describes a real object.** The input was "
+                    "simulated, so the results can be compared with the truth."
+                ),
+                "",
+            ]
         L += ["| Result | Value |", "|---|---|", *[f"| {a} | {b} |" for a, b in self.results], ""]
         L += ["## Checks", ""]
         if self.status == "incomplete":
-            L += ["**These results are not fully checked.** " + ("A check that could not run is marked below, with the reason." if self.checks else "No check ran."), ""]
+            L += [
+                "**These results are not fully checked.** "
+                + (
+                    "A check that could not run is marked below, with the reason."
+                    if self.checks
+                    else "No check ran."
+                ),
+                "",
+            ]
         if not self.synthetic:
-            L += ["The true values are unknown for real data. The checks look for known problems, and cannot show that a result is right.", ""]
+            L += [
+                (
+                    "The true values are unknown for real data. The checks look for known problems, and "
+                    "cannot show that a result is right."
+                ),
+                "",
+            ]
         if self.checks:
             L += ["| Check | Value | Accepted range | Result |", "|---|---|---|---|"]
-            L += [f"| {c.name} | {c.value:.4g} | {c.low:.3g} to {c.high:.3g} | {'pass' if c.passed else '**FAIL**'} |" if c.value is not None else f"| {c.name} | | | **NOT RUN** |" for c in self.checks]
+            L += [
+                (
+                    f"| {c.name} | {c.value:.4g} | {c.low:.3g} to {c.high:.3g} | "
+                    f"{'pass' if c.passed else '**FAIL**'} |"
+                )
+                if c.value is not None
+                else f"| {c.name} | | | **NOT RUN** |"
+                for c in self.checks
+            ]
             L += [""] + [f"- {c.name}: {c.note}" for c in self.checks if c.note] + [""]
         for f, cap in self.figures:
             L += [f"![{cap}]({f})", "", f"*{cap}*", ""]
@@ -220,10 +353,36 @@ class Report:
         steps = []
         for p in sorted(work.glob("**/*.run.json"), key=lambda p: p.stat().st_mtime):
             d = json.loads(p.read_text(encoding="utf-8"))
-            steps.append(f"| {d['step']} | {d['seconds']:.1f} | [{p.name}]({p.relative_to(work).as_posix()}) |")
-        L += ["## Steps", "", "Each record lists parameters, input and output checksums, tool commands and software versions.", "", "| Step | Seconds | Record |", "|---|---|---|", *steps, ""]
-        (work / "summary.json").write_text(json.dumps(json_safe({"title": self.title, "data_kind": "SYNTHETIC" if self.synthetic else "OBSERVATION", "results": self.data, "checks": [c.to_dict() for c in self.checks],
-                                                                  "status": self.status, "passed": self.status == "passed"}), indent=2) + "\n", encoding="utf-8")
+            steps.append(
+                f"| {d['step']} | {d['seconds']:.1f} | [{p.name}]({p.relative_to(work).as_posix()}) |"
+            )
+        L += [
+            "## Steps",
+            "",
+            "Each record lists parameters, input and output checksums, tool commands and software versions.",
+            "",
+            "| Step | Seconds | Record |",
+            "|---|---|---|",
+            *steps,
+            "",
+        ]
+        (work / "summary.json").write_text(
+            json.dumps(
+                json_safe(
+                    {
+                        "title": self.title,
+                        "data_kind": "SYNTHETIC" if self.synthetic else "OBSERVATION",
+                        "results": self.data,
+                        "checks": [c.to_dict() for c in self.checks],
+                        "status": self.status,
+                        "passed": self.status == "passed",
+                    }
+                ),
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
         out = work / "report.md"
         out.write_text("\n".join(L), encoding="utf-8")
         return out

@@ -34,7 +34,10 @@ class SyntheticAdapter(ObservatoryAdapter):
     name = "synthetic"
     observatory = "Synthetic (ACHIRD test data)"
     status = ImplementationStatus.FULLY_IMPLEMENTED
-    supported_products = "ACHIRD synthetic FITS (images, light curves, spectra, cubes) and legacy NGRST/Recover/ArtifactLens NPZ scenes."
+    supported_products = (
+        "ACHIRD synthetic FITS (images, light curves, spectra, cubes) and legacy "
+        "NGRST/Recover/ArtifactLens NPZ scenes."
+    )
     limitations = ("Synthetic data test software behaviour only; results are never observations.",)
 
     def identify(self, path: Path) -> float:
@@ -62,21 +65,39 @@ class SyntheticAdapter(ObservatoryAdapter):
                 sci = fc.find_hdu(hdul, "SCI") or fc.first_image_hdu(hdul, 2)
                 psf = fc.as_float(sci.header.get("PSF_FWHM"))
                 return build_image_observation(
-                    path, sha256=sha, nbytes=nbytes, science_hdu=sci, adapter=self, observatory=observatory,
-                    primary=hdul[0].header, err_hdu=fc.find_hdu(hdul, "ERR"), err_type="STDDEV",
-                    dq_hdu=fc.find_hdu(hdul, "DQ"), dq_dictionary=synthetic_dq_dictionary(), synthetic=True,
+                    path,
+                    sha256=sha,
+                    nbytes=nbytes,
+                    science_hdu=sci,
+                    adapter=self,
+                    observatory=observatory,
+                    primary=hdul[0].header,
+                    err_hdu=fc.find_hdu(hdul, "ERR"),
+                    err_type="STDDEV",
+                    dq_hdu=fc.find_hdu(hdul, "DQ"),
+                    dq_dictionary=synthetic_dq_dictionary(),
+                    synthetic=True,
                     instrument=fc.first([hdul[0].header], "INSTRUME"),
                     filter_name=fc.first([hdul[0].header], "FILTER"),
                     observation_id=fc.first([hdul[0].header], "OBS_ID"),
-                    product_level="SYNTHETIC", product_type="SYNTHETIC_IMAGE",
-                    psf_fwhm_arcsec=SourcedValue(psf, "synthetic generator header PSF_FWHM") if psf else SourcedValue(None),
+                    product_level="SYNTHETIC",
+                    product_type="SYNTHETIC_IMAGE",
+                    psf_fwhm_arcsec=SourcedValue(psf, "synthetic generator header PSF_FWHM")
+                    if psf
+                    else SourcedValue(None),
                 )
         if kind == "lightcurve":
             from achird.adapters.tess import read_lightcurve_fits
             from achird.core.dq import tess_quality_dictionary
 
-            return read_lightcurve_fits(path, self, observatory, options.get("flux_column"), synthetic=True,
-                                        quality_dictionary=tess_quality_dictionary())
+            return read_lightcurve_fits(
+                path,
+                self,
+                observatory,
+                options.get("flux_column"),
+                synthetic=True,
+                quality_dictionary=tess_quality_dictionary(),
+            )
         if kind == "spectrum":
             from achird.adapters.eso import read_sdp_spectrum
 
@@ -111,14 +132,28 @@ class SyntheticAdapter(ObservatoryAdapter):
         if dq is not None and (dq.dtype.kind not in "ui" or (dq.dtype.kind == "i" and np.any(dq < 0))):
             dq = None
         obs = Observation(
-            science=science, observatory="Synthetic (legacy NPZ)", data_kind=DataKind.SYNTHETIC,
+            science=science,
+            observatory="Synthetic (legacy NPZ)",
+            data_kind=DataKind.SYNTHETIC,
             data_kind_note=f"Legacy {layout} synthetic NPZ scene. Not a telescope observation.",
-            provenance=ProvenanceRecord(str(path.resolve()), path.name, sha, nbytes, self.name, self.version,
-                                        reader="numpy.load", notes=[f"layout={layout}"]),
-            uncertainty=err, uncertainty_type="STDDEV" if err is not None else None,
-            dq=None if dq is None else dq.astype(np.uint32), dq_dictionary=None,
-            unit=None, unit_note="Legacy synthetic scene in dimensionless generator units.",
-            product_level="SYNTHETIC", product_type=f"LEGACY_NPZ_{layout}",
+            provenance=ProvenanceRecord(
+                str(path.resolve()),
+                path.name,
+                sha,
+                nbytes,
+                self.name,
+                self.version,
+                reader="numpy.load",
+                notes=[f"layout={layout}"],
+            ),
+            uncertainty=err,
+            uncertainty_type="STDDEV" if err is not None else None,
+            dq=None if dq is None else dq.astype(np.uint32),
+            dq_dictionary=None,
+            unit=None,
+            unit_note="Legacy synthetic scene in dimensionless generator units.",
+            product_level="SYNTHETIC",
+            product_type=f"LEGACY_NPZ_{layout}",
         )
         obs.issues = validate_observation(obs)
         return obs

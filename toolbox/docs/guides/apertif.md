@@ -6,6 +6,7 @@ Apertif observed with 40 beams at once at 1.4 GHz with the Westerbork telescope,
 
 ```python
 from achird_radio.data_access import apertif
+
 t = apertif.products("continuum", target=(35.0, 42.3), radius_deg=0.5)
 ```
 
@@ -31,6 +32,7 @@ Mosaics and catalogues of the Boötes field, ELAIS-N1 and the Lockman Hole are i
 
 ```python
 from achird_radio.data_access import astron_vo
+
 apertif_sources = astron_vo.catalog("apertif_bootes", (218.0, 34.5), 1.0)
 lofar_sources = astron_vo.catalog("lotss_dr3", (218.0, 34.5), 1.0)
 ```
@@ -47,7 +49,7 @@ Find the files of a pointing with an FRB:
 
 ```python
 files = apertif.frb_files("20190709A", beam=10, tied_array_beam=0)
-apertif.download(files, "frb")          # 30 MB per file
+apertif.download(files, "frb")  # 30 MB per file
 ```
 
 A pointing has 480 files, and the table does not say which beam holds the burst. For FRB 20190709A the `ra` column seems to hold the *hour angle* instead of the right ascension: it says 345 to 349°, while the burst lies at 24.8°, which was at an hour angle of 347.4° then. It was a drift scan. Work out the beam from the position, arrival time and dispersion measure in Table 6 of the [release paper](https://arxiv.org/abs/2205.12362); this gives beams 10, 11, 17 and 18, and a time of 767 s in the file at the top of the band. We could not check this against the data, because the download server was not reachable from the development machine.

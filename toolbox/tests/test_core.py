@@ -85,7 +85,7 @@ def test_convolution_conserves_flux_and_common_beam_contains_inputs():
     img = np.zeros((128, 128))
     k = gaussian_kernel(b.covariance(), w)
     h = k.shape[0] // 2
-    img[64 - h:64 + h + 1, 64 - h:64 + h + 1] = k  # 1 Jy point source
+    img[64 - h : 64 + h + 1, 64 - h : 64 + h + 1] = k  # 1 Jy point source
     im = RadioImage(img, w, fits.Header(), b, np.array([144e6]))
     out = convolve_to_beam(im, Beam(10, 9, 70))
     assert out.data.sum() / out.pixels_per_beam == pytest.approx(img.sum() / im.pixels_per_beam, rel=1e-3)
@@ -100,13 +100,26 @@ def test_convolution_conserves_flux_and_common_beam_contains_inputs():
 def test_image_round_trip_keeps_beam_frequency_and_degenerate_axes(tmp_path):
     w = make_wcs(150, 40, (40, 30), 1.5)
     f = 1.4e9 + 1e6 * np.arange(5)
-    cube = RadioImage(np.random.default_rng(0).normal(size=(5, 30, 40)).astype("f4"), w, fits.Header(), Beam(6, 5, 20), f)
+    cube = RadioImage(
+        np.random.default_rng(0).normal(size=(5, 30, 40)).astype("f4"), w, fits.Header(), Beam(6, 5, 20), f
+    )
     r = read_image(cube.write(tmp_path / "c.fits"))
     assert r.is_cube and np.array_equal(r.data, cube.data)
     assert np.allclose(r.freq, f, rtol=1e-12)
     assert (r.beam.maj, r.beam.min, r.beam.pa) == pytest.approx((6, 5, 20))
     h = w.to_header()
-    h.update({"CTYPE3": "STOKES", "CRVAL3": 1.0, "CRPIX3": 1.0, "CDELT3": 1.0, "CTYPE4": "FREQ", "CRVAL4": 150e6, "CRPIX4": 1.0, "CDELT4": 1e6})
+    h.update(
+        {
+            "CTYPE3": "STOKES",
+            "CRVAL3": 1.0,
+            "CRPIX3": 1.0,
+            "CDELT3": 1.0,
+            "CTYPE4": "FREQ",
+            "CRVAL4": 150e6,
+            "CRPIX4": 1.0,
+            "CDELT4": 1e6,
+        }
+    )
     d = np.stack([np.full((30, 40), v, "f4") for v in (1, 2)])[None]
     fits.writeto(tmp_path / "s.fits", d, h)
     assert read_image(tmp_path / "s.fits", stokes="Q").data[0, 0] == 2
@@ -155,7 +168,9 @@ def test_runner_reports_failures_with_output(tmp_path):
 def test_container_commands_mount_only_what_is_needed(tmp_path):
     (tmp_path / "sub").mkdir()
     cmd = ToolRunner("docker", "img").wrap(["wsclean", "a; rm -rf /"], tmp_path, [tmp_path / "sub"])
-    assert cmd.count("--volume") == 1 and cmd[-1] == "a; rm -rf /" and cmd[cmd.index("--network") + 1] == "none"
+    assert (
+        cmd.count("--volume") == 1 and cmd[-1] == "a; rm -rf /" and cmd[cmd.index("--network") + 1] == "none"
+    )
     with pytest.raises(ExternalToolError):
         import os
 
@@ -172,7 +187,12 @@ def test_run_record_is_written_on_failure(tmp_path):
         rec.add_input(tmp_path / "in.txt")
         raise ValueError("bad")
     d = json.loads((tmp_path / "step.run.json").read_text(encoding="utf-8"))
-    assert d["status"] == "FAILED" and "bad" in d["error"] and d["data_kind"] == "SYNTHETIC" and len(d["inputs"][0]["sha256"]) == 64
+    assert (
+        d["status"] == "FAILED"
+        and "bad" in d["error"]
+        and d["data_kind"] == "SYNTHETIC"
+        and len(d["inputs"][0]["sha256"]) == 64
+    )
 
 
 def test_streamed_cube_and_beam_table(tmp_path):
@@ -184,7 +204,13 @@ def test_streamed_cube_and_beam_table(tmp_path):
     c.write(tmp_path / "a.fits")
     write_planes(tmp_path / "b.fits", c, iter(c.data))
     x, y = read_image(tmp_path / "a.fits"), read_image(tmp_path / "b.fits")
-    assert np.array_equal(x.data, y.data) and np.array_equal(x.freq, y.freq) and y.beam == b and y.synthetic and str(x.wcs) == str(y.wcs)
+    assert (
+        np.array_equal(x.data, y.data)
+        and np.array_equal(x.freq, y.freq)
+        and y.beam == b
+        and y.synthetic
+        and str(x.wcs) == str(y.wcs)
+    )
     with pytest.raises(InvalidDataError, match="planes were given"):
         write_planes(tmp_path / "c.fits", c, iter(c.data[:3]))
     assert not (tmp_path / "c.fits").exists() and not (tmp_path / "c.fits.part").exists()
@@ -215,8 +241,20 @@ def test_reads_dysco_compressed_measurement_sets(tmp_path):
     with tables.table(str(tmp_path / "b.ms"), readonly=False, ack=False) as t:
         d = t.getcol("DATA")
         t.removecols("DATA")
-        spec = {"dataBitCount": 10, "weightBitCount": 12, "distribution": "TruncatedGaussian", "normalization": "AF", "distributionTruncation": 2.5, "studentTNu": 0.0}
-        t.addcols(tables.maketabdesc([tables.makearrcoldesc("DATA", 0j, shape=list(d.shape[1:]), valuetype="complex", options=5)]), {"TYPE": "DyscoStMan", "NAME": "DyscoData", "SPEC": spec})
+        spec = {
+            "dataBitCount": 10,
+            "weightBitCount": 12,
+            "distribution": "TruncatedGaussian",
+            "normalization": "AF",
+            "distributionTruncation": 2.5,
+            "studentTNu": 0.0,
+        }
+        t.addcols(
+            tables.maketabdesc(
+                [tables.makearrcoldesc("DATA", 0j, shape=list(d.shape[1:]), valuetype="complex", options=5)]
+            ),
+            {"TYPE": "DyscoStMan", "NAME": "DyscoData", "SPEC": spec},
+        )
         t.putcol("DATA", d)
         assert t.getdminfo("DATA")["TYPE"] == "DyscoStMan"
     a, b = (np.concatenate([x.vis for x in ms.iter_blocks(tmp_path / f"{n}.ms")]) for n in "ab")
@@ -228,8 +266,13 @@ def test_windows_paths_in_the_container():
     from achird_radio.core import external as X
 
     assert X.container_path("C:\\Users\\A B\\x") == "/c/Users/A B/x" and X.container_path("D:\\") == "/d"
-    for given, inside in (("msin=C:\\d\\a.ms", "msin=/c/d/a.ms"), ("[C:\\a\\b.ms,D:/c d/e.ms]", "[/c/a/b.ms,/d/c d/e.ms]"), ("https://a.b/c", "https://a.b/c"),
-                          ("-temp-dir", "-temp-dir"), ("polygon:1", "polygon:1")):
+    for given, inside in (
+        ("msin=C:\\d\\a.ms", "msin=/c/d/a.ms"),
+        ("[C:\\a\\b.ms,D:/c d/e.ms]", "[/c/a/b.ms,/d/c d/e.ms]"),
+        ("https://a.b/c", "https://a.b/c"),
+        ("-temp-dir", "-temp-dir"),
+        ("polygon:1", "polygon:1"),
+    ):
         assert X.container_argument(given) == inside
     with pytest.raises(ExternalToolError, match="network folder"):
         X.container_path("\\\\server\\share\\x")
@@ -244,16 +287,32 @@ def test_container_runs_a_toolbox_command(tmp_path, monkeypatch, capsys):
     seen = []
     monkeypatch.setattr(subprocess, "call", lambda cmd: seen.extend(cmd) or 3)
     monkeypatch.delenv("ACHIRD_RADIO_CONTAINER", raising=False)
-    assert cli.main(["container", "doctor"]) == 1 and "Set ACHIRD_RADIO_CONTAINER" in capsys.readouterr().err and not seen
+    assert (
+        cli.main(["container", "doctor"]) == 1
+        and "Set ACHIRD_RADIO_CONTAINER" in capsys.readouterr().err
+        and not seen
+    )
     monkeypatch.setenv("ACHIRD_RADIO_CONTAINER", "docker:achird-radio:9.9")
     monkeypatch.setenv("MAST_API_TOKEN", "secret")
     monkeypatch.chdir(tmp_path)
     (tmp_path / "elsewhere").mkdir()
-    assert cli.main(["container", "workflow", "run", "x", "-w", "runs/a", "-c", str(tmp_path / "elsewhere")]) == 3
-    assert seen[seen.index("docker:achird-radio:9.9".partition(":")[2]) + 1:][:6] == ["achird-radio", "workflow", "run", "x", "-w", "runs/a"]
+    assert (
+        cli.main(["container", "workflow", "run", "x", "-w", "runs/a", "-c", str(tmp_path / "elsewhere")])
+        == 3
+    )
+    assert seen[seen.index("docker:achird-radio:9.9".partition(":")[2]) + 1 :][:6] == [
+        "achird-radio",
+        "workflow",
+        "run",
+        "x",
+        "-w",
+        "runs/a",
+    ]
     # the shared candidate database lies outside the current folder, and has to be there in the container too
     db = Path(os.environ["ACHIRD_DB"]).resolve()
-    assert f"ACHIRD_DB={container_path(str(db)) if os.name == 'nt' else db}" in seen and any(x.startswith(f"{db.parent}:") for x in seen)
+    assert f"ACHIRD_DB={container_path(str(db)) if os.name == 'nt' else db}" in seen and any(
+        x.startswith(f"{db.parent}:") for x in seen
+    )
     assert "none" not in seen and "MAST_API_TOKEN" in seen and "secret" not in " ".join(seen)
 
 
@@ -261,11 +320,17 @@ def test_missing_packages_come_with_advice_that_works(monkeypatch):
     from achird_radio.core import errors as X
 
     monkeypatch.setattr(X.sys, "platform", "win32")
-    assert "achird radio container" in str(X.MissingDependency("casacore", "ms")) and "achird radio container" in str(X.MissingDependency("bdsf", "finding"))
-    assert "under Linux" in str(X.MissingDependency("casatools", "casa")) and "[stats]" in str(X.MissingDependency("emcee", "stats"))
+    assert "achird radio container" in str(
+        X.MissingDependency("casacore", "ms")
+    ) and "achird radio container" in str(X.MissingDependency("bdsf", "finding"))
+    assert "under Linux" in str(X.MissingDependency("casatools", "casa")) and "[stats]" in str(
+        X.MissingDependency("emcee", "stats")
+    )
     monkeypatch.setattr(X.sys, "platform", "linux")
     monkeypatch.setattr(X.platform, "machine", lambda: "x86_64")
-    assert "[ms]" in str(X.MissingDependency("casacore", "ms")) and "[finding]" in str(X.MissingDependency("bdsf", "finding"))
+    assert "[ms]" in str(X.MissingDependency("casacore", "ms")) and "[finding]" in str(
+        X.MissingDependency("bdsf", "finding")
+    )
 
 
 def test_old_name_of_the_toolbox_still_works(tmp_path, monkeypatch):

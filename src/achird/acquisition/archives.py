@@ -45,27 +45,87 @@ class ArchiveInfo:
     note: str = ""
 
 
-ARCHIVES = {a.key: a for a in (
-    ArchiveInfo("mast", "MAST (STScI)", "astroquery.mast", "https://mast.stsci.edu", "IMPLEMENTED",
-                "Roman, JWST, HST, TESS, Kepler/K2, GALEX, Pan-STARRS images."),
-    ArchiveInfo("eso", "ESO Science Archive", "obscore_tap", "https://archive.eso.org/tap_obs", "EXPERIMENTAL",
-                "Phase 3 science products (SDP spectra, images, cubes)."),
-    ArchiveInfo("alma", "ALMA Science Archive", "obscore_tap", "https://almascience.org/tap", "EXPERIMENTAL",
-                "access_url points to DataLink; products are delivered as tar files of FITS images/cubes."),
-    ArchiveInfo("cadc", "CADC", "obscore_tap", "https://ws.cadc-ccda.hia-iha.nrc-cnrc.gc.ca/argus", "EXPERIMENTAL",
-                "CFHT, JCMT, Gemini, HST mirror and more."),
-    ArchiveInfo("irsa", "IRSA", "obscore_tap", "https://irsa.ipac.caltech.edu/TAP", "EXPERIMENTAL",
-                "Spitzer, WISE, 2MASS, ZTF image metadata."),
-    ArchiveInfo("heasarc", "HEASARC", "obscore_tap", "https://heasarc.gsfc.nasa.gov/xamin/vo/tap", "EXPERIMENTAL",
-                "High-energy missions."),
-    ArchiveInfo("euclid", "ESA Euclid Archive", "obscore_tap", "https://eas.esac.esa.int/tap-server/tap", "EXPERIMENTAL",
-                "Public data releases (Q1 onwards). Table names differ between releases."),
-    ArchiveInfo("rubin", "Rubin Science Platform", "rsp", "https://data.lsst.cloud", "PLANNED",
-                "Requires a Rubin data-rights account and token (RUBIN_RSP_TOKEN)."),
-)}
+ARCHIVES = {
+    a.key: a
+    for a in (
+        ArchiveInfo(
+            "mast",
+            "MAST (STScI)",
+            "astroquery.mast",
+            "https://mast.stsci.edu",
+            "IMPLEMENTED",
+            "Roman, JWST, HST, TESS, Kepler/K2, GALEX, Pan-STARRS images.",
+        ),
+        ArchiveInfo(
+            "eso",
+            "ESO Science Archive",
+            "obscore_tap",
+            "https://archive.eso.org/tap_obs",
+            "EXPERIMENTAL",
+            "Phase 3 science products (SDP spectra, images, cubes).",
+        ),
+        ArchiveInfo(
+            "alma",
+            "ALMA Science Archive",
+            "obscore_tap",
+            "https://almascience.org/tap",
+            "EXPERIMENTAL",
+            "access_url points to DataLink; products are delivered as tar files of FITS images/cubes.",
+        ),
+        ArchiveInfo(
+            "cadc",
+            "CADC",
+            "obscore_tap",
+            "https://ws.cadc-ccda.hia-iha.nrc-cnrc.gc.ca/argus",
+            "EXPERIMENTAL",
+            "CFHT, JCMT, Gemini, HST mirror and more.",
+        ),
+        ArchiveInfo(
+            "irsa",
+            "IRSA",
+            "obscore_tap",
+            "https://irsa.ipac.caltech.edu/TAP",
+            "EXPERIMENTAL",
+            "Spitzer, WISE, 2MASS, ZTF image metadata.",
+        ),
+        ArchiveInfo(
+            "heasarc",
+            "HEASARC",
+            "obscore_tap",
+            "https://heasarc.gsfc.nasa.gov/xamin/vo/tap",
+            "EXPERIMENTAL",
+            "High-energy missions.",
+        ),
+        ArchiveInfo(
+            "euclid",
+            "ESA Euclid Archive",
+            "obscore_tap",
+            "https://eas.esac.esa.int/tap-server/tap",
+            "EXPERIMENTAL",
+            "Public data releases (Q1 onwards). Table names differ between releases.",
+        ),
+        ArchiveInfo(
+            "rubin",
+            "Rubin Science Platform",
+            "rsp",
+            "https://data.lsst.cloud",
+            "PLANNED",
+            "Requires a Rubin data-rights account and token (RUBIN_RSP_TOKEN).",
+        ),
+    )
+}
 
-MISSION_COLLECTIONS = {"roman": "Roman", "jwst": "JWST", "hst": "HST", "hubble": "HST", "tess": "TESS",
-                       "kepler": "Kepler", "k2": "K2", "galex": "GALEX", "ps1": "PS1"}
+MISSION_COLLECTIONS = {
+    "roman": "Roman",
+    "jwst": "JWST",
+    "hst": "HST",
+    "hubble": "HST",
+    "tess": "TESS",
+    "kepler": "Kepler",
+    "k2": "K2",
+    "galex": "GALEX",
+    "ps1": "PS1",
+}
 
 
 def _mast():
@@ -76,17 +136,28 @@ def _mast():
     return Observations
 
 
-def mast_search(ra: float, dec: float, radius_arcmin: float = 2.0, missions=("JWST", "HST"),
-                product_type: str | None = "image", calib_level=(2, 3), science_only: bool = True,
-                max_results: int = 500, observations=None) -> pd.DataFrame:
+def mast_search(
+    ra: float,
+    dec: float,
+    radius_arcmin: float = 2.0,
+    missions=("JWST", "HST"),
+    product_type: str | None = "image",
+    calib_level=(2, 3),
+    science_only: bool = True,
+    max_results: int = 500,
+    observations=None,
+) -> pd.DataFrame:
     """Observations at a position. ``observations`` lets tests inject a fake ``Observations`` class."""
     from astropy import units as u
     from astropy.coordinates import SkyCoord
 
     obs_api = observations or _mast()
     collections = [MISSION_COLLECTIONS.get(m.lower(), m) for m in missions]
-    crit: dict[str, Any] = {"coordinates": SkyCoord(ra, dec, unit="deg"), "radius": radius_arcmin * u.arcmin,
-                            "obs_collection": collections}
+    crit: dict[str, Any] = {
+        "coordinates": SkyCoord(ra, dec, unit="deg"),
+        "radius": radius_arcmin * u.arcmin,
+        "obs_collection": collections,
+    }
     if product_type:
         crit["dataproduct_type"] = [product_type]
     if calib_level:
@@ -98,17 +169,38 @@ def mast_search(ra: float, dec: float, radius_arcmin: float = 2.0, missions=("JW
     if len(df) > max_results:
         logger.warning("%d observations found; keeping the first %d.", len(df), max_results)
         df = df.head(max_results)
-    keep = [c for c in ("obsid", "obs_collection", "instrument_name", "filters", "target_name", "s_ra", "s_dec",
-                        "t_min", "t_exptime", "calib_level", "dataproduct_type", "obs_id", "dataRights", "proposal_id")
-            if c in df]
+    keep = [
+        c
+        for c in (
+            "obsid",
+            "obs_collection",
+            "instrument_name",
+            "filters",
+            "target_name",
+            "s_ra",
+            "s_dec",
+            "t_min",
+            "t_exptime",
+            "calib_level",
+            "dataproduct_type",
+            "obs_id",
+            "dataRights",
+            "proposal_id",
+        )
+        if c in df
+    ]
     out = df[keep].copy()
     if "dataRights" in out:
         out["public"] = out["dataRights"].astype(str).str.upper().eq("PUBLIC")
     return out
 
 
-def mast_products(obsids, product_subgroups=("CAL", "I2D", "CRF", "FLT", "FLC", "DRZ", "DRC", "LC", "TP", "X1D", "S3D"),
-                  science_only: bool = True, observations=None) -> pd.DataFrame:
+def mast_products(
+    obsids,
+    product_subgroups=("CAL", "I2D", "CRF", "FLT", "FLC", "DRZ", "DRC", "LC", "TP", "X1D", "S3D"),
+    science_only: bool = True,
+    observations=None,
+) -> pd.DataFrame:
     """Downloadable science products for MAST observation IDs, with download URLs."""
     obs_api = observations or _mast()
     products = obs_api.get_product_list([str(o) for o in obsids])
@@ -125,23 +217,53 @@ def mast_products(obsids, product_subgroups=("CAL", "I2D", "CRF", "FLT", "FLC", 
     df["download_url"] = MAST_DOWNLOAD + df["dataURI"].astype(str)
     if "dataRights" in df:
         df["public"] = df["dataRights"].astype(str).str.upper().eq("PUBLIC")
-    keep = [c for c in ("obsID", "obs_id", "productFilename", "productSubGroupDescription", "calib_level", "size",
-                        "dataRights", "public", "dataURI", "download_url", "description") if c in df]
+    keep = [
+        c
+        for c in (
+            "obsID",
+            "obs_id",
+            "productFilename",
+            "productSubGroupDescription",
+            "calib_level",
+            "size",
+            "dataRights",
+            "public",
+            "dataURI",
+            "download_url",
+            "description",
+        )
+        if c in df
+    ]
     return df[keep]
 
 
-def obscore_search(archive: str, ra: float, dec: float, radius_deg: float = 0.05,
-                   dataproduct_type: str | None = None, calib_level_min: int | None = 2,
-                   extra_where: str | None = None, maxrec: int = 500, tap_service=None) -> pd.DataFrame:
+def obscore_search(
+    archive: str,
+    ra: float,
+    dec: float,
+    radius_deg: float = 0.05,
+    dataproduct_type: str | None = None,
+    calib_level_min: int | None = 2,
+    extra_where: str | None = None,
+    maxrec: int = 500,
+    tap_service=None,
+) -> pd.DataFrame:
     """Cone search of an IVOA ObsCore table (ESO, ALMA, CADC, IRSA, HEASARC, Euclid)."""
     info = ARCHIVES.get(archive)
     if info is None or info.method != "obscore_tap":
-        raise ArchiveError(f"{archive!r} has no ObsCore TAP service in ACHIRD; known: "
-                           f"{[k for k, a in ARCHIVES.items() if a.method == 'obscore_tap']}")
+        raise ArchiveError(
+            f"{archive!r} has no ObsCore TAP service in ACHIRD; known: "
+            f"{[k for k, a in ARCHIVES.items() if a.method == 'obscore_tap']}"
+        )
     for name, value in (("ra", ra), ("dec", dec), ("radius_deg", radius_deg)):
         if not isinstance(value, (int, float)):
             raise ArchiveError(f"{name} must be a number.")
-    where = [f"CONTAINS(POINT('ICRS', s_ra, s_dec), CIRCLE('ICRS', {float(ra)}, {float(dec)}, {float(radius_deg)})) = 1"]
+    where = [
+        (
+            f"CONTAINS(POINT('ICRS', s_ra, s_dec), CIRCLE('ICRS', {float(ra)}, {float(dec)}, "
+            f"{float(radius_deg)})) = 1"
+        )
+    ]
     if dataproduct_type:
         if not dataproduct_type.isalnum():
             raise ArchiveError("dataproduct_type must be alphanumeric.")
@@ -161,10 +283,31 @@ def obscore_search(archive: str, ra: float, dec: float, radius_deg: float = 0.05
     result = tap_service.search(query, maxrec=maxrec)
     table = result.to_table() if hasattr(result, "to_table") else result
     df = table.to_pandas() if hasattr(table, "to_pandas") else pd.DataFrame(table)
-    keep = [c for c in ("obs_id", "obs_collection", "facility_name", "instrument_name", "dataproduct_type",
-                        "calib_level", "target_name", "s_ra", "s_dec", "t_min", "t_exptime", "em_min", "em_max",
-                        "access_url", "access_format", "access_estsize", "obs_publisher_did", "data_rights",
-                        "obs_release_date") if c in df]
+    keep = [
+        c
+        for c in (
+            "obs_id",
+            "obs_collection",
+            "facility_name",
+            "instrument_name",
+            "dataproduct_type",
+            "calib_level",
+            "target_name",
+            "s_ra",
+            "s_dec",
+            "t_min",
+            "t_exptime",
+            "em_min",
+            "em_max",
+            "access_url",
+            "access_format",
+            "access_estsize",
+            "obs_publisher_did",
+            "data_rights",
+            "obs_release_date",
+        )
+        if c in df
+    ]
     out = df[keep].copy()
     out.attrs["query"] = query
     out.attrs["service"] = info.url

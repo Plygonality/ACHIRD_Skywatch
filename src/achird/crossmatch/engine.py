@@ -80,7 +80,9 @@ def normalise_table(table: Any, spec: CatalogSpec) -> pd.DataFrame:
         return pd.DataFrame(columns=["ra", "dec", "err_arcsec", "pos_err_source", "pmra", "pmdec", "cat_id"])
     rc, dc = _first(df, spec.ra_cols), _first(df, spec.dec_cols)
     if rc is None or dc is None:
-        raise KeyError(f"{spec.name}: no RA/Dec column among {spec.ra_cols}/{spec.dec_cols}; got {list(df.columns)[:20]}")
+        raise KeyError(
+            f"{spec.name}: no RA/Dec column among {spec.ra_cols}/{spec.dec_cols}; got {list(df.columns)[:20]}"
+        )
     out = pd.DataFrame({"ra": _to_deg(df[rc].to_numpy(), True), "dec": _to_deg(df[dc].to_numpy(), False)})
     scale = 1e-3 if spec.err_unit == "mas" else 1.0
     errs = [df[c].to_numpy(dtype=float) * scale for group in spec.err_cols if (c := _first(df, group))]
@@ -99,7 +101,9 @@ def normalise_table(table: Any, spec: CatalogSpec) -> pd.DataFrame:
         out["pmra"] = np.nan
         out["pmdec"] = np.nan
     ic = _first(df, spec.id_cols)
-    out["cat_id"] = df[ic].astype(str).str.strip().to_numpy() if ic else [f"{spec.key}:{i}" for i in range(len(df))]
+    out["cat_id"] = (
+        df[ic].astype(str).str.strip().to_numpy() if ic else [f"{spec.key}:{i}" for i in range(len(df))]
+    )
     for m in spec.mag_cols:
         if m in df.columns:
             out[f"mag:{m}"] = pd.to_numeric(df[m], errors="coerce").to_numpy(float)
@@ -138,38 +142,76 @@ def _sep_arcsec(ra1, dec1, ra2, dec2):
     return np.degrees(2 * np.arcsin(np.sqrt(np.clip(s, 0, 1)))) * 3600.0
 
 
-def match_candidate(ra: float, dec: float, err_arcsec: float | None, cat: pd.DataFrame, spec: CatalogSpec,
-                    obs_epoch: float | None = None, settings: MatchSettings | None = None,
-                    field_radius_arcsec: float | None = None) -> tuple[dict, pd.DataFrame]:
+def match_candidate(
+    ra: float,
+    dec: float,
+    err_arcsec: float | None,
+    cat: pd.DataFrame,
+    spec: CatalogSpec,
+    obs_epoch: float | None = None,
+    settings: MatchSettings | None = None,
+    field_radius_arcsec: float | None = None,
+) -> tuple[dict, pd.DataFrame]:
     """Match one position against a normalised field table.
 
     Returns the summary row and a frame of every catalogue source inside the radius.
     """
     settings = settings or MatchSettings()
-    row: dict[str, Any] = {"catalog": spec.key, "catalog_name": spec.name, "regime": spec.regime,
-                           "citation": spec.citation}
+    row: dict[str, Any] = {
+        "catalog": spec.key,
+        "catalog_name": spec.name,
+        "regime": spec.regime,
+        "citation": spec.citation,
+    }
     if not (np.isfinite(ra) and np.isfinite(dec)):
-        row.update(status=MatchStatus.NO_COORDINATES.value, coverage="UNKNOWN", n_within=0,
-                   note="Candidate has no celestial coordinates (no usable WCS).")
+        row.update(
+            status=MatchStatus.NO_COORDINATES.value,
+            coverage="UNKNOWN",
+            n_within=0,
+            note="Candidate has no celestial coordinates (no usable WCS).",
+        )
         return row, pd.DataFrame()
     coverage = spec.covers(dec)
     row["coverage"] = coverage
     if coverage == "OUTSIDE_FOOTPRINT":
-        row.update(status=MatchStatus.NOT_COVERED.value, n_within=0,
-                   note=f"{spec.name} covers Dec {spec.dec_min:+.0f}..{spec.dec_max:+.0f} deg; no statement about this position.")
+        row.update(
+            status=MatchStatus.NOT_COVERED.value,
+            n_within=0,
+            note=(
+                f"{spec.name} covers Dec {spec.dec_min:+.0f}..{spec.dec_max:+.0f} deg; no statement about "
+                "this position."
+            ),
+        )
         return row, pd.DataFrame()
-    src_err = err_arcsec if err_arcsec is not None and np.isfinite(err_arcsec) and err_arcsec > 0 else settings.default_candidate_err_arcsec
+    src_err = (
+        err_arcsec
+        if err_arcsec is not None and np.isfinite(err_arcsec) and err_arcsec > 0
+        else settings.default_candidate_err_arcsec
+    )
     row["candidate_err_arcsec"] = src_err
     row["candidate_err_source"] = "MEASURED" if src_err == err_arcsec else "ASSUMED"
     if cat is None or len(cat) == 0:
-        row.update(status=MatchStatus.NO_MATCH.value, n_within=0, n_field=0,
-                   note="No catalogue source returned for the queried field." +
-                   (" Footprint not modelled: this may mean the field is outside the survey." if coverage == "UNKNOWN" else ""))
+        row.update(
+            status=MatchStatus.NO_MATCH.value,
+            n_within=0,
+            n_field=0,
+            note="No catalogue source returned for the queried field."
+            + (
+                " Footprint not modelled: this may mean the field is outside the survey."
+                if coverage == "UNKNOWN"
+                else ""
+            ),
+        )
         return row, pd.DataFrame()
     cra, cdec, pm_err, pm_status = propagate(cat, spec, obs_epoch, settings)
     sep = _sep_arcsec(ra, dec, cra, cdec)
-    sigma = np.sqrt(src_err ** 2 + cat["err_arcsec"].to_numpy(float) ** 2 + settings.obs_systematic_arcsec ** 2
-                    + spec.systematic_arcsec ** 2 + pm_err ** 2)
+    sigma = np.sqrt(
+        src_err**2
+        + cat["err_arcsec"].to_numpy(float) ** 2
+        + settings.obs_systematic_arcsec**2
+        + spec.systematic_arcsec**2
+        + pm_err**2
+    )
     radius = np.minimum(settings.n_sigma * sigma, settings.max_radius_arcsec)
     inside = np.isfinite(sep) & (sep <= radius)
     order = np.argsort(np.where(np.isfinite(sep), sep / sigma, np.inf))
@@ -180,31 +222,48 @@ def match_candidate(ra: float, dec: float, err_arcsec: float | None, cat: pd.Dat
     # Local density from the queried field (sources per arcsec^2)
     rho = None
     if field_radius_arcsec and field_radius_arcsec > 0:
-        rho = row["n_field"] / (np.pi * field_radius_arcsec ** 2)
+        rho = row["n_field"] / (np.pi * field_radius_arcsec**2)
         row["field_density_per_arcmin2"] = rho * 3600.0
     n_in = int(inside.sum())
     row["n_within"] = n_in
-    within = cat.assign(ra_epoch=cra, dec_epoch=cdec, separation_arcsec=sep, sigma_arcsec=sigma,
-                        radius_arcsec=radius, norm_sep=sep / sigma, pm_status=pm_status)[inside]
+    within = cat.assign(
+        ra_epoch=cra,
+        dec_epoch=cdec,
+        separation_arcsec=sep,
+        sigma_arcsec=sigma,
+        radius_arcsec=radius,
+        norm_sep=sep / sigma,
+        pm_status=pm_status,
+    )[inside]
     within = within.sort_values("norm_sep")
     if n_in == 0:
-        row.update(status=MatchStatus.NO_MATCH.value, radius_arcsec=float(radius[nearest]),
-                   note="No catalogue source inside the uncertainty-scaled radius. "
-                        "This is not evidence that the candidate is new: depth, resolution, wavelength and epoch differ.")
+        row.update(
+            status=MatchStatus.NO_MATCH.value,
+            radius_arcsec=float(radius[nearest]),
+            note="No catalogue source inside the uncertainty-scaled radius. "
+            "This is not evidence that the candidate is new: depth, resolution, wavelength and epoch differ.",
+        )
         return row, within
     best = within.iloc[0]
     row.update(
         status=MatchStatus.MATCHED.value if n_in == 1 else MatchStatus.AMBIGUOUS.value,
-        match_id=best["cat_id"], match_ra=float(best["ra_epoch"]), match_dec=float(best["dec_epoch"]),
-        separation_arcsec=float(best["separation_arcsec"]), norm_sep=float(best["norm_sep"]),
-        sigma_arcsec=float(best["sigma_arcsec"]), radius_arcsec=float(best["radius_arcsec"]),
-        cat_err_arcsec=float(best["err_arcsec"]), pos_err_source=best["pos_err_source"],
+        match_id=best["cat_id"],
+        match_ra=float(best["ra_epoch"]),
+        match_dec=float(best["dec_epoch"]),
+        separation_arcsec=float(best["separation_arcsec"]),
+        norm_sep=float(best["norm_sep"]),
+        sigma_arcsec=float(best["sigma_arcsec"]),
+        radius_arcsec=float(best["radius_arcsec"]),
+        cat_err_arcsec=float(best["err_arcsec"]),
+        pos_err_source=best["pos_err_source"],
         pm_status=best["pm_status"] or "NO_PROPER_MOTION",
     )
     if n_in > 1:
         row["second_norm_sep"] = float(within.iloc[1]["norm_sep"])
-        row["note"] = (f"{n_in} catalogue sources inside the radius; nearest (normalised) reported. "
-                       "Resolution or blending differences may make the association ambiguous.")
+        row["note"] = (
+            f"{n_in} catalogue sources inside the radius; nearest (normalised) reported. "
+            "Resolution or blending differences may make the association ambiguous."
+        )
     else:
         row["note"] = "One catalogue source inside the radius."
     if rho is not None:
@@ -215,10 +274,15 @@ def match_candidate(ra: float, dec: float, err_arcsec: float | None, cat: pd.Dat
     return row, within
 
 
-def crossmatch_frame(candidates: pd.DataFrame, tables: dict[int, Any] | Any, spec: CatalogSpec,
-                     obs_epoch: float | None = None, settings: MatchSettings | None = None,
-                     field_radius_arcsec: float | None = None, errors: dict[int, str] | None = None
-                     ) -> tuple[pd.DataFrame, pd.DataFrame]:
+def crossmatch_frame(
+    candidates: pd.DataFrame,
+    tables: dict[int, Any] | Any,
+    spec: CatalogSpec,
+    obs_epoch: float | None = None,
+    settings: MatchSettings | None = None,
+    field_radius_arcsec: float | None = None,
+    errors: dict[int, str] | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Match every candidate. ``tables`` is a per-candidate dict of field tables, or one shared table."""
     settings = settings or MatchSettings()
     errors = errors or {}
@@ -229,16 +293,32 @@ def crossmatch_frame(candidates: pd.DataFrame, tables: dict[int, Any] | Any, spe
         err = cand.get("pos_err_arcsec")
         err = float(err) if err is not None and pd.notna(err) else None
         if idx in errors:
-            r = {"catalog": spec.key, "catalog_name": spec.name, "regime": spec.regime,
-                 "status": MatchStatus.QUERY_FAILED.value, "coverage": spec.covers(dec) if np.isfinite(dec) else "UNKNOWN",
-                 "n_within": 0, "note": f"Query failed: {errors[idx]}"}
+            r = {
+                "catalog": spec.key,
+                "catalog_name": spec.name,
+                "regime": spec.regime,
+                "status": MatchStatus.QUERY_FAILED.value,
+                "coverage": spec.covers(dec) if np.isfinite(dec) else "UNKNOWN",
+                "n_within": 0,
+                "note": f"Query failed: {errors[idx]}",
+            }
             within = pd.DataFrame()
         else:
-            cat = shared if shared is not None else (normalise_table(tables[idx], spec) if idx in tables else None)
+            cat = (
+                shared
+                if shared is not None
+                else (normalise_table(tables[idx], spec) if idx in tables else None)
+            )
             if cat is None:
-                r = {"catalog": spec.key, "catalog_name": spec.name, "regime": spec.regime,
-                     "status": MatchStatus.NOT_QUERIED.value, "coverage": "UNKNOWN", "n_within": 0,
-                     "note": "Not queried."}
+                r = {
+                    "catalog": spec.key,
+                    "catalog_name": spec.name,
+                    "regime": spec.regime,
+                    "status": MatchStatus.NOT_QUERIED.value,
+                    "coverage": "UNKNOWN",
+                    "n_within": 0,
+                    "note": "Not queried.",
+                }
                 within = pd.DataFrame()
             else:
                 r, within = match_candidate(ra, dec, err, cat, spec, obs_epoch, settings, field_radius_arcsec)

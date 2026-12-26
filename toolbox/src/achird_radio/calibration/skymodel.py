@@ -23,7 +23,8 @@ class Component:
     dec: float  # deg
     flux: float  # Jy at ref_freq
     ref_freq: float  # Hz
-    spectrum: tuple[float, ...] = (-0.7,)  # log-polynomial: log10 S = log10 S0 + c0 x + c1 x² ..., x = log10(ν/ν0)
+    # log-polynomial: log10 S = log10 S0 + c0 x + c1 x² ..., x = log10(ν/ν0)
+    spectrum: tuple[float, ...] = (-0.7,)
     log_si: bool = True  # False: S = S0 + c0 y + c1 y² ..., y = ν/ν0 - 1 (WSClean's -fit-spectral-pol)
     maj: float = 0.0  # arcsec, FWHM
     min: float = 0.0
@@ -35,7 +36,9 @@ class Component:
         f = np.asarray(freq, float)
         if self.log_si:
             x = np.log10(f / self.ref_freq)
-            return self.flux * 10 ** sum((c * x ** (i + 1) for i, c in enumerate(self.spectrum)), np.zeros_like(f))
+            return self.flux * 10 ** sum(
+                (c * x ** (i + 1) for i, c in enumerate(self.spectrum)), np.zeros_like(f)
+            )
         y = f / self.ref_freq - 1
         return self.flux + sum((c * y ** (i + 1) for i, c in enumerate(self.spectrum)), np.zeros_like(f))
 
@@ -61,7 +64,8 @@ class SkyModel:
         """Stokes I visibilities ``(row, chan)``, by direct Fourier transform.
 
         The cost grows as rows × channels × components, about 10⁸ component-visibilities per second per core.
-        For images with many components use WSClean's ``-predict``. No primary beam and no smearing are applied.
+        For images with many components use WSClean's ``-predict``. No primary beam and no smearing are
+        applied.
         """
         f = np.asarray(freq, float)
         c = self.components
@@ -71,7 +75,9 @@ class SkyModel:
         if np.any(np.hypot(lmn[:, 0], lmn[:, 1]) >= 1):
             raise InvalidDataError("A component is 90 degrees or more from the phase centre.")
         shape = np.array([[x.maj * U.ARCSEC, x.min * U.ARCSEC, np.radians(x.pa)] for x in c])
-        return _kernels.dft_predict(np.asarray(uvw, float), f, lmn, np.array([x.flux_at(f) for x in c]), shape)
+        return _kernels.dft_predict(
+            np.asarray(uvw, float), f, lmn, np.array([x.flux_at(f) for x in c]), shape
+        )
 
     def group(self, n_patches: int, ref_freq: float | None = None) -> SkyModel:
         """Assign components to patches around the brightest ones, for direction-dependent calibration."""
@@ -86,36 +92,57 @@ class SkyModel:
             d = np.min([1 - v @ v[i] for i in centres], axis=0)
             centres.append(int(np.argmax(np.where(np.isin(np.arange(len(s)), centres), -1, s * d))))
         nearest = np.argmax(v @ v[centres].T, axis=1)
-        return SkyModel([Component(**{**c.__dict__, "patch": f"patch_{k:02d}"}) for c, k in zip(self.components, nearest)])
+        return SkyModel(
+            [Component(**{**c.__dict__, "patch": f"patch_{k:02d}"}) for c, k in zip(self.components, nearest)]
+        )
 
     # ---- BBS / makesourcedb text format
 
     def write(self, path: str | Path) -> Path:
         path = Path(path)
         ref = self.components[0].ref_freq if self.components else 150e6
-        lines = [f"FORMAT = Name, Type, Patch, Ra, Dec, I, SpectralIndex, LogarithmicSI, ReferenceFrequency='{ref}', "
-                 "MajorAxis, MinorAxis, Orientation", ""]
+        lines = [
+            (
+                "FORMAT = Name, Type, Patch, Ra, Dec, I, SpectralIndex, LogarithmicSI, "
+                f"ReferenceFrequency='{ref}', "
+                "MajorAxis, MinorAxis, Orientation"
+            ),
+            "",
+        ]
         for p in self.patches:
             cs = self.patch(p).components
             w = np.array([abs(c.flux) for c in cs]) + 1e-30
             x = (_unit([c.ra for c in cs], [c.dec for c in cs]) * w[:, None]).sum(0)
-            lines.append(f", , {p}, {_ra(np.degrees(np.arctan2(x[1], x[0])))}, {_dec(np.degrees(np.arctan2(x[2], np.hypot(*x[:2]))))}")
+            lines.append(
+                f", , {p}, {_ra(np.degrees(np.arctan2(x[1], x[0])))}, "
+                f"{_dec(np.degrees(np.arctan2(x[2], np.hypot(*x[:2]))))}"
+            )
         for i, c in enumerate(self.components):
             gauss = c.maj > 0
-            lines.append(f"{c.name or f's{i:05d}'}, {'GAUSSIAN' if gauss else 'POINT'}, {c.patch}, {_ra(c.ra)}, {_dec(c.dec)}, "
-                         f"{c.flux:.10g}, [{','.join(f'{x:.8g}' for x in c.spectrum)}], {str(c.log_si).lower()}, {c.ref_freq:.10g}, "
-                         + (f"{c.maj:.6g}, {c.min:.6g}, {c.pa:.6g}" if gauss else ", , "))
+            lines.append(
+                (
+                    f"{c.name or f's{i:05d}'}, {'GAUSSIAN' if gauss else 'POINT'}, {c.patch}, {_ra(c.ra)}, "
+                    f"{_dec(c.dec)}, "
+                    f"{c.flux:.10g}, [{','.join(f'{x:.8g}' for x in c.spectrum)}], "
+                    f"{str(c.log_si).lower()}, {c.ref_freq:.10g}, "
+                )
+                + (f"{c.maj:.6g}, {c.min:.6g}, {c.pa:.6g}" if gauss else ", , ")
+            )
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("\n".join(lines) + "\n", encoding="utf-8")
         return path
 
     @classmethod
     def read(cls, path: str | Path) -> SkyModel:
-        """Read a BBS sky model, including the component lists that WSClean writes with ``-save-source-list``."""
+        """Read a BBS sky model, including the component lists that WSClean writes with
+        ``-save-source-list``.
+        """
         cols, defaults, out = None, {}, []
         for raw in Path(path).read_text(encoding="utf-8").splitlines():
             line = raw.strip()
-            m = re.match(r"^#?\s*\(?\s*(.*?)\s*\)?\s*=\s*format\s*$", line, re.I) or re.match(r"^#?\s*format\s*=\s*(.*)$", line, re.I)
+            m = re.match(r"^#?\s*\(?\s*(.*?)\s*\)?\s*=\s*format\s*$", line, re.I) or re.match(
+                r"^#?\s*format\s*=\s*(.*)$", line, re.I
+            )
             if m:
                 cols = []
                 for part in _split(m[1]):
@@ -133,13 +160,26 @@ class SkyModel:
                 continue  # patch definition
             q = [k for k in ("q", "u", "v") if float(row.get(k, 0) or 0) != 0]
             if q:
-                raise InvalidDataError(f"{path}: component {row['name']} has polarised flux {q}; only Stokes I is supported.")
+                raise InvalidDataError(
+                    f"{path}: component {row['name']} has polarised flux {q}; only Stokes I is supported."
+                )
             si = [float(x) for x in row.get("spectralindex", "").strip("[]").split(",") if x.strip()]
             g = row.get("type", "POINT").upper() == "GAUSSIAN"
-            out.append(Component(_parse_ra(row["ra"]), _parse_dec(row["dec"]), float(row["i"]), float(row.get("referencefrequency", 0) or 0) or 1.0,
-                                 tuple(si), str(row.get("logarithmicsi", "true")).lower() != "false",
-                                 float(row.get("majoraxis", 0) or 0) if g else 0.0, float(row.get("minoraxis", 0) or 0) if g else 0.0,
-                                 float(row.get("orientation", 0) or 0) if g else 0.0, row["name"], row.get("patch") or "field"))
+            out.append(
+                Component(
+                    _parse_ra(row["ra"]),
+                    _parse_dec(row["dec"]),
+                    float(row["i"]),
+                    float(row.get("referencefrequency", 0) or 0) or 1.0,
+                    tuple(si),
+                    str(row.get("logarithmicsi", "true")).lower() != "false",
+                    float(row.get("majoraxis", 0) or 0) if g else 0.0,
+                    float(row.get("minoraxis", 0) or 0) if g else 0.0,
+                    float(row.get("orientation", 0) or 0) if g else 0.0,
+                    row["name"],
+                    row.get("patch") or "field",
+                )
+            )
         return cls(out)
 
     @classmethod
@@ -154,9 +194,20 @@ class SkyModel:
             if not r["total_flux"] >= min_flux_jy:
                 continue
             ext = "dc_maj" in t.colnames and np.isfinite(r["dc_maj"]) and r["dc_maj"] > 0
-            out.append(Component(float(r["ra"]), float(r["dec"]), float(r["total_flux"]), float(r["freq"]) * 1e6,
-                                 (float(al) if np.isfinite(al) else -0.7,), True, float(r["dc_maj"]) if ext else 0.0,
-                                 float(r["dc_min"]) if ext else 0.0, float(r["dc_pa"]) if ext else 0.0, str(r["source_id"])))
+            out.append(
+                Component(
+                    float(r["ra"]),
+                    float(r["dec"]),
+                    float(r["total_flux"]),
+                    float(r["freq"]) * 1e6,
+                    (float(al) if np.isfinite(al) else -0.7,),
+                    True,
+                    float(r["dc_maj"]) if ext else 0.0,
+                    float(r["dc_min"]) if ext else 0.0,
+                    float(r["dc_pa"]) if ext else 0.0,
+                    str(r["source_id"]),
+                )
+            )
         return cls(out)
 
 

@@ -20,7 +20,12 @@ PAGES = [p for p in PAGES if "build" not in p.parts and ".venv" not in p.parts]
 
 
 def test_generated_pages_are_current():
-    r = subprocess.run([sys.executable, str(ROOT / "docs/generate.py"), "--check"], capture_output=True, text=True, timeout=120)
+    r = subprocess.run(
+        [sys.executable, str(ROOT / "docs/generate.py"), "--check"],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
     assert r.returncode == 0, r.stdout + r.stderr
 
 
@@ -48,7 +53,8 @@ def test_commands_in_the_documentation_are_valid():
         try:
             a = cli.parser().parse_args(shlex.split(line, comments=True)[2:])
             if a.command == "workflow" and a.name:
-                common.merge(common.default_config(a.name), common.assignments(a.set or []))  # refuses unknown settings
+                # refuses unknown settings
+                common.merge(common.default_config(a.name), common.assignments(a.set or []))
         except (SystemExit, InvalidDataError) as e:
             bad.append((page, line, str(e)))
     assert not bad

@@ -19,8 +19,10 @@ import pandas as pd
 from achird.core.vocabulary import SCIENTIFIC_DISCLAIMER
 from achird.version import __version__
 
-AI_NOTE = ("ACHIRD is developed by Emil van Dam with AI-assisted software development. "
-           "Generated reports are computational results, not peer-reviewed findings.")
+AI_NOTE = (
+    "ACHIRD is developed by Emil van Dam with AI-assisted software development. "
+    "Generated reports are computational results, not peer-reviewed findings."
+)
 
 
 @dataclass
@@ -72,7 +74,11 @@ class Document:
             elif kind == "warn":
                 out += [f"> **Note:** {val}", ""]
             elif kind == "kv":
-                out += ["| Field | Value |", "|---|---|"] + [f"| {k} | {self._fmt(v)} |" for k, v in val.items()] + [""]
+                out += (
+                    ["| Field | Value |", "|---|---|"]
+                    + [f"| {k} | {self._fmt(v)} |" for k, v in val.items()]
+                    + [""]
+                )
             elif kind == "table":
                 frame, ff, n = val
                 if frame.empty:
@@ -94,13 +100,23 @@ class Document:
 
     def html(self) -> str:
         e = html.escape
-        css = ("body{font-family:system-ui,Segoe UI,Arial,sans-serif;max-width:1100px;margin:2em auto;padding:0 1em;color:#212121}"
-               "table{border-collapse:collapse;font-size:12px;margin:1em 0}td,th{border:1px solid #ccc;padding:3px 6px;text-align:left}"
-               "th{background:#eceff1}.warn{background:#fff3e0;border-left:4px solid #ef6c00;padding:.5em 1em}"
-               ".disc{background:#ffebee;border-left:4px solid #c62828;padding:.5em 1em}img{max-width:100%}"
-               "figcaption{font-size:12px;color:#555}footer{margin-top:3em;font-size:11px;color:#777}")
-        out = [f"<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><title>{e(self.title)}</title><style>{css}</style></head><body>",
-               f"<h1>{e(self.title)}</h1>", f"<p class='disc'>{e(SCIENTIFIC_DISCLAIMER)}</p>"]
+        css = (
+            "body{font-family:system-ui,Segoe UI,Arial,sans-serif;max-width:1100px;margin:2em "
+            "auto;padding:0 1em;color:#212121}"
+            "table{border-collapse:collapse;font-size:12px;margin:1em 0}td,th{border:1px solid "
+            "#ccc;padding:3px 6px;text-align:left}"
+            "th{background:#eceff1}.warn{background:#fff3e0;border-left:4px solid #ef6c00;padding:.5em 1em}"
+            ".disc{background:#ffebee;border-left:4px solid #c62828;padding:.5em 1em}img{max-width:100%}"
+            "figcaption{font-size:12px;color:#555}footer{margin-top:3em;font-size:11px;color:#777}"
+        )
+        out = [
+            (
+                "<!DOCTYPE html><html lang='en'><head><meta "
+                f"charset='utf-8'><title>{e(self.title)}</title><style>{css}</style></head><body>"
+            ),
+            f"<h1>{e(self.title)}</h1>",
+            f"<p class='disc'>{e(SCIENTIFIC_DISCLAIMER)}</p>",
+        ]
         for kind, val in self.blocks:
             if kind.startswith("h"):
                 out.append(f"<{kind}>{e(val)}</{kind}>")
@@ -109,14 +125,23 @@ class Document:
             elif kind == "warn":
                 out.append(f"<p class='warn'>{e(val)}</p>")
             elif kind == "kv":
-                out.append("<table>" + "".join(f"<tr><th>{e(str(k))}</th><td>{e(self._fmt(v))}</td></tr>" for k, v in val.items()) + "</table>")
+                out.append(
+                    "<table>"
+                    + "".join(
+                        f"<tr><th>{e(str(k))}</th><td>{e(self._fmt(v))}</td></tr>" for k, v in val.items()
+                    )
+                    + "</table>"
+                )
             elif kind == "table":
                 frame, ff, n = val
                 if frame.empty:
                     out.append("<p><em>(no rows)</em></p>")
                     continue
                 head = "".join(f"<th>{e(str(c))}</th>" for c in frame.columns)
-                rows = "".join("<tr>" + "".join(f"<td>{e(self._fmt(v, ff))}</td>" for v in r) + "</tr>" for _, r in frame.iterrows())
+                rows = "".join(
+                    "<tr>" + "".join(f"<td>{e(self._fmt(v, ff))}</td>" for v in r) + "</tr>"
+                    for _, r in frame.iterrows()
+                )
                 out.append(f"<table><tr>{head}</tr>{rows}</table>")
                 if n > len(frame):
                     out.append(f"<p><em>{n - len(frame)} more rows in the accompanying CSV.</em></p>")
@@ -124,7 +149,10 @@ class Document:
                 p, cap = val
                 if p.exists():
                     b64 = base64.b64encode(p.read_bytes()).decode()
-                    out.append(f"<figure><img src='data:image/png;base64,{b64}' alt='{e(cap)}'><figcaption>{e(cap)}</figcaption></figure>")
+                    out.append(
+                        f"<figure><img src='data:image/png;base64,{b64}' "
+                        f"alt='{e(cap)}'><figcaption>{e(cap)}</figcaption></figure>"
+                    )
         out.append(f"<footer>ACHIRD {__version__}. {e(AI_NOTE)}</footer></body></html>")
         return "\n".join(out)
 
@@ -136,7 +164,11 @@ class Document:
         import matplotlib.pyplot as plt
         from matplotlib.backends.backend_pdf import PdfPages
 
-        lines: list[tuple[str, str]] = [("title", self.title)] + [("warn", ln) for ln in textwrap.wrap(SCIENTIFIC_DISCLAIMER, 100)] + [("p", "")]
+        lines: list[tuple[str, str]] = (
+            [("title", self.title)]
+            + [("warn", ln) for ln in textwrap.wrap(SCIENTIFIC_DISCLAIMER, 100)]
+            + [("p", "")]
+        )
         images = []
         for kind, val in self.blocks:
             if kind.startswith("h"):
@@ -160,15 +192,19 @@ class Document:
                 lines.append(("p", f"[Figure: {val[1]} - see figure pages]"))
         lines.append(("p", ""))
         lines.append(("p", f"ACHIRD {__version__}. {AI_NOTE}"))
-        styles = {"title": dict(size=14, weight="bold", family="sans-serif"), "h": dict(size=11, weight="bold", family="sans-serif"),
-                  "p": dict(size=8.5, family="sans-serif"), "warn": dict(size=8.5, family="sans-serif", color="#b71c1c"),
-                  "mono": dict(size=6.8, family="monospace")}
+        styles = {
+            "title": dict(size=14, weight="bold", family="sans-serif"),
+            "h": dict(size=11, weight="bold", family="sans-serif"),
+            "p": dict(size=8.5, family="sans-serif"),
+            "warn": dict(size=8.5, family="sans-serif", color="#b71c1c"),
+            "mono": dict(size=6.8, family="monospace"),
+        }
         per_page = 62
         with PdfPages(path) as pdf:
             for start in range(0, len(lines), per_page):
                 fig = plt.figure(figsize=(8.27, 11.69))
                 y = 0.96
-                for kind, text in lines[start:start + per_page]:
+                for kind, text in lines[start : start + per_page]:
                     fig.text(0.06, y, text, va="top", **styles[kind])
                     y -= 0.0148 if kind != "title" else 0.025
                 pdf.savefig(fig)

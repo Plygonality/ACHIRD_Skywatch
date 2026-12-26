@@ -60,43 +60,89 @@ def test_global_flags_before_or_after_command(argv):
 
 
 def test_analyze_and_candidates(capsys, tmp_path, small_fits):
-    code, out = run(capsys, "discover", str(small_fits), "--out", str(tmp_path / "o"), "--db", str(tmp_path / "c.db"))
+    code, out = run(
+        capsys, "discover", str(small_fits), "--out", str(tmp_path / "o"), "--db", str(tmp_path / "c.db")
+    )
     assert code == 0
     code, out = run(capsys, "candidates", "--db", str(tmp_path / "c.db"), "list")
     assert "AC-" in out
     cid = out.splitlines()[1].split()[0]
-    code, _ = run(capsys, "candidates", "--db", str(tmp_path / "c.db"), "set-status", cid, "PUBLICATION_READY",
-                  "--reason", "x", "--actor", "Emil")
+    code, _ = run(
+        capsys,
+        "candidates",
+        "--db",
+        str(tmp_path / "c.db"),
+        "set-status",
+        cid,
+        "PUBLICATION_READY",
+        "--reason",
+        "x",
+        "--actor",
+        "Emil",
+    )
     assert code == 2  # refused, not crashed
-    code, _ = run(capsys, "candidates", "--db", str(tmp_path / "c.db"), "note", cid, "first look", "--author", "Emil")
+    code, _ = run(
+        capsys, "candidates", "--db", str(tmp_path / "c.db"), "note", cid, "first look", "--author", "Emil"
+    )
     assert code == 0
-    code, out = run(capsys, "candidates", "--db", str(tmp_path / "c.db"), "dossier", cid, "--out", str(tmp_path / "d"))
+    code, out = run(
+        capsys, "candidates", "--db", str(tmp_path / "c.db"), "dossier", cid, "--out", str(tmp_path / "d")
+    )
     assert code == 0 and (tmp_path / "d" / f"{cid}.pdf").exists()
-    code, out = run(capsys, "candidates", "--db", str(tmp_path / "c.db"), "report", "--out", str(tmp_path / "r"))
+    code, out = run(
+        capsys, "candidates", "--db", str(tmp_path / "c.db"), "report", "--out", str(tmp_path / "r")
+    )
     assert (tmp_path / "r" / "candidate_catalogue.html").exists()
 
 
 def test_timeseries_spectrum_compare(capsys, tmp_path, demo_dir):
-    assert run(capsys, "timeseries", str(demo_dir / "synthetic_lightcurve.fits"), "--out", str(tmp_path / "ts"))[0] == 0
+    assert (
+        run(capsys, "timeseries", str(demo_dir / "synthetic_lightcurve.fits"), "--out", str(tmp_path / "ts"))[
+            0
+        ]
+        == 0
+    )
     assert (tmp_path / "ts" / "timeseries_report.pdf").exists()
-    assert run(capsys, "spectrum", str(demo_dir / "synthetic_spectrum.fits"), "--out", str(tmp_path / "sp"))[0] == 0
-    assert run(capsys, "spectrum", str(demo_dir / "synthetic_cube.fits"), "--out", str(tmp_path / "cu"))[0] == 0
+    assert (
+        run(capsys, "spectrum", str(demo_dir / "synthetic_spectrum.fits"), "--out", str(tmp_path / "sp"))[0]
+        == 0
+    )
+    assert (
+        run(capsys, "spectrum", str(demo_dir / "synthetic_cube.fits"), "--out", str(tmp_path / "cu"))[0] == 0
+    )
     assert (tmp_path / "cu" / "moment0.fits").exists()
-    code, out = run(capsys, "compare", str(demo_dir / "synthetic_field_epoch1.fits"),
-                    str(demo_dir / "synthetic_field_epoch2.fits"), "--out", str(tmp_path / "cmp"))
+    code, out = run(
+        capsys,
+        "compare",
+        str(demo_dir / "synthetic_field_epoch1.fits"),
+        str(demo_dir / "synthetic_field_epoch2.fits"),
+        "--out",
+        str(tmp_path / "cmp"),
+    )
     assert code == 0 and "NEW_IN_EPOCH2" in out
 
 
 def test_crossmatch_offline_local_table(capsys, tmp_path, candidates_frame):
     candidates_frame.to_csv(tmp_path / "c.csv", index=False)
     candidates_frame.iloc[:1].to_csv(tmp_path / "ref.csv", index=False)
-    code, out = run(capsys, "crossmatch", str(tmp_path / "c.csv"), "--out", str(tmp_path / "xm"), "--catalogs", "",
-                    "--local", f"ref={tmp_path / 'ref.csv'}")
+    code, out = run(
+        capsys,
+        "crossmatch",
+        str(tmp_path / "c.csv"),
+        "--out",
+        str(tmp_path / "xm"),
+        "--catalogs",
+        "",
+        "--local",
+        f"ref={tmp_path / 'ref.csv'}",
+    )
     assert code == 0 and (tmp_path / "xm" / "crossmatch_report.html").exists()
 
 
 def test_inject_command(capsys, tmp_path, small_fits):
-    code, out = run(capsys, "inject", str(small_fits), "--out", str(tmp_path / "inj"), "--n", "15", "--trials", "1")
+    code, out = run(
+        capsys, "inject", str(small_fits), "--out", str(tmp_path / "inj"), "--n", "15", "--trials", "1"
+    )
     assert code == 0 and (tmp_path / "inj" / "completeness.png").exists()
 
 
@@ -151,8 +197,14 @@ def test_sub_tools(capsys, monkeypatch):
     assert main(["fake", "run", "--help", "-q"]) == 0 and seen == [("achird fake", ["run", "--help", "-q"])]
     # a sub tool of another version could write to the candidate database in another way
     fake.__version__ = "0.1.0"
-    assert main(["fake", "run"]) == 2 and "version 0.1.0, which does not fit" in capsys.readouterr().err and len(seen) == 1
-    monkeypatch.setitem(tools.TOOLS, "absent", tools.Tool("Absent", "x", "no_such_module.cli", "pip install absent"))
+    assert (
+        main(["fake", "run"]) == 2
+        and "version 0.1.0, which does not fit" in capsys.readouterr().err
+        and len(seen) == 1
+    )
+    monkeypatch.setitem(
+        tools.TOOLS, "absent", tools.Tool("Absent", "x", "no_such_module.cli", "pip install absent")
+    )
     assert main(["absent", "doctor"]) == 2 and "Absent is not installed" in capsys.readouterr().err
     assert "pip install absent" in tools.status()["absent"] and "does not fit" in tools.status()["fake"]
 
@@ -170,7 +222,9 @@ def test_discover_keeps_simulated_data_out_of_the_shared_database(tmp_path, smal
 def test_add_rows_of_a_table(capsys, tmp_path):
     import pandas as pd
 
-    pd.DataFrame({"ra": [10.0, 20.0], "dec": [1.0, 2.0], "snr": [5.0, 9.0]}).to_csv(tmp_path / "t.csv", index=False)
+    pd.DataFrame({"ra": [10.0, 20.0], "dec": [1.0, 2.0], "snr": [5.0, 9.0]}).to_csv(
+        tmp_path / "t.csv", index=False
+    )
     db = ["candidates", "--db", str(tmp_path / "c.db")]
     add = [*db, "add", str(tmp_path / "t.csv"), "--reason", "Bright", "--observatory", "LOFAR"]
     assert main([*add, "--max-rows", "1"]) == 2 and "cannot be deleted" in capsys.readouterr().err
@@ -181,4 +235,7 @@ def test_add_rows_of_a_table(capsys, tmp_path):
     out = capsys.readouterr().out
     assert out.count("LOFAR") == 2 and "Bright" in out and "9.0" in out
     cid = out.split("AC-")[1].split()[0]
-    assert main([*db, "dossier", f"AC-{cid}", "--out", str(tmp_path / "d")]) == 0 and main([*db, "report", "--out", str(tmp_path / "r")]) == 0
+    assert (
+        main([*db, "dossier", f"AC-{cid}", "--out", str(tmp_path / "d")]) == 0
+        and main([*db, "report", "--out", str(tmp_path / "r")]) == 0
+    )

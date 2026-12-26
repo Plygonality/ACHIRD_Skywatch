@@ -39,8 +39,14 @@ from achird.core.vocabulary import DataKind, ImplementationStatus
 from achird.models.observation import MISSING, Observation, SourcedValue, validate_observation
 
 _UNIT_NOTES = {
-    "L2": "No unit attached to the science array. The Roman WFI data-levels handbook describes L2 science units as DN/s; ACHIRD does not assume it.",
-    "L3": "No unit attached to the science array. The Roman WFI data-levels handbook describes L3 science units as MJy/sr; ACHIRD does not assume it.",
+    "L2": (
+        "No unit attached to the science array. The Roman WFI data-levels handbook describes L2 science "
+        "units as DN/s; ACHIRD does not assume it."
+    ),
+    "L3": (
+        "No unit attached to the science array. The Roman WFI data-levels handbook describes L3 science "
+        "units as MJy/sr; ACHIRD does not assume it."
+    ),
 }
 
 _PLACEHOLDER = {"", "?", "None", "nan", "NaN"}
@@ -71,7 +77,13 @@ def _time_text(value: object) -> str | None:
         return None
     isot = getattr(value, "isot", None)
     text = _clean(isot if isot is not None else value)
-    if text and "T" in text and not text.endswith(("Z", "z")) and "+" not in text[10:] and "-" not in text[10:]:
+    if (
+        text
+        and "T" in text
+        and not text.endswith(("Z", "z"))
+        and "+" not in text[10:]
+        and "-" not in text[10:]
+    ):
         text += "Z"  # Roman exposure times are UTC
     return text
 
@@ -115,12 +127,17 @@ class RomanAdapter(ObservatoryAdapter):
     name = "roman"
     observatory = "Nancy Grace Roman Space Telescope"
     status = ImplementationStatus.FULLY_IMPLEMENTED
-    supported_products = "WFI L2 ImageModel (_cal.asdf) and L3 MosaicModel (_coadd.asdf) via roman_datamodels."
+    supported_products = (
+        "WFI L2 ImageModel (_cal.asdf) and L3 MosaicModel (_coadd.asdf) via roman_datamodels."
+    )
     limitations = (
         "L1 ramps, guide windows and reference files are rejected (not analysed).",
         "L3 context-map joins back to L2 DQ are not implemented.",
         "Reference PSF FWHM per filter is approximate; measured image PSF is preferred.",
-        "Tested against roman_datamodels create_fake_data products; not yet against archived flight data in CI.",
+        (
+            "Tested against roman_datamodels create_fake_data products; not yet against archived flight "
+            "data in CI."
+        ),
     )
     requires_extra = "roman"
 
@@ -187,7 +204,9 @@ class RomanAdapter(ObservatoryAdapter):
             if plane is not None:
                 extras[name] = plane
         meta = _get(model, "meta")
-        filter_name = _clean(_get(meta, "instrument", "optical_element")) or _clean(_get(meta, "instrument", "filter"))
+        filter_name = _clean(_get(meta, "instrument", "optical_element")) or _clean(
+            _get(meta, "instrument", "filter")
+        )
         detector = _clean(_get(meta, "instrument", "detector"))
         wcs = _get(meta, "wcs")
         simulated, sim_note = classify_roman(meta)
@@ -195,19 +214,30 @@ class RomanAdapter(ObservatoryAdapter):
         kind, note = classify_kind(acquisition, simulated=simulated, observatory="Roman")
         if sim_note:
             note = f"{sim_note} {note}"
-        filename_warning = " ".join(str(w.message) for w in caught if "Filename" in type(w.message).__name__) or None
+        filename_warning = (
+            " ".join(str(w.message) for w in caught if "Filename" in type(w.message).__name__) or None
+        )
         provenance = ProvenanceRecord(
-            path=str(path.resolve()), filename=path.name, sha256=sha, nbytes=nbytes,
-            adapter=self.name, adapter_version=self.version,
-            source_url=(acquisition or {}).get("source_url"), archive=(acquisition or {}).get("archive"),
+            path=str(path.resolve()),
+            filename=path.name,
+            sha256=sha,
+            nbytes=nbytes,
+            adapter=self.name,
+            adapter_version=self.version,
+            source_url=(acquisition or {}).get("source_url"),
+            archive=(acquisition or {}).get("archive"),
             archive_id=(acquisition or {}).get("archive_id"),
             reader=f"roman_datamodels {package_version('roman_datamodels')}",
             notes=[filename_warning] if filename_warning else [],
         )
         scale = pixel_scale_from_wcs(wcs, shape) if wcs is not None else MISSING
         if not scale.known:
-            scale = SourcedValue(reference.ROMAN_WFI_PIXEL_ARCSEC, "Roman WFI nominal pixel scale (reference)")
-        exposure_time = _get(meta, "exposure", "effective_exposure_time") or _get(meta, "exposure", "exposure_time")
+            scale = SourcedValue(
+                reference.ROMAN_WFI_PIXEL_ARCSEC, "Roman WFI nominal pixel scale (reference)"
+            )
+        exposure_time = _get(meta, "exposure", "effective_exposure_time") or _get(
+            meta, "exposure", "exposure_time"
+        )
         try:
             exposure_time = float(exposure_time) if exposure_time is not None else None
         except (TypeError, ValueError):

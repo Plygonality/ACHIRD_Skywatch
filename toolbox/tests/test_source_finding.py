@@ -29,14 +29,23 @@ def noise_image(n=512, cell=3.0, sigma=1e-3, seed=0, beam=BEAM) -> RadioImage:
 def table(ra, dec, peak, maj=None, mnr=None, pa=None):
     n = len(ra)
     f = lambda v, d: np.full(n, d) if v is None else np.asarray(v, float)  # noqa: E731
-    return Table({"ra": ra, "dec": dec, "peak_flux": peak, "maj": f(maj, BEAM.maj), "min": f(mnr, BEAM.min), "pa": f(pa, BEAM.pa)})
+    return Table(
+        {
+            "ra": ra,
+            "dec": dec,
+            "peak_flux": peak,
+            "maj": f(maj, BEAM.maj),
+            "min": f(mnr, BEAM.min),
+            "pa": f(pa, BEAM.pa),
+        }
+    )
 
 
 def grid_positions(img, step=64, jitter=0):
     n = img.data.shape[0]
-    y, x = (a.ravel().astype(float) for a in np.mgrid[step // 2:n:step, step // 2:n:step])
+    y, x = (a.ravel().astype(float) for a in np.mgrid[step // 2 : n : step, step // 2 : n : step])
     r = np.random.default_rng(jitter)
-    x, y = x + r.uniform(-.5, .5, x.size), y + r.uniform(-.5, .5, y.size)
+    x, y = x + r.uniform(-0.5, 0.5, x.size), y + r.uniform(-0.5, 0.5, y.size)
     return img.wcs.pixel_to_world_values(x, y)
 
 
@@ -52,11 +61,16 @@ def test_rms_map_follows_a_gradient_and_ignores_sources():
 def test_fit_recovers_a_resolved_source_and_deconvolves_it():
     img = noise_image(sigma=1e-5)
     true = Beam.from_covariance(BEAM.covariance() + Beam(25.0, 10.0, 80.0).covariance())
-    img.data = img.data + gaussfit.model_image(table([180.02], [45.03], [0.1], [true.maj], [true.min], [true.pa]), img)
-    t = gaussfit.find_sources(img, gaussfit.FinderConfig(peak_sigma=6))  # this noise field has a 4.8 sigma peak
+    img.data = img.data + gaussfit.model_image(
+        table([180.02], [45.03], [0.1], [true.maj], [true.min], [true.pa]), img
+    )
+    # this noise field has a 4.8 sigma peak
+    t = gaussfit.find_sources(img, gaussfit.FinderConfig(peak_sigma=6))
     assert len(t) == 1
     r = t[0]
-    assert float(r["ra"]) == pytest.approx(180.02, abs=1e-5) and float(r["dec"]) == pytest.approx(45.03, abs=1e-5)
+    assert float(r["ra"]) == pytest.approx(180.02, abs=1e-5) and float(r["dec"]) == pytest.approx(
+        45.03, abs=1e-5
+    )
     assert r["total_flux"] == pytest.approx(0.1 * true.maj * true.min / (18 * 12), rel=2e-3)
     assert (r["dc_maj"], r["dc_min"], r["dc_pa"]) == pytest.approx((25, 10, 80), rel=0.02)
     assert QualityFlag(int(r["flag"])) == QualityFlag.RESOLVED and t.meta["synthetic"]
@@ -69,13 +83,24 @@ def test_condon_errors_describe_the_real_scatter():
         img = noise_image(seed=seed, sigma=1e-3)
         ra, dec = grid_positions(img, jitter=seed)
         img.data = img.data + gaussfit.model_image(table(ra, dec, np.full(len(ra), 0.02)), img)
-        t = gaussfit.find_sources(img, gaussfit.FinderConfig(max_gauss=1), rms=np.full(img.data.shape, 1e-3), background=np.zeros(img.data.shape))
+        t = gaussfit.find_sources(
+            img,
+            gaussfit.FinderConfig(max_gauss=1),
+            rms=np.full(img.data.shape, 1e-3),
+            background=np.zeros(img.data.shape),
+        )
         m = catalog.match(table(ra, dec, np.ones(len(ra))), t, 10)
         i, s = np.asarray(m["index_a"]), t[np.asarray(m["index_b"])]
         assert len(m) >= 0.98 * len(ra)
-        pulls.append(np.c_[(s["ra"].value - ra[i]) * np.cos(np.radians(45)) * 3600 / s["e_ra"].value, (s["dec"].value - dec[i]) * 3600 / s["e_dec"].value,
-                           (s["peak_flux"].value - 0.02) / s["e_peak_flux"].value, (s["total_flux"].value - 0.02) / s["e_total_flux"].value,
-                           (s["maj"].value - 18) / s["e_maj"].value])
+        pulls.append(
+            np.c_[
+                (s["ra"].value - ra[i]) * np.cos(np.radians(45)) * 3600 / s["e_ra"].value,
+                (s["dec"].value - dec[i]) * 3600 / s["e_dec"].value,
+                (s["peak_flux"].value - 0.02) / s["e_peak_flux"].value,
+                (s["total_flux"].value - 0.02) / s["e_total_flux"].value,
+                (s["maj"].value - 18) / s["e_maj"].value,
+            ]
+        )
     p = np.concatenate(pulls)
     w = 1.4826 * np.median(np.abs(p - np.median(p, 0)), 0)
     print("pull widths", w, "medians", np.median(p, 0))
@@ -84,7 +109,9 @@ def test_condon_errors_describe_the_real_scatter():
 
 def test_blend_is_split_and_flagged():
     img = noise_image(sigma=1e-4)
-    img.data = img.data + gaussfit.model_image(table([180.0, 180.0], [45.0, 45.0 + 26 / 3600], [0.05, 0.03]), img)
+    img.data = img.data + gaussfit.model_image(
+        table([180.0, 180.0], [45.0, 45.0 + 26 / 3600], [0.05, 0.03]), img
+    )
     t = gaussfit.find_sources(img, gaussfit.FinderConfig(peak_sigma=6))
     assert len(t) == 2 and all(int(f) & QualityFlag.COMPLEX for f in t["flag"])
     assert sorted(t["total_flux"].value) == pytest.approx([0.03, 0.05], rel=0.05)
@@ -102,9 +129,11 @@ def test_empty_image_and_bad_input():
 def test_matching_counts_chance_matches():
     r = np.random.default_rng(1)
     n = 3000
-    ra, dec = 180 + r.uniform(-.5, .5, n) / np.cos(np.radians(45)), 45 + r.uniform(-.5, .5, n)
+    ra, dec = 180 + r.uniform(-0.5, 0.5, n) / np.cos(np.radians(45)), 45 + r.uniform(-0.5, 0.5, n)
     a = table(ra, dec, np.ones(n))
-    b = table(180 + r.uniform(-.5, .5, n) / np.cos(np.radians(45)), 45 + r.uniform(-.5, .5, n), np.ones(n))
+    b = table(
+        180 + r.uniform(-0.5, 0.5, n) / np.cos(np.radians(45)), 45 + r.uniform(-0.5, 0.5, n), np.ones(n)
+    )
     m = catalog.match(a, b, 10)
     assert abs(len(m) - m.meta["expected_false"]) < 4 * np.sqrt(m.meta["expected_false"])
     m = catalog.match(a, table(ra + 1 / 3600, dec, np.ones(n)), 5)
@@ -123,7 +152,9 @@ def test_spectra():
     s = np.array([1.0 * (nu / 300e6) ** -0.8] * 4000)
     obs = s * (1 + 0.05 * r.normal(size=s.shape))
     t = catalog.fit_spectra(nu, obs, 0.05 * s, nu0=300e6)
-    assert np.mean(t["alpha"]) == pytest.approx(-0.8, abs=0.003) and np.std(t["alpha"]) == pytest.approx(np.mean(t["e_alpha"]), rel=0.06)
+    assert np.mean(t["alpha"]) == pytest.approx(-0.8, abs=0.003) and np.std(t["alpha"]) == pytest.approx(
+        np.mean(t["e_alpha"]), rel=0.06
+    )
     assert np.mean(t["chi2"]) == pytest.approx(2, rel=0.1)
     obs[0, :3] = [np.nan, -1, 0.5]
     t = catalog.fit_spectra(nu, obs[:1], 0.05 * s[:1], curvature=True)
@@ -140,7 +171,10 @@ def test_systematics_flags_and_files(tmp_path):
     assert np.all(s["e_total_flux_all"].value >= 0.1 * s["total_flux"].value)
     for name in ("c.ecsv", "c.fits", "c.vot"):
         b = catalog.read_catalog(catalog.write_catalog(t, tmp_path / name))
-        assert np.allclose(b["total_flux"].value if hasattr(b["total_flux"], "value") else b["total_flux"], t["total_flux"].value)
+        assert np.allclose(
+            b["total_flux"].value if hasattr(b["total_flux"], "value") else b["total_flux"],
+            t["total_flux"].value,
+        )
     assert catalog.write_regions(t, tmp_path / "r.reg").read_text(encoding="utf-8").count("ellipse") == 2
 
 
@@ -161,7 +195,9 @@ def test_pybdsf_agrees_with_the_built_in_finder(tmp_path):
     flux = np.geomspace(0.015, 0.5, len(ra))
     img.data = img.data + gaussfit.model_image(table(ra, dec, flux), img)
     p = img.write(tmp_path / "f.fits")
-    r = pybdsf.run(p, tmp_path / "b", pybdsf.PyBDSFConfig(rms_box=(120, 40), adaptive_rms_box=False, ncores=1))
+    r = pybdsf.run(
+        p, tmp_path / "b", pybdsf.PyBDSFConfig(rms_box=(120, 40), adaptive_rms_box=False, ncores=1)
+    )
     g = gaussfit.find_sources(img)
     m = catalog.match(g, r.sources, 6)
     assert len(r.sources) == len(ra) and len(m) == len(ra)
@@ -177,24 +213,34 @@ def test_pybdsf_agrees_with_the_built_in_finder(tmp_path):
 def test_pybdsf_without_sources(tmp_path):
     pytest.importorskip("bdsf")
     p = noise_image(n=256, seed=5).write(tmp_path / "e.fits")
-    r = pybdsf.run(p, tmp_path / "b", pybdsf.PyBDSFConfig(thresh_pix=9, rms_box=(60, 20), adaptive_rms_box=False, ncores=1))
+    r = pybdsf.run(
+        p,
+        tmp_path / "b",
+        pybdsf.PyBDSFConfig(thresh_pix=9, rms_box=(60, 20), adaptive_rms_box=False, ncores=1),
+    )
     assert len(r.sources) == 0 and "total_flux" in r.sources.colnames
 
 
 def test_pybdsf_handles_complex_sources(tmp_path):
-    """Bent and ring-shaped sources use a part of PyBDSF 1.14.1 that fails with NumPy 2.5. A real LoTSS image showed it."""
+    """Bent and ring-shaped sources use a part of PyBDSF 1.14.1 that fails with NumPy 2.5. A real LoTSS
+    image showed it.
+    """
     pytest.importorskip("bdsf")
     img = noise_image(256)
     a = np.linspace(0, 1.6 * np.pi, 40)
     ra, dec = img.wcs.pixel_to_world_values(128 + 26 * np.cos(a), 128 + 26 * np.sin(a))
     img.data = img.data + gaussfit.model_image(table(ra, dec, np.full(40, 0.02)), img)
     p = img.write(tmp_path / "ring.fits")
-    s = pybdsf.run(p, tmp_path / "b", pybdsf.PyBDSFConfig(rms_box=(80, 30), adaptive_rms_box=False, ncores=1)).sources
+    s = pybdsf.run(
+        p, tmp_path / "b", pybdsf.PyBDSFConfig(rms_box=(80, 30), adaptive_rms_box=False, ncores=1)
+    ).sources
     assert np.sum(s["total_flux"]) == pytest.approx(40 * 0.02, rel=0.1)
 
 
 def test_resolved_sources_in_a_blurred_image():
-    """Calibration errors blur real survey images, so total/peak of point sources is above 1. A comparison with the restoring beam calls them all resolved."""
+    """Calibration errors blur real survey images, so total/peak of point sources is above 1. A comparison
+    with the restoring beam calls them all resolved.
+    """
     r = np.random.default_rng(1)
     n, blur = 4000, 1.21
     s = 5e-4 * r.random(n) ** (-1 / 1.1)

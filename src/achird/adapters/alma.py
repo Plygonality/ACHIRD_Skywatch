@@ -73,21 +73,38 @@ def _squeeze(data: np.ndarray, header) -> tuple[np.ndarray, WCS, int | None]:
     return squeezed, sub, spectral_np
 
 
-def cube_from_hdu(path: Path, hdu, primary, sha: str, nbytes: int, adapter: ObservatoryAdapter,
-                  observatory: str, err_hdu=None, synthetic: bool = False) -> SpectralCube:
+def cube_from_hdu(
+    path: Path,
+    hdu,
+    primary,
+    sha: str,
+    nbytes: int,
+    adapter: ObservatoryAdapter,
+    observatory: str,
+    err_hdu=None,
+    synthetic: bool = False,
+) -> SpectralCube:
     header = hdu.header.copy()
     for key in ("BMAJ", "BMIN", "BPA", "BUNIT", "RESTFRQ", "RESTFREQ"):
         if key not in header and primary is not None and key in primary:
             header[key] = primary[key]
     data, wcs, spectral_np = _squeeze(np.asarray(hdu.data), header)
     if data.ndim != 3 or spectral_np is None:
-        raise UnsupportedProductError(f"{path.name}: expected a 3-D cube with one spectral axis, got {data.shape}.")
+        raise UnsupportedProductError(
+            f"{path.name}: expected a 3-D cube with one spectral axis, got {data.shape}."
+        )
     data = np.moveaxis(data, spectral_np, 0)
     spec_wcs = wcs.spectral
     spectral_axis = spec_wcs.pixel_to_world_values(np.arange(data.shape[0]))
     spectral_axis = np.asarray(spectral_axis, dtype=float).ravel()
     ctype = str(spec_wcs.wcs.ctype[0]).upper()
-    stype = "FREQUENCY" if ctype.startswith("FREQ") else "VELOCITY" if ctype.startswith(("VRAD", "VOPT", "VELO")) else "WAVELENGTH"
+    stype = (
+        "FREQUENCY"
+        if ctype.startswith("FREQ")
+        else "VELOCITY"
+        if ctype.startswith(("VRAD", "VOPT", "VELO"))
+        else "WAVELENGTH"
+    )
     cunit = str(spec_wcs.wcs.cunit[0]) or None
     celestial = wcs.celestial
     scale = fc.pixel_scale_from_wcs(celestial)
@@ -101,10 +118,18 @@ def cube_from_hdu(path: Path, hdu, primary, sha: str, nbytes: int, adapter: Obse
         spectral_axis=spectral_axis,
         observatory=observatory,
         data_kind=kind,
-        provenance=ProvenanceRecord(str(path.resolve()), path.name, sha, nbytes, adapter.name, adapter.version,
-                                    archive=(acquisition or {}).get("archive"),
-                                    archive_id=(acquisition or {}).get("archive_id"), reader="astropy.io.fits",
-                                    notes=[note]),
+        provenance=ProvenanceRecord(
+            str(path.resolve()),
+            path.name,
+            sha,
+            nbytes,
+            adapter.name,
+            adapter.version,
+            archive=(acquisition or {}).get("archive"),
+            archive_id=(acquisition or {}).get("archive_id"),
+            reader="astropy.io.fits",
+            notes=[note],
+        ),
         spectral_unit=cunit,
         spectral_type=stype,
         brightness_unit=fc.clean(header.get("BUNIT")),
@@ -164,12 +189,23 @@ def open_radio_fits(path: Path, adapter: ObservatoryAdapter, observatory: str, s
             if key in hdu.header:
                 two_d.header[key] = hdu.header[key]
         obs = build_image_observation(
-            path, sha256=sha, nbytes=nbytes, science_hdu=two_d, adapter=adapter, observatory=observatory,
-            primary=primary, synthetic=synthetic, instrument=fc.first([primary], "INSTRUME"),
-            filter_name=_band_label(hdu.header), product_level="image", product_type="CONTINUUM",
+            path,
+            sha256=sha,
+            nbytes=nbytes,
+            science_hdu=two_d,
+            adapter=adapter,
+            observatory=observatory,
+            primary=primary,
+            synthetic=synthetic,
+            instrument=fc.first([primary], "INSTRUME"),
+            filter_name=_band_label(hdu.header),
+            product_level="image",
+            product_type="CONTINUUM",
             beam=read_beam(hdu.header) or read_beam(primary),
-            metadata={"primary_beam_corrected": (".pbcor" in path.name.lower()) or None,
-                      "pbcor_source": "filename convention"},
+            metadata={
+                "primary_beam_corrected": (".pbcor" in path.name.lower()) or None,
+                "pbcor_source": "filename convention",
+            },
         )
         return obs
 

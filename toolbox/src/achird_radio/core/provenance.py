@@ -19,12 +19,25 @@ from achird.core.provenance import package_version, sha256_file, software_versio
 from achird_radio import __version__
 
 SYNTHETIC_NOTICE = "SYNTHETIC DATA: made by the toolbox for testing. Not an observation."
-_EXTRA = ("achird-radio", "python-casacore", "ducc0", "radio-beam", "spectral-cube", "dask", "bdsf", "emcee",
-          "pyvo", "snakemake", "h5py")
+_EXTRA = (
+    "achird-radio",
+    "python-casacore",
+    "ducc0",
+    "radio-beam",
+    "spectral-cube",
+    "dask",
+    "bdsf",
+    "emcee",
+    "pyvo",
+    "snakemake",
+    "h5py",
+)
 
 
 def digest(path: str | Path, *, full: bool = True) -> dict[str, Any]:
-    """Identify a file or directory. ``full=False`` hashes names, sizes and times only, for very large Measurement Sets."""
+    """Identify a file or directory. ``full=False`` hashes names, sizes and times only, for very large
+    Measurement Sets.
+    """
     p = Path(path)
     if p.is_file() and full:
         sha, n = sha256_file(p)
@@ -38,8 +51,12 @@ def digest(path: str | Path, *, full: bool = True) -> dict[str, Any]:
         total += st.st_size
         h.update(f"{f.relative_to(p) if p.is_dir() else f.name}\0{st.st_size}\0".encode())
         h.update(sha256_file(f)[0].encode() if full else str(st.st_mtime_ns).encode())
-    return {"path": str(p), "kind": "tree" if p.is_dir() else "file", "nbytes": total,
-            "sha256" if full else "fingerprint": h.hexdigest()}
+    return {
+        "path": str(p),
+        "kind": "tree" if p.is_dir() else "file",
+        "nbytes": total,
+        "sha256" if full else "fingerprint": h.hexdigest(),
+    }
 
 
 def versions() -> dict[str, Any]:
@@ -52,15 +69,24 @@ def versions() -> dict[str, Any]:
 class RunRecord(AbstractContextManager):
     """Context manager that writes ``<name>.run.json`` when a step ends, whether it succeeded or failed::
 
-        with RunRecord("image", out_dir, params=cfg) as rec:
-            rec.add_input(ms)
-            ...
-            rec.add_output(fits)
+    with RunRecord("image", out_dir, params=cfg) as rec:
+        rec.add_input(ms)
+        ...
+        rec.add_output(fits)
     """
 
-    def __init__(self, name: str, out_dir: str | Path, params: Any = None, synthetic: bool | None = None) -> None:
+    def __init__(
+        self, name: str, out_dir: str | Path, params: Any = None, synthetic: bool | None = None
+    ) -> None:
         self.path = Path(out_dir) / f"{name}.run.json"
-        self.data: dict[str, Any] = {"step": name, "params": params, "inputs": [], "outputs": [], "tools": [], "metrics": {}}
+        self.data: dict[str, Any] = {
+            "step": name,
+            "params": params,
+            "inputs": [],
+            "outputs": [],
+            "tools": [],
+            "metrics": {},
+        }
         if synthetic is not None:
             self.data["data_kind"] = "SYNTHETIC" if synthetic else "OBSERVATION"
             if synthetic:

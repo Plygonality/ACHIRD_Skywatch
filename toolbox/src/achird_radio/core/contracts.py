@@ -49,7 +49,9 @@ class Schema:
         """
         missing = [c.name for c in self.columns if c.required and c.name not in table.colnames]
         if missing:
-            raise InvalidDataError(f"{self.name}: missing required column(s) {missing}. Present: {table.colnames[:30]}")
+            raise InvalidDataError(
+                f"{self.name}: missing required column(s) {missing}. Present: {table.colnames[:30]}"
+            )
         out = table.copy(copy_data=False)
         for c in self.columns:
             if c.name not in out.colnames or c.unit is None:
@@ -57,8 +59,10 @@ class Schema:
             have = out[c.name].unit
             want = u.Unit(c.unit)
             if have is None:
-                raise InvalidDataError(f"{self.name}: column {c.name!r} has no unit; expected {c.unit}. "
-                                       "Set it explicitly, for example table[name].unit = ...")
+                raise InvalidDataError(
+                    f"{self.name}: column {c.name!r} has no unit; expected {c.unit}. "
+                    "Set it explicitly, for example table[name].unit = ..."
+                )
             if have != want:
                 if not convert or not u.Unit(have).is_equivalent(want):
                     raise InvalidDataError(f"{self.name}: column {c.name!r} is in {have}; expected {c.unit}.")
@@ -70,39 +74,46 @@ class Schema:
 
     def markdown(self) -> str:
         rows = ["| Column | Unit | Required | Meaning |", "|---|---|---|---|"]
-        rows += [f"| `{c.name}` | {c.unit or '–'} | {'yes' if c.required else 'no'} | {c.doc} |" for c in self.columns]
+        rows += [
+            f"| `{c.name}` | {c.unit or '–'} | {'yes' if c.required else 'no'} | {c.doc} |"
+            for c in self.columns
+        ]
         return "\n".join(rows)
 
 
-SOURCE_SCHEMA = Schema("achird-radio-source-catalogue-v1", (
-    Column("source_id", None, True, "Unique within the catalogue"),
-    Column("ra", "deg", True, "ICRS right ascension"),
-    Column("dec", "deg", True, "ICRS declination"),
-    Column("e_ra", "arcsec", True, "1σ error in RA·cos(Dec): fit error only, no astrometric systematic"),
-    Column("e_dec", "arcsec", True, "1σ error in declination: fit error only"),
-    Column("peak_flux", "Jy / beam", True, "Fitted peak brightness"),
-    Column("e_peak_flux", "Jy / beam", True, "1σ fit error, without the flux-scale uncertainty"),
-    Column("total_flux", "Jy", True, "Integrated flux density"),
-    Column("e_total_flux", "Jy", True, "1σ fit error, without the flux-scale uncertainty"),
-    Column("maj", "arcsec", True, "Fitted major axis FWHM, convolved with the beam"),
-    Column("min", "arcsec", True, "Fitted minor axis FWHM, convolved with the beam"),
-    Column("pa", "deg", True, "Position angle, north through east"),
-    Column("rms", "Jy / beam", True, "Local noise used for detection"),
-    Column("freq", "MHz", True, "Reference frequency"),
-    Column("e_maj", "arcsec", False, "1σ error"),
-    Column("e_min", "arcsec", False, "1σ error"),
-    Column("e_pa", "deg", False, "1σ error"),
-    Column("dc_maj", "arcsec", False, "Deconvolved major axis FWHM; 0 if unresolved"),
-    Column("dc_min", "arcsec", False, "Deconvolved minor axis FWHM; 0 if unresolved"),
-    Column("dc_pa", "deg", False, "Deconvolved position angle"),
-    Column("island_id", None, False, "Island the source belongs to"),
-    Column("n_gauss", None, False, "Number of fitted Gaussians"),
-    Column("flag", None, False, "Quality bit mask; see achird_radio.source_finding.catalog.QualityFlag"),
-))
+SOURCE_SCHEMA = Schema(
+    "achird-radio-source-catalogue-v1",
+    (
+        Column("source_id", None, True, "Unique within the catalogue"),
+        Column("ra", "deg", True, "ICRS right ascension"),
+        Column("dec", "deg", True, "ICRS declination"),
+        Column("e_ra", "arcsec", True, "1σ error in RA·cos(Dec): fit error only, no astrometric systematic"),
+        Column("e_dec", "arcsec", True, "1σ error in declination: fit error only"),
+        Column("peak_flux", "Jy / beam", True, "Fitted peak brightness"),
+        Column("e_peak_flux", "Jy / beam", True, "1σ fit error, without the flux-scale uncertainty"),
+        Column("total_flux", "Jy", True, "Integrated flux density"),
+        Column("e_total_flux", "Jy", True, "1σ fit error, without the flux-scale uncertainty"),
+        Column("maj", "arcsec", True, "Fitted major axis FWHM, convolved with the beam"),
+        Column("min", "arcsec", True, "Fitted minor axis FWHM, convolved with the beam"),
+        Column("pa", "deg", True, "Position angle, north through east"),
+        Column("rms", "Jy / beam", True, "Local noise used for detection"),
+        Column("freq", "MHz", True, "Reference frequency"),
+        Column("e_maj", "arcsec", False, "1σ error"),
+        Column("e_min", "arcsec", False, "1σ error"),
+        Column("e_pa", "deg", False, "1σ error"),
+        Column("dc_maj", "arcsec", False, "Deconvolved major axis FWHM; 0 if unresolved"),
+        Column("dc_min", "arcsec", False, "Deconvolved minor axis FWHM; 0 if unresolved"),
+        Column("dc_pa", "deg", False, "Deconvolved position angle"),
+        Column("island_id", None, False, "Island the source belongs to"),
+        Column("n_gauss", None, False, "Number of fitted Gaussians"),
+        Column("flag", None, False, "Quality bit mask; see achird_radio.source_finding.catalog.QualityFlag"),
+    ),
+)
 
 
-def require_array(name: str, a, ndim: int | None = None, shape: Iterable[int | None] | None = None,
-                  finite: bool = False) -> np.ndarray:
+def require_array(
+    name: str, a, ndim: int | None = None, shape: Iterable[int | None] | None = None, finite: bool = False
+) -> np.ndarray:
     """Convert to an array and check its rank, shape (``None`` matches any length) and finiteness."""
     a = np.asarray(a)
     if ndim is not None and a.ndim != ndim:

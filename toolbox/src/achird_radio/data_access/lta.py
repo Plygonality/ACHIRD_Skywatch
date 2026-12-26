@@ -2,19 +2,22 @@
 
 The steps, in the order they are needed::
 
-    surls  = lta.read_surls("surls.txt")                       # exported from https://lta.lofar.eu, or lta.search_correlated(...)
+    # surls.txt was exported from https://lta.lofar.eu; lta.search_correlated(...) also gives a list
+    surls  = lta.read_surls("surls.txt")
     stager = lta.StageIT()                                     # token from the environment or ~/.stagingrc
     req    = stager.stage(surls)                               # tape to disk; takes minutes to days
     stager.wait(req)
     lta.download_staged("webdav.txt", "macaroon.txt", "raw/")  # both files come with the "data ready" message
     stager.release(surls)                                      # frees the disk pool for others
 
-**Access.** Staging and downloading always need an LTA account with user privileges, also for public data. Proprietary data also need membership
-of the project. Nothing here gets around that: a refused request is reported as an :class:`AuthenticationRequired` error.
+**Access.** Staging and downloading always need an LTA account with user privileges, also for public data.
+Proprietary data also need membership of the project. Nothing here gets around that: a refused request is
+reported as an :class:`AuthenticationRequired` error.
 
-**Verified against.** ASTRON documents the request endpoint, the token header, the ``surls`` and ``request_type`` fields, the ``id`` in the reply, the list of
-request states and the macaroon downloads. The address for reading the state of a request follows the usual REST form and is not documented in the
-pages that could be read. It has not been used against the live service.
+**Verified against.** ASTRON documents the request endpoint, the token header, the ``surls`` and
+``request_type`` fields, the ``id`` in the reply, the list of request states and the macaroon downloads. The
+address for reading the state of a request follows the usual REST form and is not documented in the pages that
+could be read. It has not been used against the live service.
 """
 
 from __future__ import annotations
@@ -34,10 +37,18 @@ from achird_radio.core.errors import ArchiveError, AuthenticationRequired, Inval
 from achird_radio.data_access.retrieve import BulkResult, Item, fetch_all
 
 STAGEIT = "https://sdc.astron.nl/stageit/api/staging"
-SITES = {"SURF Amsterdam": (".sara.nl", ".surfsara.nl", ".surf.nl"), "FZ Jülich": (".fz-juelich.de",), "PSNC Poznań": (".psnc.pl",)}
+SITES = {
+    "SURF Amsterdam": (".sara.nl", ".surfsara.nl", ".surf.nl"),
+    "FZ Jülich": (".fz-juelich.de",),
+    "PSNC Poznań": (".psnc.pl",),
+}
 STATES_BUSY = ("new", "on hold", "scheduled", "in progress")
 STATES_END = ("success", "partial success", "failed", "aborted")
-_LOFAR = re.compile(r"(?P<project>[A-Za-z0-9_]+)/(?P<sasid>\d+)/(?P<file>L(?P<obs>\d+)(?:_SAP(?P<sap>\d+))?(?:_(?:SB|B)(?P<sb>\d+))?[^/]*?)(?:_(?P<hash>[0-9a-f]{8}))?\.tar$")
+_LOFAR = re.compile(
+    r"(?P<project>[A-Za-z0-9_]+)/(?P<sasid>\d+)/"
+    r"(?P<file>L(?P<obs>\d+)(?:_SAP(?P<sap>\d+))?(?:_(?:SB|B)(?P<sb>\d+))?[^/]*?)"
+    r"(?:_(?P<hash>[0-9a-f]{8}))?\.tar$"
+)
 
 
 @dataclass(frozen=True)
@@ -60,11 +71,20 @@ def parse_surl(url: str) -> Surl:
     if site is None:
         raise InvalidDataError(f"{u.hostname} is not one of the three LTA sites.")
     m = _LOFAR.search(u.path)
-    return Surl(url, site, m["project"] if m else None, m["sasid"] if m else None, int(m["sb"]) if m and m["sb"] else None, Path(u.path).name)
+    return Surl(
+        url,
+        site,
+        m["project"] if m else None,
+        m["sasid"] if m else None,
+        int(m["sb"]) if m and m["sb"] else None,
+        Path(u.path).name,
+    )
 
 
 def read_surls(path: str | Path) -> list[Surl]:
-    """Read a text file with one address per line. Duplicates are dropped, comments and empty lines skipped."""
+    """Read a text file with one address per line. Duplicates are dropped, comments and empty lines
+    skipped.
+    """
     lines = [x.strip() for x in Path(path).read_text(encoding="utf-8-sig").splitlines()]
     return [parse_surl(x) for x in dict.fromkeys(x for x in lines if x and not x.startswith("#"))]
 
@@ -78,14 +98,19 @@ def _token(explicit: str | None = None) -> str:
             k, _, v = line.partition("=")
             if k.strip() == "api_token" and v.strip():
                 return v.strip()
-    raise AuthenticationRequired("StageIT needs an API token. Log in at https://sdc.astron.nl/stageit, request a token on your profile page, and set "
-                                 "STAGEIT_API_TOKEN or put api_token=... in ~/.stagingrc.")
+    raise AuthenticationRequired(
+        "StageIT needs an API token. Log in at https://sdc.astron.nl/stageit, request a token on your "
+        "profile page, and set "
+        "STAGEIT_API_TOKEN or put api_token=... in ~/.stagingrc."
+    )
 
 
 class StageIT:
     """Client for ASTRON's staging service."""
 
-    def __init__(self, token: str | None = None, base: str = STAGEIT, session: Any = None, timeout: float = 60.0) -> None:
+    def __init__(
+        self, token: str | None = None, base: str = STAGEIT, session: Any = None, timeout: float = 60.0
+    ) -> None:
         self._auth = _token(token)
         self.base = base.rstrip("/")
         self.timeout = timeout
@@ -94,12 +119,21 @@ class StageIT:
     def _call(self, method: str, path: str, body: dict | None = None) -> Any:
         url = f"{self.base}/{path}"
         try:
-            r = self._session.request(method, url, json=body, headers={"Authorization": f"token {self._auth}", "Accept": "application/json"},
-                                      timeout=self.timeout, allow_redirects=False)
+            r = self._session.request(
+                method,
+                url,
+                json=body,
+                headers={"Authorization": f"token {self._auth}", "Accept": "application/json"},
+                timeout=self.timeout,
+                allow_redirects=False,
+            )
         except Exception as exc:  # noqa: BLE001
             raise ArchiveError(f"StageIT could not be reached: {type(exc).__name__}") from exc
         if r.status_code in (401, 403) or r.is_redirect:
-            raise AuthenticationRequired(f"StageIT refused the request (HTTP {r.status_code}). Check the token, and that the account has LTA user privileges.")
+            raise AuthenticationRequired(
+                f"StageIT refused the request (HTTP {r.status_code}). Check the token, and that the "
+                "account has LTA user privileges."
+            )
         if r.status_code >= 400:
             raise ArchiveError(f"StageIT answered HTTP {r.status_code}: {r.text[:300]}")
         return r.json() if r.content else None
@@ -128,9 +162,17 @@ class StageIT:
         text = str(d.get("status", d.get("state", ""))).lower().replace("_", " ").strip()
         return {**d, "state": text}
 
-    def wait(self, request_id: int, poll_s: float = 120.0, timeout_s: float = 7 * 86400, on_update: Callable[[str], None] | None = None,
-             sleep: Callable[[float], None] = time.sleep) -> dict[str, Any]:
-        """Wait until a request has ended. ``partial success`` is returned, not raised: some files are then missing."""
+    def wait(
+        self,
+        request_id: int,
+        poll_s: float = 120.0,
+        timeout_s: float = 7 * 86400,
+        on_update: Callable[[str], None] | None = None,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> dict[str, Any]:
+        """Wait until a request has ended. ``partial success`` is returned, not raised: some files are then
+        missing.
+        """
         t0, last = time.monotonic(), None
         while True:
             d = self.status(request_id)
@@ -144,7 +186,9 @@ class StageIT:
             if last not in STATES_BUSY:
                 raise ArchiveError(f"Stage request {request_id} has the unknown state {last!r}.")
             if time.monotonic() - t0 > timeout_s:
-                raise ArchiveError(f"Stage request {request_id} is still '{last}' after {timeout_s / 3600:.0f} h.")
+                raise ArchiveError(
+                    f"Stage request {request_id} is still '{last}' after {timeout_s / 3600:.0f} h."
+                )
             sleep(poll_s)
 
 
@@ -154,34 +198,73 @@ def read_macaroon(path: str | Path) -> str:
     m = re.search(r"bearer_token\s*=\s*(\S+)", text)
     tok = m[1] if m else text
     if not tok or re.search(r"\s", tok):
-        raise InvalidDataError(f"{path} does not contain a single macaroon. There is one per site; pass the file that belongs to this site.")
+        raise InvalidDataError(
+            f"{path} does not contain a single macaroon. There is one per site; pass the file that "
+            "belongs to this site."
+        )
     return tok
 
 
-def download_staged(webdav_list: str | Path | Sequence[str], macaroon: str | Path, dest: str | Path, parallel: int = 4, session_factory: Any = None) -> BulkResult:
+def download_staged(
+    webdav_list: str | Path | Sequence[str],
+    macaroon: str | Path,
+    dest: str | Path,
+    parallel: int = 4,
+    session_factory: Any = None,
+) -> BulkResult:
     """Download staged files with the WebDAV list and macaroon that StageIT provides.
 
-    Macaroons belong to one site and expire after some days. All addresses must therefore be on one host. At most four transfers run at once,
-    as ASTRON asks. The grid sites use certificates that some systems do not trust; install the IGTF certificates and set
-    ``REQUESTS_CA_BUNDLE`` rather than switching verification off.
+    Macaroons belong to one site and expire after some days. All addresses must therefore be on one host. At
+    most four transfers run at once, as ASTRON asks. The grid sites use certificates that some systems do not
+    trust; install the IGTF certificates and set ``REQUESTS_CA_BUNDLE`` rather than switching verification
+    off.
     """
-    urls = [str(u) for u in webdav_list] if not isinstance(webdav_list, (str, Path)) else \
-        [x.strip() for x in Path(webdav_list).read_text(encoding="utf-8-sig").splitlines() if x.strip() and not x.startswith("#")]
+    urls = (
+        [str(u) for u in webdav_list]
+        if not isinstance(webdav_list, (str, Path))
+        else [
+            x.strip()
+            for x in Path(webdav_list).read_text(encoding="utf-8-sig").splitlines()
+            if x.strip() and not x.startswith("#")
+        ]
+    )
     hosts = {urlparse(u).hostname for u in urls}
     if len(hosts) != 1:
-        raise InvalidDataError(f"The list has addresses on {len(hosts)} hosts ({sorted(map(str, hosts))}); download one site at a time, each with its own macaroon.")
+        raise InvalidDataError(
+            f"The list has addresses on {len(hosts)} hosts ({sorted(map(str, hosts))}); download one "
+            "site at a time, each with its own macaroon."
+        )
     if any(k in urlparse(u).query.lower() for u in urls for k in ("authz", "macaroon")):
-        raise InvalidDataError("These addresses contain the macaroon itself. Use the plain list, so that the token does not end up in logs.")
-    return fetch_all([Item(u) for u in urls], dest, archive="lofar_lta", parallel=parallel, bearer_token=read_macaroon(macaroon), session_factory=session_factory)
+        raise InvalidDataError(
+            "These addresses contain the macaroon itself. Use the plain list, so that the token does "
+            "not end up in logs."
+        )
+    return fetch_all(
+        [Item(u) for u in urls],
+        dest,
+        archive="lofar_lta",
+        parallel=parallel,
+        bearer_token=read_macaroon(macaroon),
+        session_factory=session_factory,
+    )
 
 
-def search_correlated(project: str | None = None, *, sas_id: str | None = None, freq_range_mhz: tuple[float, float] | None = None, limit: int = 1000) -> Table:
+def search_correlated(
+    project: str | None = None,
+    *,
+    sas_id: str | None = None,
+    freq_range_mhz: tuple[float, float] | None = None,
+    limit: int = 1000,
+) -> Table:
     """Search the LTA catalogue for correlated data with ASTRON's ``awlofar`` client.
 
-    ``awlofar`` is installed from ASTRON's instructions (it is not on PyPI) and reads its account from ``~/.awe/Environment.cfg``. Without it, search at
-    https://lta.lofar.eu and use :func:`read_surls` on the exported list. ``project=None`` searches all public data.
+    ``awlofar`` is installed from ASTRON's instructions (it is not on PyPI) and reads its account from
+    ``~/.awe/Environment.cfg``. Without it, search at https://lta.lofar.eu and use :func:`read_surls` on the
+    exported list. ``project=None`` searches all public data.
     """
-    ctx = need("awlofar.database.Context", purpose="LTA catalogue searches (see the ASTRON LTA documentation)").context
+    ctx = need(
+        "awlofar.database.Context", purpose="LTA catalogue searches (see the ASTRON LTA documentation)"
+    ).context
     ai = need("awlofar.main.aweimports")
     ctx.set_project(project or "ALL")
     cls = ai.CorrelatedDataProduct
@@ -197,4 +280,8 @@ def search_correlated(project: str | None = None, *, sas_id: str | None = None, 
         f = ((ai.FileObject.data_object == dp) & (ai.FileObject.isValid > 0)).max("creation_date")
         if f is not None:
             rows.append((f.URI, float(dp.minimumFrequency), float(dp.maximumFrequency), int(f.filesize)))
-    return Table(rows=rows or None, names=("surl", "freq_min_mhz", "freq_max_mhz", "size"), dtype=("U512", "f8", "f8", "i8"))
+    return Table(
+        rows=rows or None,
+        names=("surl", "freq_min_mhz", "freq_max_mhz", "size"),
+        dtype=("U512", "f8", "f8", "i8"),
+    )

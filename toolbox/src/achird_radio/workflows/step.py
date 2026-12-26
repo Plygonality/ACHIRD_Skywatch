@@ -1,4 +1,6 @@
-"""Run one step of a workflow: ``python -m achird_radio.workflows.step WORKFLOW STEP CONFIG [--threads N] ARGUMENT...``"""
+"""Run one step of a workflow:
+``python -m achird_radio.workflows.step WORKFLOW STEP CONFIG [--threads N] ARGUMENT...``
+"""
 
 from __future__ import annotations
 

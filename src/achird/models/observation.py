@@ -221,7 +221,9 @@ class Observation:
         ny, nx = self.shape
         if not (np.isfinite(x0) and np.isfinite(y0)):
             return False
-        if not (-0.5 + margin_px <= x0 < nx - 0.5 - margin_px and -0.5 + margin_px <= y0 < ny - 0.5 - margin_px):
+        if not (
+            -0.5 + margin_px <= x0 < nx - 0.5 - margin_px and -0.5 + margin_px <= y0 < ny - 0.5 - margin_px
+        ):
             return False
         return bool(np.isfinite(self.science[int(round(y0)), int(round(x0))]))
 
@@ -252,7 +254,9 @@ class Observation:
             "wcs_kind": self.wcs_kind,
             "pixel_scale_arcsec": self.pixel_scale_arcsec.to_dict(),
             "psf_fwhm_arcsec": self.psf_fwhm_arcsec.to_dict(),
-            "beam": None if self.beam is None else {
+            "beam": None
+            if self.beam is None
+            else {
                 "major_arcsec": self.beam.major_arcsec,
                 "minor_arcsec": self.beam.minor_arcsec,
                 "pa_deg": self.beam.pa_deg,
@@ -281,25 +285,62 @@ def validate_observation(obs: Observation) -> list[ValidationIssue]:
     finite = np.isfinite(obs.science)
     frac = float(finite.mean())
     if frac < 0.5:
-        issues.append(ValidationIssue("WARNING", "PIX-FINITE", f"Only {frac:.1%} of science pixels are finite."))
+        issues.append(
+            ValidationIssue("WARNING", "PIX-FINITE", f"Only {frac:.1%} of science pixels are finite.")
+        )
     if obs.unit is None:
-        issues.append(ValidationIssue("WARNING", "UNIT-MISSING", obs.unit_note or "No unit in file; none assumed."))
+        issues.append(
+            ValidationIssue("WARNING", "UNIT-MISSING", obs.unit_note or "No unit in file; none assumed.")
+        )
     if obs.uncertainty is None:
-        issues.append(ValidationIssue("INFO", "UNC-MISSING", "No uncertainty plane. SNR will use a background-RMS approximation, labelled as such."))
+        issues.append(
+            ValidationIssue(
+                "INFO",
+                "UNC-MISSING",
+                "No uncertainty plane. SNR will use a background-RMS approximation, labelled as such.",
+            )
+        )
     else:
         sigma = obs.stddev()
         good = np.isfinite(sigma) & finite
         if good.any() and np.any(sigma[good] <= 0):
             n = int(np.count_nonzero(sigma[good] <= 0))
-            issues.append(ValidationIssue("WARNING", "UNC-NONPOSITIVE", f"{n} finite pixels have non-positive uncertainty."))
+            issues.append(
+                ValidationIssue(
+                    "WARNING", "UNC-NONPOSITIVE", f"{n} finite pixels have non-positive uncertainty."
+                )
+            )
     if obs.dq is None:
-        issues.append(ValidationIssue("INFO", "DQ-MISSING", "No DQ plane. Missing DQ is not treated as all-good; artefact checks that need DQ are NOT_EVALUATED."))
+        issues.append(
+            ValidationIssue(
+                "INFO",
+                "DQ-MISSING",
+                (
+                    "No DQ plane. Missing DQ is not treated as all-good; artefact checks that need DQ are "
+                    "NOT_EVALUATED."
+                ),
+            )
+        )
     elif obs.dq_dictionary is None:
-        issues.append(ValidationIssue("WARNING", "DQ-UNDOCUMENTED", "DQ plane has no flag dictionary; bits are treated as opaque."))
+        issues.append(
+            ValidationIssue(
+                "WARNING", "DQ-UNDOCUMENTED", "DQ plane has no flag dictionary; bits are treated as opaque."
+            )
+        )
     if not obs.has_celestial_wcs:
-        issues.append(ValidationIssue("WARNING", "WCS-MISSING", "No celestial WCS. Sky coordinates and catalogue cross-matching are unavailable."))
+        issues.append(
+            ValidationIssue(
+                "WARNING",
+                "WCS-MISSING",
+                "No celestial WCS. Sky coordinates and catalogue cross-matching are unavailable.",
+            )
+        )
     if obs.data_kind == DataKind.SYNTHETIC:
-        issues.append(ValidationIssue("INFO", "SYNTHETIC", "Synthetic data. Results are software demonstrations, not observations."))
+        issues.append(
+            ValidationIssue(
+                "INFO", "SYNTHETIC", "Synthetic data. Results are software demonstrations, not observations."
+            )
+        )
     if not obs.pixel_scale_arcsec.known and obs.has_celestial_wcs:
         issues.append(ValidationIssue("INFO", "SCALE-MISSING", "Pixel scale could not be determined."))
     return issues

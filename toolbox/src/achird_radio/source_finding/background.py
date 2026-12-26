@@ -7,11 +7,19 @@ import numpy as np
 from achird_radio.core.errors import InvalidDataError
 
 
-def rms_map(data: np.ndarray, box: int, step: int | None = None, clip: float = 3.0, n_iter: int = 10, min_fraction: float = 0.2) -> tuple[np.ndarray, np.ndarray]:
+def rms_map(
+    data: np.ndarray,
+    box: int,
+    step: int | None = None,
+    clip: float = 3.0,
+    n_iter: int = 10,
+    min_fraction: float = 0.2,
+) -> tuple[np.ndarray, np.ndarray]:
     """Background and rms in boxes of ``box`` pixels every ``step`` pixels, interpolated to every pixel.
 
-    Uses the median and standard deviation after sigma clipping. The deviation is corrected for the noise that the clipping
-    removes (a 3σ clip lowers it by 1.4 %). A box should be at least 20 beams wide, otherwise sources raise their own noise estimate.
+    Uses the median and standard deviation after sigma clipping. The deviation is corrected for the noise that
+    the clipping removes (a 3σ clip lowers it by 1.4 %). A box should be at least 20 beams wide, otherwise
+    sources raise their own noise estimate.
     """
     from scipy.ndimage import zoom
     from scipy.stats import norm
@@ -28,7 +36,7 @@ def rms_map(data: np.ndarray, box: int, step: int | None = None, clip: float = 3
     h = box // 2
     for i, y in enumerate(cy.astype(int)):
         for j, x in enumerate(cx.astype(int)):
-            v = a[max(0, y - h):y + h + 1, max(0, x - h):x + h + 1]
+            v = a[max(0, y - h) : y + h + 1, max(0, x - h) : x + h + 1]
             size = v.size
             v = v[np.isfinite(v)]
             if len(v) < max(16, min_fraction * size):
@@ -51,5 +59,5 @@ def rms_map(data: np.ndarray, box: int, step: int | None = None, clip: float = 3
 
             g = g[tuple(distance_transform_edt(bad, return_distances=False, return_indices=True))]
         z = zoom(g, [n / k for n, k in zip(a.shape, g.shape)], order=1, mode="nearest", grid_mode=False)
-        out.append(np.where(np.isfinite(a), z[:a.shape[0], :a.shape[1]], np.nan))
+        out.append(np.where(np.isfinite(a), z[: a.shape[0], : a.shape[1]], np.nan))
     return out[0], np.maximum(out[1], np.nanmin(rms[rms > 0]) if (rms > 0).any() else 0)

@@ -59,25 +59,47 @@ class BandInfo:
     @classmethod
     def from_result(cls, result, label: str | None = None) -> BandInfo:
         obs = result.observation
-        return cls(label or _label(obs), obs, result.background.median_rms,
-                   result.run_record.get("psf_fwhm_px_used"), result.image)
+        return cls(
+            label or _label(obs),
+            obs,
+            result.background.median_rms,
+            result.run_record.get("psf_fwhm_px_used"),
+            result.image,
+        )
 
     def describe(self) -> dict[str, Any]:
         o = self.observation
-        return {"band": self.label, "observatory": o.observatory, "instrument": o.instrument,
-                "filter": o.filter_name, "wavelength_um": o.wavelength_um.value if o.wavelength_um.known else None,
-                "pixel_scale_arcsec": o.pixel_scale_or_none(), "fwhm_px": self.fwhm_px,
-                "fwhm_arcsec": (self.fwhm_px * o.pixel_scale_or_none()) if self.fwhm_px and o.pixel_scale_or_none() else None,
-                "unit": o.unit, "data_kind": o.data_kind.value,
-                "limit_5sigma_point": point_source_limit(self.rms, self.fwhm_px)}
+        return {
+            "band": self.label,
+            "observatory": o.observatory,
+            "instrument": o.instrument,
+            "filter": o.filter_name,
+            "wavelength_um": o.wavelength_um.value if o.wavelength_um.known else None,
+            "pixel_scale_arcsec": o.pixel_scale_or_none(),
+            "fwhm_px": self.fwhm_px,
+            "fwhm_arcsec": (self.fwhm_px * o.pixel_scale_or_none())
+            if self.fwhm_px and o.pixel_scale_or_none()
+            else None,
+            "unit": o.unit,
+            "data_kind": o.data_kind.value,
+            "limit_5sigma_point": point_source_limit(self.rms, self.fwhm_px),
+        }
 
 
 def _label(obs: Observation) -> str:
-    return "/".join(str(p) for p in (obs.observatory, obs.instrument, obs.filter_name) if p) or obs.provenance.filename
+    return (
+        "/".join(str(p) for p in (obs.observatory, obs.instrument, obs.filter_name) if p)
+        or obs.provenance.filename
+    )
 
 
-def forced_photometry(band: BandInfo, ra: np.ndarray, dec: np.ndarray, radius_arcsec: float | None = None,
-                      n_sigma_limit: float = 3.0) -> pd.DataFrame:
+def forced_photometry(
+    band: BandInfo,
+    ra: np.ndarray,
+    dec: np.ndarray,
+    radius_arcsec: float | None = None,
+    n_sigma_limit: float = 3.0,
+) -> pd.DataFrame:
     """Aperture flux at sky positions; upper limits where not significant."""
     from photutils.aperture import CircularAnnulus, CircularAperture, aperture_photometry
 
@@ -112,7 +134,7 @@ def forced_photometry(band: BandInfo, ra: np.ndarray, dec: np.ndarray, radius_ar
         flux[inside] = np.asarray(phot["aperture_sum"], float) - bkg * ap.area
         sd = o.stddev()
         if sd is not None:
-            var = np.where(np.isfinite(sd), sd ** 2, 0.0)
+            var = np.where(np.isfinite(sd), sd**2, 0.0)
             err[inside] = np.sqrt(np.asarray(aperture_photometry(var, ap)["aperture_sum"], float))
         else:
             err[inside] = band.rms * np.sqrt(ap.area)
@@ -123,15 +145,21 @@ def forced_photometry(band: BandInfo, ra: np.ndarray, dec: np.ndarray, radius_ar
     sig = flux / err
     rows["significance"] = sig
     rows["status"] = np.select(
-        [~inside | ~on_finite, sig >= n_sigma_limit],
-        ["NOT_COVERED", "MEASURED"], "UPPER_LIMIT")
-    rows["upper_limit"] = np.where(rows["status"] == "UPPER_LIMIT", np.maximum(flux, 0) + n_sigma_limit * err, np.nan)
+        [~inside | ~on_finite, sig >= n_sigma_limit], ["NOT_COVERED", "MEASURED"], "UPPER_LIMIT"
+    )
+    rows["upper_limit"] = np.where(
+        rows["status"] == "UPPER_LIMIT", np.maximum(flux, 0) + n_sigma_limit * err, np.nan
+    )
     rows["unit"] = o.unit
     return rows
 
 
-def associate(results: list, labels: list[str] | None = None, radius_arcsec: float | None = None,
-              n_sigma_limit: float = 3.0) -> pd.DataFrame:
+def associate(
+    results: list,
+    labels: list[str] | None = None,
+    radius_arcsec: float | None = None,
+    n_sigma_limit: float = 3.0,
+) -> pd.DataFrame:
     """Merge detections from several bands; forced photometry in every band."""
     bands = [BandInfo.from_result(r, (labels or [None] * len(results))[i]) for i, r in enumerate(results)]
     positions = []
@@ -167,33 +195,59 @@ def associate(results: list, labels: list[str] | None = None, radius_arcsec: flo
             stack.extend(j for j in neighbours.get(k, []) if group[j] < 0)
         gid += 1
     allpos["group"] = group
-    merged = allpos.groupby("group").agg(ra=("ra", "mean"), dec=("dec", "mean"),
-                                         detected_in=("detected_in", lambda s: ",".join(sorted(set(s)))),
-                                         n_members=("ra", "size")).reset_index()
+    merged = (
+        allpos.groupby("group")
+        .agg(
+            ra=("ra", "mean"),
+            dec=("dec", "mean"),
+            detected_in=("detected_in", lambda s: ",".join(sorted(set(s)))),
+            n_members=("ra", "size"),
+        )
+        .reset_index()
+    )
     for b in bands:
-        fp = forced_photometry(b, merged["ra"].to_numpy(), merged["dec"].to_numpy(), n_sigma_limit=n_sigma_limit)
+        fp = forced_photometry(
+            b, merged["ra"].to_numpy(), merged["dec"].to_numpy(), n_sigma_limit=n_sigma_limit
+        )
         for col in ("flux", "flux_err", "status", "upper_limit"):
             merged[f"{b.label}:{col}"] = fp[col].to_numpy()
     merged["link_radius_arcsec"] = link
     merged.attrs["bands"] = [b.describe() for b in bands]
-    merged.attrs["note"] = ("Upper limits are 3σ at the position in that band's depth and resolution. A source "
-                            "seen in only one band is not thereby unusual: depth and wavelength differ.")
+    merged.attrs["note"] = (
+        "Upper limits are 3σ at the position in that band's depth and resolution. A source "
+        "seen in only one band is not thereby unusual: depth and wavelength differ."
+    )
     return merged
 
 
-def compare_epochs(result1, result2, *, n_sigma: float = 5.0, match_radius_arcsec: float | None = None,
-                   allow_mixed: bool = False) -> pd.DataFrame:
+def compare_epochs(
+    result1,
+    result2,
+    *,
+    n_sigma: float = 5.0,
+    match_radius_arcsec: float | None = None,
+    allow_mixed: bool = False,
+) -> pd.DataFrame:
     """Two-epoch comparison with forced photometry in both epochs."""
     o1, o2 = result1.observation, result2.observation
     same = (o1.observatory, o1.instrument, o1.filter_name) == (o2.observatory, o2.instrument, o2.filter_name)
     if not same and not allow_mixed:
-        raise InvalidDataError("Epochs differ in observatory/instrument/filter "
-                               f"({_label(o1)} vs {_label(o2)}); pass allow_mixed=True to compare anyway.")
+        raise InvalidDataError(
+            "Epochs differ in observatory/instrument/filter "
+            f"({_label(o1)} vs {_label(o2)}); pass allow_mixed=True to compare anyway."
+        )
     if o1.unit != o2.unit:
-        raise InvalidDataError(f"Image units differ ({o1.unit} vs {o2.unit}); calibrate to a common unit first.")
+        raise InvalidDataError(
+            f"Image units differ ({o1.unit} vs {o2.unit}); calibrate to a common unit first."
+        )
     b1, b2 = BandInfo.from_result(result1, "epoch1"), BandInfo.from_result(result2, "epoch2")
-    pos = pd.concat([result1.catalog[["ra", "dec"]].assign(origin="epoch1"),
-                     result2.catalog[["ra", "dec"]].assign(origin="epoch2")], ignore_index=True).dropna()
+    pos = pd.concat(
+        [
+            result1.catalog[["ra", "dec"]].assign(origin="epoch1"),
+            result2.catalog[["ra", "dec"]].assign(origin="epoch2"),
+        ],
+        ignore_index=True,
+    ).dropna()
     scale = o1.pixel_scale_or_none() or 0.1
     link = match_radius_arcsec or max(1.0, (b1.fwhm_px or 2.0)) * scale
     import astropy.units as u
@@ -220,20 +274,28 @@ def compare_epochs(result1, result2, *, n_sigma: float = 5.0, match_radius_arcse
     sig1 = out["flux1"] / out["flux_err1"]
     sig2 = out["flux2"] / out["flux_err2"]
     out["change_class"] = np.select(
-        [~covered,
-         (sig1 < 3) & (sig2 >= n_sigma) & (out["delta_sigma"] >= n_sigma),
-         (sig2 < 3) & (sig1 >= n_sigma) & (out["delta_sigma"] <= -n_sigma),
-         out["delta_sigma"].abs() >= n_sigma],
-        ["NOT_COVERED_IN_OTHER", "NEW_IN_EPOCH2", "ABSENT_IN_EPOCH2", "VARIABLE"], "STABLE")
+        [
+            ~covered,
+            (sig1 < 3) & (sig2 >= n_sigma) & (out["delta_sigma"] >= n_sigma),
+            (sig2 < 3) & (sig1 >= n_sigma) & (out["delta_sigma"] <= -n_sigma),
+            out["delta_sigma"].abs() >= n_sigma,
+        ],
+        ["NOT_COVERED_IN_OTHER", "NEW_IN_EPOCH2", "ABSENT_IN_EPOCH2", "VARIABLE"],
+        "STABLE",
+    )
     if not same:
         out["change_class"] = out["change_class"] + ":CROSS_INSTRUMENT"
-    out.attrs["note"] = ("Two-epoch photometric labels at the stated significance. Systematics (PSF change, "
-                         "astrometric offset, calibration drift, cosmic rays) are not removed; inspect every case.")
+    out.attrs["note"] = (
+        "Two-epoch photometric labels at the stated significance. Systematics (PSF change, "
+        "astrometric offset, calibration drift, cosmic rays) are not removed; inspect every case."
+    )
     out.attrs["dates"] = [o1.observation_date, o2.observation_date]
     return out.sort_values("delta_sigma", key=np.abs, ascending=False).reset_index(drop=True)
 
 
-def difference_image(obs1: Observation, obs2: Observation, scale: float = 1.0) -> tuple[np.ndarray, dict[str, Any]]:
+def difference_image(
+    obs1: Observation, obs2: Observation, scale: float = 1.0
+) -> tuple[np.ndarray, dict[str, Any]]:
     """``obs2 − scale × obs1`` on obs2's grid (reprojected with ``reproject`` if grids differ).
 
     No PSF matching is performed; residuals around bright sources are expected.
@@ -252,5 +314,8 @@ def difference_image(obs1: Observation, obs2: Observation, scale: float = 1.0) -
         raise OptionalDependencyError("reproject", "align", "resampling one epoch onto another") from exc
     arr, _ = reproject_interp((np.asarray(obs1.science, float), obs1.wcs), obs2.wcs, shape_out=obs2.shape)
     info["resampled"] = True
-    info["method"] = "reproject_interp (bilinear); flux per pixel assumed (surface-brightness units preserve, counts do not)"
+    info["method"] = (
+        "reproject_interp (bilinear); flux per pixel assumed (surface-brightness units preserve, "
+        "counts do not)"
+    )
     return np.asarray(obs2.science, float) - scale * arr, info

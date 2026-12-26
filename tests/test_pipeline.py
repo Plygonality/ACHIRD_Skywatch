@@ -39,7 +39,17 @@ def test_planted_anomalies_are_candidates(epoch1_result, demo_dir):
 
 def test_catalog_columns_and_units(epoch1_result):
     cat = epoch1_result.catalog
-    for col in ("x_centroid", "y_centroid", "ra", "dec", "snr", "segment_flux", "aper_flux", "x_err_px", "anomaly_rank"):
+    for col in (
+        "x_centroid",
+        "y_centroid",
+        "ra",
+        "dec",
+        "snr",
+        "segment_flux",
+        "aper_flux",
+        "x_err_px",
+        "anomaly_rank",
+    ):
         assert col in cat
     assert np.isfinite(cat["ra"]).all()
     ranked = cat["anomaly_rank"].notna()
@@ -78,7 +88,15 @@ def test_outputs_written_and_input_untouched(tmp_path, small_fits):
 
     before = sha256_file(small_fits)
     r = analyze(small_fits, output_dir=tmp_path / "out")
-    for name in ("catalog.csv", "candidates.csv", "run_record.json", "overview.png", "report.html", "report.md", "report.pdf"):
+    for name in (
+        "catalog.csv",
+        "candidates.csv",
+        "run_record.json",
+        "overview.png",
+        "report.html",
+        "report.md",
+        "report.pdf",
+    ):
         assert (tmp_path / "out" / name).exists(), name
     assert sha256_file(small_fits) == before
     html = (tmp_path / "out" / "report.html").read_text()

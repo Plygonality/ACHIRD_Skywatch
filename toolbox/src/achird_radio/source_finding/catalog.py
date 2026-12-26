@@ -29,7 +29,9 @@ class QualityFlag(IntFlag):
     LOW_PB_RESPONSE = 128  # far out in the primary beam
 
 
-WARNING_FLAGS = QualityFlag.EDGE | QualityFlag.BAD_FIT | QualityFlag.SMALLER_THAN_BEAM | QualityFlag.NEAR_BRIGHT
+WARNING_FLAGS = (
+    QualityFlag.EDGE | QualityFlag.BAD_FIT | QualityFlag.SMALLER_THAN_BEAM | QualityFlag.NEAR_BRIGHT
+)
 
 
 def _v(t: Table, name: str) -> np.ndarray:
@@ -55,10 +57,12 @@ def flag_near_bright(t: Table, radius_arcsec: float, ratio: float = 100.0) -> Ta
 
 
 def with_systematics(t: Table, flux_scale: float = 0.10, astrometry_arcsec: float = 0.2) -> Table:
-    """Add ``e_total_flux_all``, ``e_peak_flux_all``, ``e_ra_all`` and ``e_dec_all``: fit errors combined in quadrature with systematics.
+    """Add ``e_total_flux_all``, ``e_peak_flux_all``, ``e_ra_all`` and ``e_dec_all``: fit errors combined in
+    quadrature with systematics.
 
-    The systematic flux error is shared by all sources in an image. It does not average out, so leave it out when sources of one image are compared
-    with each other, and add it once to the mean of a sample. ``flux_scale`` is a fraction; for LoTSS it is about 0.06-0.10.
+    The systematic flux error is shared by all sources in an image. It does not average out, so leave it out
+    when sources of one image are compared with each other, and add it once to the mean of a sample.
+    ``flux_scale`` is a fraction; for LoTSS it is about 0.06-0.10.
     """
     out = t.copy()
     for c in ("total_flux", "peak_flux"):
@@ -74,8 +78,9 @@ def with_systematics(t: Table, flux_scale: float = 0.10, astrometry_arcsec: floa
 def match(a: Table, b: Table, radius_arcsec: float, shift_arcsec: float = 120.0) -> Table:
     """Mutual nearest neighbours within a radius, with an estimate of how many matches are chance.
 
-    The chance rate comes from repeating the match with ``a`` shifted in eight directions. ``meta["expected_false"]`` is the mean number of matches found that way.
-    The shift must be larger than the radius and than the size of extended sources.
+    The chance rate comes from repeating the match with ``a`` shifted in eight directions.
+    ``meta["expected_false"]`` is the mean number of matches found that way. The shift must be larger than the
+    radius and than the size of extended sources.
     """
     if shift_arcsec < 3 * radius_arcsec:
         raise InvalidDataError("shift_arcsec must be at least three times the matching radius.")
@@ -94,7 +99,9 @@ def match(a: Table, b: Table, radius_arcsec: float, shift_arcsec: float = 120.0)
         return k[ok], i[ok], s.arcsec[ok]
 
     t = Table(pairs(ca), names=names)
-    fake = [len(pairs(ca.directional_offset_by(k * 45 * u.deg, shift_arcsec * u.arcsec))[0]) for k in range(8)]
+    fake = [
+        len(pairs(ca.directional_offset_by(k * 45 * u.deg, shift_arcsec * u.arcsec))[0]) for k in range(8)
+    ]
     t.meta.update(expected_false=float(np.mean(fake)), radius_arcsec=radius_arcsec)
     return t
 
@@ -102,8 +109,9 @@ def match(a: Table, b: Table, radius_arcsec: float, shift_arcsec: float = 120.0)
 def spectral_index(s1, e1, nu1, s2, e2, nu2) -> tuple[np.ndarray, np.ndarray]:
     """Two-point spectral index with S ∝ ν^α and its 1σ error, from the fractional flux errors.
 
-    Both images need the same resolution and must be sensitive to the same angular scales. Otherwise flux missing at the higher resolution looks like
-    a steeper or flatter spectrum. The error is a first-order one: below about 5σ the distribution of α is skewed.
+    Both images need the same resolution and must be sensitive to the same angular scales. Otherwise flux
+    missing at the higher resolution looks like a steeper or flatter spectrum. The error is a first-order one:
+    below about 5σ the distribution of α is skewed.
     """
     s1, e1, s2, e2 = (np.asarray(getattr(x, "value", x), float) for x in (s1, e1, s2, e2))
     L = np.log(np.asarray(nu1, float) / np.asarray(nu2, float))
@@ -116,15 +124,21 @@ def spectral_index(s1, e1, nu1, s2, e2, nu2) -> tuple[np.ndarray, np.ndarray]:
 
 
 def spectral_index_limit(s1, nu1, limit2, nu2):
-    """Limit on α when a source is not detected at ``nu2``. A lower limit if ``nu2 < nu1``, an upper limit if ``nu2 > nu1``."""
+    """Limit on α when a source is not detected at ``nu2``. A lower limit if ``nu2 < nu1``, an upper limit
+    if ``nu2 > nu1``.
+    """
     return np.log(np.asarray(s1, float) / np.asarray(limit2, float)) / np.log(nu1 / nu2)
 
 
-def fit_spectra(nu: Sequence[float], s: np.ndarray, e: np.ndarray, curvature: bool = False, nu0: float | None = None) -> Table:
+def fit_spectra(
+    nu: Sequence[float], s: np.ndarray, e: np.ndarray, curvature: bool = False, nu0: float | None = None
+) -> Table:
     """Weighted fits of ``ln S = ln S0 + α x + β x²`` with ``x = ln(ν/ν0)``, for every source at once.
 
-    ``s`` and ``e`` have the shape (source, frequency); missing values are NaN and are left out. Values that are not positive cannot enter a logarithmic fit
-    and are left out too. ``n_dropped`` counts them, because leaving out faint measurements biases a spectrum. Use :mod:`achird_radio.multiwavelength.sed` for those sources.
+    ``s`` and ``e`` have the shape (source, frequency); missing values are NaN and are left out. Values that
+    are not positive cannot enter a logarithmic fit and are left out too. ``n_dropped`` counts them, because
+    leaving out faint measurements biases a spectrum. Use :mod:`achird_radio.multiwavelength.sed` for those
+    sources.
     """
     nu, s, e = np.asarray(nu, float), np.atleast_2d(np.asarray(s, float)), np.atleast_2d(np.asarray(e, float))
     k = 3 if curvature else 2
@@ -143,7 +157,14 @@ def fit_spectra(nu: Sequence[float], s: np.ndarray, e: np.ndarray, curvature: bo
     chi2 = (w * (y - p @ A.T) ** 2).sum(1)
     nan = np.where(enough, 1.0, np.nan)
     err = np.sqrt(np.einsum("nii->ni", cov))
-    t = Table({"s0": np.exp(p[:, 0]) * nan, "e_s0": np.exp(p[:, 0]) * err[:, 0] * nan, "alpha": p[:, 1] * nan, "e_alpha": err[:, 1] * nan})
+    t = Table(
+        {
+            "s0": np.exp(p[:, 0]) * nan,
+            "e_s0": np.exp(p[:, 0]) * err[:, 0] * nan,
+            "alpha": p[:, 1] * nan,
+            "e_alpha": err[:, 1] * nan,
+        }
+    )
     if curvature:
         t["beta"], t["e_beta"] = p[:, 2] * nan, err[:, 2] * nan
     t["chi2"], t["dof"], t["n_dropped"] = chi2 * nan, ok.sum(1) - k, (np.isfinite(s) & (s <= 0)).sum(1)
@@ -151,8 +172,12 @@ def fit_spectra(nu: Sequence[float], s: np.ndarray, e: np.ndarray, curvature: bo
     return t
 
 
-def match_frequencies(cats: Sequence[Table], radius_arcsec: float | Sequence[float], reference: int = 0) -> Table:
-    """Match catalogues at several frequencies to one of them. One row per reference source, with NaN where there is no match."""
+def match_frequencies(
+    cats: Sequence[Table], radius_arcsec: float | Sequence[float], reference: int = 0
+) -> Table:
+    """Match catalogues at several frequencies to one of them. One row per reference source, with NaN where
+    there is no match.
+    """
     ref = cats[reference]
     rad = [radius_arcsec] * len(cats) if np.isscalar(radius_arcsec) else list(radius_arcsec)
     n = len(ref)
@@ -168,7 +193,17 @@ def match_frequencies(cats: Sequence[Table], radius_arcsec: float | Sequence[flo
             i, j = np.asarray(m["index_a"]), np.asarray(m["index_b"])
             false.append(m.meta["expected_false"])
         s[i, k], e[i, k], idx[i, k] = _v(c, "total_flux")[j], _v(c, "e_total_flux")[j], j
-    t = Table({"source_id": np.asarray(ref["source_id"]).astype(str), "ra": _v(ref, "ra"), "dec": _v(ref, "dec"), "flux": s, "e_flux": e, "index": idx, "n_freq": np.isfinite(s).sum(1)})
+    t = Table(
+        {
+            "source_id": np.asarray(ref["source_id"]).astype(str),
+            "ra": _v(ref, "ra"),
+            "dec": _v(ref, "dec"),
+            "flux": s,
+            "e_flux": e,
+            "index": idx,
+            "n_freq": np.isfinite(s).sum(1),
+        }
+    )
     for c, un in (("ra", "deg"), ("dec", "deg"), ("flux", "Jy"), ("e_flux", "Jy")):
         t[c].unit = un
     t.meta.update(freq_hz=nu, expected_false=false)
@@ -176,12 +211,21 @@ def match_frequencies(cats: Sequence[Table], radius_arcsec: float | Sequence[flo
 
 
 def spectral_index_map(img1, img2, min_snr: float = 5.0):
-    """Spectral index and error maps from two images. They must already share the pixel grid; they are convolved to a common beam."""
+    """Spectral index and error maps from two images. They must already share the pixel grid; they are
+    convolved to a common beam.
+    """
     from achird_radio.core.image import common_beam, convolve_to_beam
     from achird_radio.imaging.mosaic import robust_rms
 
-    if img1.data.shape != img2.data.shape or not np.allclose(img1.wcs.wcs.crval, img2.wcs.wcs.crval) or not np.allclose(img1.wcs.pixel_scale_matrix, img2.wcs.pixel_scale_matrix):
-        raise InvalidDataError("The images are on different pixel grids. Regrid one of them first, for example with reproject_interp.")
+    if (
+        img1.data.shape != img2.data.shape
+        or not np.allclose(img1.wcs.wcs.crval, img2.wcs.wcs.crval)
+        or not np.allclose(img1.wcs.pixel_scale_matrix, img2.wcs.pixel_scale_matrix)
+    ):
+        raise InvalidDataError(
+            "The images are on different pixel grids. Regrid one of them first, for example with "
+            "reproject_interp."
+        )
     b = common_beam([img1.require_beam(), img2.require_beam()])
     i1, i2 = convolve_to_beam(img1, b), convolve_to_beam(img2, b)
     r1, r2 = robust_rms(i1.data), robust_rms(i2.data)
@@ -196,7 +240,9 @@ def write_catalog(t: Table, path: str | Path, overwrite: bool = True) -> Path:
     """Write ECSV, FITS or VOTable, chosen by the file name. ECSV keeps all metadata."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    fmt = {".ecsv": "ascii.ecsv", ".fits": "fits", ".vot": "votable", ".xml": "votable"}.get(path.suffix.lower())
+    fmt = {".ecsv": "ascii.ecsv", ".fits": "fits", ".vot": "votable", ".xml": "votable"}.get(
+        path.suffix.lower()
+    )
     if fmt is None:
         raise InvalidDataError(f"Unknown catalogue format {path.suffix!r}; use .ecsv, .fits or .vot.")
     out = Table(t, copy=True)
@@ -207,7 +253,9 @@ def write_catalog(t: Table, path: str | Path, overwrite: bool = True) -> Path:
 
 
 def read_catalog(path: str | Path, validate: bool = True) -> Table:
-    fmt = {".ecsv": "ascii.ecsv", ".fits": "fits", ".vot": "votable", ".xml": "votable"}.get(Path(path).suffix.lower())
+    fmt = {".ecsv": "ascii.ecsv", ".fits": "fits", ".vot": "votable", ".xml": "votable"}.get(
+        Path(path).suffix.lower()
+    )
     t = Table.read(path, format=fmt)
     return SOURCE_SCHEMA.validate(t) if validate else t
 
@@ -215,8 +263,10 @@ def read_catalog(path: str | Path, validate: bool = True) -> Table:
 def write_regions(t: Table, path: str | Path, color: str = "cyan") -> Path:
     """DS9 region file with one ellipse per source. CARTA reads it as well."""
     rows = ["# Region file format: DS9 version 4.1", f"global color={color}", "icrs"]
-    rows += [f"ellipse({r:.7f},{d:.7f},{a / 2:.3f}\",{b / 2:.3f}\",{p + 90:.2f}) # text={{{n}}}"
-             for r, d, a, b, p, n in zip(*(_v(t, c) for c in ("ra", "dec", "maj", "min", "pa")), t["source_id"])]
+    rows += [
+        f'ellipse({r:.7f},{d:.7f},{a / 2:.3f}",{b / 2:.3f}",{p + 90:.2f}) # text={{{n}}}'
+        for r, d, a, b, p, n in zip(*(_v(t, c) for c in ("ra", "dec", "maj", "min", "pa")), t["source_id"])
+    ]
     Path(path).write_text("\n".join(rows) + "\n", encoding="utf-8")
     return Path(path)
 
@@ -233,12 +283,15 @@ class ResolvedResult:
 def resolved_sources(t: Table, nsigma: float = 3.0, bright_snr: float = 20.0) -> ResolvedResult:
     """Which sources are larger than the point spread function that the image really has.
 
-    Comparing sizes with the restoring beam fails on real images: phase errors that remain after calibration blur every source, and then nearly all bright sources seem resolved.
-    This function takes the locus of unresolved sources from the catalogue. It lies at the mode of ``R = ln(total/peak)`` of bright sources. Noise scatters unresolved sources
-    evenly to both sides, but extended sources lie only above, so the width follows from the sources below the locus: ``s² = a² + (b/SNR)²``. A source is resolved when it is more
+    Comparing sizes with the restoring beam fails on real images: phase errors that remain after calibration
+    blur every source, and then nearly all bright sources seem resolved. This function takes the locus of
+    unresolved sources from the catalogue. It lies at the mode of ``R = ln(total/peak)`` of bright sources.
+    Noise scatters unresolved sources evenly to both sides, but extended sources lie only above, so the width
+    follows from the sources below the locus: ``s² = a² + (b/SNR)²``. A source is resolved when it is more
     than ``nsigma`` such widths above the locus.
 
-    Assumes that unresolved sources are common enough to make the mode, and one amount of blurring in the whole catalogue. Needs 50 sources above ``bright_snr``.
+    Assumes that unresolved sources are common enough to make the mode, and one amount of blurring in the
+    whole catalogue. Needs 50 sources above ``bright_snr``.
     """
     from scipy.optimize import minimize
 
@@ -248,13 +301,16 @@ def resolved_sources(t: Table, nsigma: float = 3.0, bright_snr: float = 20.0) ->
     ok = np.isfinite(r) & np.isfinite(snr) & (snr > 0)
     bright = np.sort(r[ok & (snr > bright_snr)])
     if len(bright) < 50:
-        raise InvalidDataError(f"Only {len(bright)} sources above {bright_snr:g}σ; at least 50 are needed to find the locus of unresolved sources.")
+        raise InvalidDataError(
+            f"Only {len(bright)} sources above {bright_snr:g}σ; at least 50 are needed to find the "
+            "locus of unresolved sources."
+        )
 
     def mode(x: np.ndarray) -> float:
         """Middle of the shortest interval that holds a quarter of the values."""
         k = max(10, len(x) // 4)
         i = int(np.argmin(x[k:] - x[:-k]))
-        return float(np.median(x[i:i + k + 1]))
+        return float(np.median(x[i : i + k + 1]))
 
     mu = mode(bright)
     rng = np.random.default_rng(0)

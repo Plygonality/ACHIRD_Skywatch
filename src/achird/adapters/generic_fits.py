@@ -23,8 +23,17 @@ from achird.core.provenance import ProvenanceRecord
 from achird.core.vocabulary import DataKind, ImplementationStatus
 from achird.models.observation import Observation, validate_observation
 
-ERR_NAMES = {"ERR": "STDDEV", "ERROR": "STDDEV", "SIGMA": "STDDEV", "RMS": "STDDEV", "STD": "STDDEV",
-             "VAR": "VARIANCE", "VARIANCE": "VARIANCE", "IVAR": "INVERSE_VARIANCE", "IVM": "INVERSE_VARIANCE"}
+ERR_NAMES = {
+    "ERR": "STDDEV",
+    "ERROR": "STDDEV",
+    "SIGMA": "STDDEV",
+    "RMS": "STDDEV",
+    "STD": "STDDEV",
+    "VAR": "VARIANCE",
+    "VARIANCE": "VARIANCE",
+    "IVAR": "INVERSE_VARIANCE",
+    "IVM": "INVERSE_VARIANCE",
+}
 DQ_NAMES = ("DQ", "MASK", "FLAGS", "FLAG", "BPM")
 
 
@@ -75,7 +84,9 @@ def build_image_observation(
     wcs, wcs_kind = fc.celestial_wcs(sci_header)
     unit = fc.first([sci_header, primary], "BUNIT")
     acquisition = read_acquisition_record(path, sha256)
-    kind, kind_note = classify_kind(acquisition, simulated=simulated, synthetic=synthetic, observatory=observatory)
+    kind, kind_note = classify_kind(
+        acquisition, simulated=simulated, synthetic=synthetic, observatory=observatory
+    )
     provenance = ProvenanceRecord(
         path=str(path.resolve()),
         filename=path.name,
@@ -102,13 +113,18 @@ def build_image_observation(
         wcs=wcs,
         wcs_kind=wcs_kind,
         unit=str(unit) if unit is not None else None,
-        unit_note=None if unit is not None else (unit_note_if_missing or "No BUNIT keyword; no unit assumed."),
+        unit_note=None
+        if unit is not None
+        else (unit_note_if_missing or "No BUNIT keyword; no unit assumed."),
         observation_date=fields.pop("observation_date", None) or fc.observation_date(headers),
         exposure_time_s=fields.pop("exposure_time_s", None)
         or fc.as_float(fc.first(headers, "EXPTIME", "EFFEXPTM", "XPOSURE", "EXPOSURE")),
         pixel_scale_arcsec=scale,
-        metadata={"primary_header": fc.header_subset(primary), "science_header": fc.header_subset(sci_header),
-                  **fields.pop("metadata", {})},
+        metadata={
+            "primary_header": fc.header_subset(primary),
+            "science_header": fc.header_subset(sci_header),
+            **fields.pop("metadata", {}),
+        },
         extra_planes=extra_planes or {},
         **fields,
     )
@@ -153,9 +169,18 @@ class GenericFITSAdapter(ObservatoryAdapter):
             telescope = fc.first([primary, sci.header], "TELESCOP") or "UNKNOWN"
             synthetic = str(primary.get("ASTRKIND", "")).upper() == "SYNTHETIC"
             return build_image_observation(
-                path, sha256=sha, nbytes=nbytes, science_hdu=sci, adapter=self,
-                observatory=str(telescope), primary=primary, err_hdu=err_hdu, err_type=err_type,
-                dq_hdu=dq_hdu, dq_dictionary=None, synthetic=synthetic,
+                path,
+                sha256=sha,
+                nbytes=nbytes,
+                science_hdu=sci,
+                adapter=self,
+                observatory=str(telescope),
+                primary=primary,
+                err_hdu=err_hdu,
+                err_type=err_type,
+                dq_hdu=dq_hdu,
+                dq_dictionary=None,
+                synthetic=synthetic,
                 instrument=fc.first([primary, sci.header], "INSTRUME"),
                 detector=fc.first([primary, sci.header], "DETECTOR"),
                 filter_name=fc.first([primary, sci.header], "FILTER", "FILTER1", "BAND"),

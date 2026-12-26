@@ -22,12 +22,31 @@ def _gaia_fetch(spec, ra, dec, radius):
     if spec.key == "simbad":
         raise TimeoutError("simulated outage")
     if abs(ra - 150.0) < 1e-9:  # star moving 100 mas/yr in RA: 0.8" between 2016 and 2024
-        return Table({"RA_ICRS": [150.0 - 0.8 / 3600 / np.cos(np.radians(2.0))], "DE_ICRS": [2.0],
-                      "e_RA_ICRS": [0.05], "e_DE_ICRS": [0.05], "pmRA": [100.0], "pmDE": [0.0], "Source": [1], "Gmag": [15.0]})
+        return Table(
+            {
+                "RA_ICRS": [150.0 - 0.8 / 3600 / np.cos(np.radians(2.0))],
+                "DE_ICRS": [2.0],
+                "e_RA_ICRS": [0.05],
+                "e_DE_ICRS": [0.05],
+                "pmRA": [100.0],
+                "pmDE": [0.0],
+                "Source": [1],
+                "Gmag": [15.0],
+            }
+        )
     if abs(ra - 150.01) < 1e-9:
-        return Table({"RA_ICRS": [150.01 + 0.1 / 3600, 150.01 - 0.12 / 3600], "DE_ICRS": [2.0, 2.0],
-                      "e_RA_ICRS": [0.1, 0.1], "e_DE_ICRS": [0.1, 0.1], "pmRA": [np.nan, np.nan], "pmDE": [np.nan, np.nan],
-                      "Source": [2, 3], "Gmag": [18.0, 18.5]})
+        return Table(
+            {
+                "RA_ICRS": [150.01 + 0.1 / 3600, 150.01 - 0.12 / 3600],
+                "DE_ICRS": [2.0, 2.0],
+                "e_RA_ICRS": [0.1, 0.1],
+                "e_DE_ICRS": [0.1, 0.1],
+                "pmRA": [np.nan, np.nan],
+                "pmDE": [np.nan, np.nan],
+                "Source": [2, 3],
+                "Gmag": [18.0, 18.5],
+            }
+        )
     return None
 
 
@@ -63,13 +82,17 @@ def test_unknown_footprint_empty_field_is_explained():
 
 def test_assumed_errors_and_sexagesimal_columns():
     spec = get_spec("nvss")
-    t = Table({"RAJ2000": ["10 00 00.00"], "DEJ2000": ["+02 00 00.0"], "NVSS": ["J100000+020000"], "S1.4": [12.0]})
+    t = Table(
+        {"RAJ2000": ["10 00 00.00"], "DEJ2000": ["+02 00 00.0"], "NVSS": ["J100000+020000"], "S1.4": [12.0]}
+    )
     df = normalise_table(t, spec)
     assert df["ra"].iloc[0] == pytest.approx(150.0) and df["pos_err_source"].iloc[0] == "ASSUMED"
 
 
 def test_chance_probability_reported(candidates_frame):
-    xm = crossmatch(candidates_frame.iloc[:1], ["gaia_dr3"], obs_epoch=2024.0, fetcher=_gaia_fetch, field_radius_arcsec=30)
+    xm = crossmatch(
+        candidates_frame.iloc[:1], ["gaia_dr3"], obs_epoch=2024.0, fetcher=_gaia_fetch, field_radius_arcsec=30
+    )
     assert 0 <= xm["summary"].iloc[0]["p_chance"] < 0.01
 
 
@@ -112,5 +135,7 @@ def test_candidate_limit(candidates_frame):
 
 
 def test_settings_n_sigma(candidates_frame):
-    tight = crossmatch(candidates_frame.iloc[1:2], ["gaia_dr3"], fetcher=_gaia_fetch, settings=MatchSettings(n_sigma=0.5))
+    tight = crossmatch(
+        candidates_frame.iloc[1:2], ["gaia_dr3"], fetcher=_gaia_fetch, settings=MatchSettings(n_sigma=0.5)
+    )
     assert tight["summary"].iloc[0]["status"] in (MatchStatus.NO_MATCH, MatchStatus.MATCHED)

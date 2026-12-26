@@ -23,7 +23,9 @@ def test_sha256(tmp_path):
 
 
 def test_json_safe_handles_nonfinite_and_numpy():
-    out = json_safe({"a": np.float32(1.5), "b": float("nan"), "c": np.arange(3), "d": DataKind.SYNTHETIC, "e": math.inf})
+    out = json_safe(
+        {"a": np.float32(1.5), "b": float("nan"), "c": np.arange(3), "d": DataKind.SYNTHETIC, "e": math.inf}
+    )
     assert out == {"a": 1.5, "b": None, "c": [0, 1, 2], "d": "SYNTHETIC", "e": None}
     json.dumps(out)
 
@@ -36,8 +38,16 @@ def test_same_bit_means_different_things():
 
 
 def test_quality_mask_policies():
-    d = dq.DQDictionary("T", "test", (dq.DQFlag("BAD", 1, dq.EXCLUSION), dq.DQFlag("SAT", 2, dq.EXPOSURE_CONDITION),
-                                       dq.DQFlag("LOWQE", 4, dq.DETECTOR_REFERENCE)), frozenset({"BAD"}))
+    d = dq.DQDictionary(
+        "T",
+        "test",
+        (
+            dq.DQFlag("BAD", 1, dq.EXCLUSION),
+            dq.DQFlag("SAT", 2, dq.EXPOSURE_CONDITION),
+            dq.DQFlag("LOWQE", 4, dq.DETECTOR_REFERENCE),
+        ),
+        frozenset({"BAD"}),
+    )
     sci = np.ones((1, 5))
     sci[0, 4] = np.nan
     plane = np.array([[0, 1, 2, 4, 0]])
@@ -74,7 +84,9 @@ def test_config_file_rejects_unknown_and_secret_keys(tmp_path):
 
 
 def test_old_name_of_the_software_still_works(tmp_path, monkeypatch):
-    """The command and the cache setting from before the software was renamed. For the candidate database, see test_candidates.py."""
+    """The command and the cache setting from before the software was renamed. For the candidate database,
+    see test_candidates.py.
+    """
     from importlib.metadata import distribution
 
     from achird.candidates.classification import is_human

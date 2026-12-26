@@ -113,8 +113,13 @@ def estimate_background(
             last_error = exc
     else:
         raise InvalidDataError(f"Background estimation failed: {last_error}")
-    return BackgroundResult(np.asarray(bkg.background, dtype=np.float64),
-                            np.asarray(bkg.background_rms, dtype=np.float64), box, filt, method)
+    return BackgroundResult(
+        np.asarray(bkg.background, dtype=np.float64),
+        np.asarray(bkg.background_rms, dtype=np.float64),
+        box,
+        filt,
+        method,
+    )
 
 
 def subtract_background(data: np.ndarray, background: BackgroundResult) -> np.ndarray:

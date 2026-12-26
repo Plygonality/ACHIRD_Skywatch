@@ -2,7 +2,8 @@
 
     python benchmarks/memory.py STEP [CHANNELS] [PIXELS]
 
-Private memory is what a process really occupies. Pages of memory-mapped files are not counted, because the system can drop them at any time. Linux only.
+Private memory is what a process really occupies. Pages of memory-mapped files are not counted, because the
+system can drop them at any time. Linux only.
 """
 
 from __future__ import annotations
@@ -49,7 +50,9 @@ def run(step: str, path: Path, tmp: Path) -> None:
     elif step == "source_mask":
         C.source_mask(c, rms=np.full(len(c.data), 1e-3))
     elif step == "rm_synthesis":
-        rmsynth.synthesize_cubes(path, path, tmp / "rm", phi=np.linspace(-50, 50, 101), max_bytes=BLOCK, clean_sigma=None)
+        rmsynth.synthesize_cubes(
+            path, path, tmp / "rm", phi=np.linspace(-50, 50, 101), max_bytes=BLOCK, clean_sigma=None
+        )
     elif step == "find_sources":
         find_sources(c.replace(data=np.asarray(c.data[0]), freq=c.freq[:1]))
     else:
@@ -77,7 +80,10 @@ def main() -> None:
         stop.set()
         w.join()
         size = (1 if step == "find_sources" else channels) * pixels**2 * 4 / 1e9
-        print(f"{step}: data {size:.2f} GB, peak {peak[0]:.2f} GB, {peak[0] - base:.2f} GB above the start, {time.perf_counter() - t0:.1f} s")
+        print(
+            f"{step}: data {size:.2f} GB, peak {peak[0]:.2f} GB, {peak[0] - base:.2f} GB above the "
+            f"start, {time.perf_counter() - t0:.1f} s"
+        )
 
 
 if __name__ == "__main__":

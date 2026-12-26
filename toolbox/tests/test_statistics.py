@@ -35,7 +35,10 @@ def test_false_discovery_rate():
 
 def test_poisson_intervals_match_published_values():
     lo, hi = populations.poisson_interval(np.array([0, 1, 10]), 0.6827)
-    assert hi == pytest.approx([1.841, 3.300, 14.27], rel=2e-3) and lo[1:] == pytest.approx([0.173, 6.891], rel=3e-3)  # Gehrels (1986), 1 sigma
+    # Gehrels (1986), 1 sigma
+    assert hi == pytest.approx([1.841, 3.300, 14.27], rel=2e-3) and lo[1:] == pytest.approx(
+        [0.173, 6.891], rel=3e-3
+    )
 
 
 def test_source_counts_recover_the_input():
@@ -50,10 +53,17 @@ def test_source_counts_recover_the_input():
     t = populations.source_counts(s[seen], area, np.geomspace(1e-3, 0.1, 9))
     sr = 10 * (np.pi / 180) ** 2
     want = 40000 * 1.5 * (1e-3) ** 1.5 / sr
-    mid = (t["flux_hi"] ** -1.5 - t["flux_lo"] ** -1.5) / (-1.5 * (t["flux_hi"] - t["flux_lo"])) * t["flux"] ** 2.5  # finite bin width
+    # finite bin width
+    mid = (
+        (t["flux_hi"] ** -1.5 - t["flux_lo"] ** -1.5)
+        / (-1.5 * (t["flux_hi"] - t["flux_lo"]))
+        * t["flux"] ** 2.5
+    )
     pull = (t["counts"] - want * mid) / np.maximum(t["e_plus"], t["e_minus"])
     assert np.abs(np.asarray(pull)).max() < 3.5
-    low = populations.source_counts(s[seen], area, np.geomspace(1e-3, 0.1, 9), completeness=lambda x: np.full(np.shape(x), 0.2))
+    low = populations.source_counts(
+        s[seen], area, np.geomspace(1e-3, 0.1, 9), completeness=lambda x: np.full(np.shape(x), 0.2)
+    )
     assert np.isnan(low["counts"]).all()
 
 
@@ -68,7 +78,9 @@ def test_luminosity_function_of_a_uniform_universe():
     lum = 10 ** r.uniform(22, 25, n)
     s = lum / radio_luminosity(1.0, 144e6, 144e6, -0.7, z)
     k = s > 5e-3
-    t = populations.luminosity_function(lum[k], z[k], 5e-3, 144e6, 144e6, -0.7, 100.0, (1e-3, 0.3), np.linspace(22, 25, 7))
+    t = populations.luminosity_function(
+        lum[k], z[k], 5e-3, 144e6, 144e6, -0.7, 100.0, (1e-3, 0.3), np.linspace(22, 25, 7)
+    )
     want = n / 3 / (vol[-1] - vol[0])
     good = np.asarray(t["n"]) > 30
     assert good.sum() >= 4 and np.abs((t["phi"][good] - want) / t["e_weights"][good]).max() < 4
@@ -86,7 +98,11 @@ def test_kaplan_meier_median_with_random_limits():
     assert np.mean(med) == pytest.approx(10, abs=0.1) and np.std(med) < 0.3
     t = populations.kaplan_meier(np.array([1.0, 2, 3, 4]), np.zeros(4, bool))
     assert t["cdf"].tolist() == [0.25, 0.5, 0.75, 1.0]
-    assert np.isnan(populations.km_median(populations.kaplan_meier(np.array([5.0, 6, 1, 1, 1, 1]), np.array([0, 0, 1, 1, 1, 1], bool))))
+    assert np.isnan(
+        populations.km_median(
+            populations.kaplan_meier(np.array([5.0, 6, 1, 1, 1, 1]), np.array([0, 0, 1, 1, 1, 1], bool))
+        )
+    )
 
 
 def test_line_fit_with_scatter_and_limits():
@@ -127,7 +143,11 @@ def test_classifier_validation_is_honest():
     assert 0.7 < v.balanced_accuracy < 0.88 and v.skill > 0.2 and v.calibration_error < 0.08
     assert m.importance["alpha"] > m.importance["noise"] + 0.05
     p = m.predict(np.array([[1.5, 0.5, 0.0], [40.0, -30.0, 20.0], [np.nan, 0, 0]]))
-    assert p["class"].tolist()[1:] == ["unknown", "unknown"] and p["in_domain"].tolist() == [True, False, False]
+    assert p["class"].tolist()[1:] == ["unknown", "unknown"] and p["in_domain"].tolist() == [
+        True,
+        False,
+        False,
+    ]
     # labels that carry no information must score like guessing
     useless = ml.train(x, r.permutation(y), g, ("alpha", "q", "noise"), n_trees=60).validation
     assert abs(useless.balanced_accuracy - 0.5) < 0.08 and useless.skill < 0.05

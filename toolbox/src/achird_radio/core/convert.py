@@ -50,7 +50,9 @@ def _casa(task: str, **kw) -> None:
     getattr(tasks, task)(**kw)
 
 
-def ms_to_uvfits(ms: str | Path, dst: str | Path, datacolumn: str = "corrected", overwrite: bool = False) -> Path:
+def ms_to_uvfits(
+    ms: str | Path, dst: str | Path, datacolumn: str = "corrected", overwrite: bool = False
+) -> Path:
     dst = _target(dst, overwrite)
     _casa("exportuvfits", vis=str(ms), fitsfile=str(dst), datacolumn=datacolumn)
     return dst

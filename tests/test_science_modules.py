@@ -60,7 +60,9 @@ def test_band_association_upper_limits(epoch1_result, ir_result, demo_dir):
 
 
 def _bare(obs, science, wcs):
-    return replace(obs, science=science, wcs=wcs, uncertainty=None, uncertainty_type=None, dq=None, dq_dictionary=None)
+    return replace(
+        obs, science=science, wcs=wcs, uncertainty=None, uncertainty_type=None, dq=None, dq_dictionary=None
+    )
 
 
 def test_difference_image_on_the_same_grid(small_fits):
@@ -72,7 +74,9 @@ def test_difference_image_on_the_same_grid(small_fits):
     np.testing.assert_array_equal(diff, np.asarray(obs2.science, float) - np.asarray(obs1.science, float))
     assert info == {"psf_matched": False, "scale": 1.0, "resampled": False}
     scaled, info = difference_image(obs1, obs2, scale=0.5)
-    np.testing.assert_array_equal(scaled, np.asarray(obs2.science, float) - 0.5 * np.asarray(obs1.science, float))
+    np.testing.assert_array_equal(
+        scaled, np.asarray(obs2.science, float) - 0.5 * np.asarray(obs1.science, float)
+    )
     assert info["scale"] == 0.5
 
 
@@ -106,7 +110,9 @@ def test_difference_image_names_the_extra_it_needs(small_fits, monkeypatch):
 def test_point_source_limit():
     from achird.multiwavelength.compare import point_source_limit
 
-    assert point_source_limit(1.0, 2.5) == pytest.approx(5 * (4 * 3.14159265 * (2.5 / 2.3548) ** 2) ** 0.5, rel=1e-3)
+    assert point_source_limit(1.0, 2.5) == pytest.approx(
+        5 * (4 * 3.14159265 * (2.5 / 2.3548) ** 2) ** 0.5, rel=1e-3
+    )
     assert point_source_limit(1.0, None) is None
 
 
@@ -118,7 +124,11 @@ def test_lightcurve_recovers_planted_signals(demo_dir):
     assert ts["bls"]["period_d"] == pytest.approx(3.2, rel=0.01)
     assert ts["bls"]["depth"] == pytest.approx(0.004, rel=0.25)
     off = [e for e in ts["events"] if not e.get("on_bls_ephemeris")]
-    assert len(off) == 1 and off[0]["type"] == "BRIGHTENING" and off[0]["t_peak"] == pytest.approx(3015.4, abs=0.05)
+    assert (
+        len(off) == 1
+        and off[0]["type"] == "BRIGHTENING"
+        and off[0]["t_peak"] == pytest.approx(3015.4, abs=0.05)
+    )
     assert ts["cleaning"]["n_used"] < ts["cleaning"]["n_cadences"]  # quality-flagged cadences removed
 
 
@@ -128,7 +138,9 @@ def test_csv_lightcurve_is_unverified(tmp_path):
     from achird.time_domain.analysis import analyze_lightcurve, read_csv_lightcurve
 
     t = np.linspace(0, 20, 2000)
-    pd.DataFrame({"time": t, "flux": 1 + 0.01 * np.sin(2 * np.pi * t / 2.5), "flux_err": 0.001}).to_csv(tmp_path / "lc.csv", index=False)
+    pd.DataFrame({"time": t, "flux": 1 + 0.01 * np.sin(2 * np.pi * t / 2.5), "flux_err": 0.001}).to_csv(
+        tmp_path / "lc.csv", index=False
+    )
     lc = read_csv_lightcurve(tmp_path / "lc.csv")
     assert lc.data_kind.value == "UNVERIFIED"
     assert analyze_lightcurve(lc)["lomb_scargle"]["best_period_d"] == pytest.approx(2.5, rel=0.02)

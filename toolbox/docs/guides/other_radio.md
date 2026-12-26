@@ -17,9 +17,10 @@ ALMA data are grouped by *member observing unit set* (MOUS): all executions of o
 
 ```python
 from achird_radio.data_access import radio
+
 t = radio.alma_search("NGC 3351", radius_deg=0.02, band=6)
-print(radio.alma_mous(t))                         # one row per MOUS
-files = radio.alma_files("uid://A001/X124a/X1cc") # single FITS files of one MOUS
+print(radio.alma_mous(t))  # one row per MOUS
+files = radio.alma_files("uid://A001/X124a/X1cc")  # single FITS files of one MOUS
 ```
 
 ```bash

@@ -39,21 +39,53 @@ from achird.version import __version__
 
 logger = logging.getLogger(__name__)
 
-ARCHIVE_HOSTS = frozenset({
-    "mast.stsci.edu", "archive.stsci.edu", "stpubdata-jwst.stsci.edu",
-    "archive.eso.org", "dataportal.eso.org",
-    "almascience.org", "almascience.eso.org", "almascience.nrao.edu", "almascience.nao.ac.jp",
-    "irsa.ipac.caltech.edu", "heasarc.gsfc.nasa.gov",
-    "ws.cadc-ccda.hia-iha.nrc-cnrc.gc.ca", "www.cadc-ccda.hia-iha.nrc-cnrc.gc.ca",
-    "eas.esac.esa.int", "easidr.esac.esa.int", "archives.esac.esa.int",
-    "data.lsst.cloud",
-})
+ARCHIVE_HOSTS = frozenset(
+    {
+        "mast.stsci.edu",
+        "archive.stsci.edu",
+        "stpubdata-jwst.stsci.edu",
+        "archive.eso.org",
+        "dataportal.eso.org",
+        "almascience.org",
+        "almascience.eso.org",
+        "almascience.nrao.edu",
+        "almascience.nao.ac.jp",
+        "irsa.ipac.caltech.edu",
+        "heasarc.gsfc.nasa.gov",
+        "ws.cadc-ccda.hia-iha.nrc-cnrc.gc.ca",
+        "www.cadc-ccda.hia-iha.nrc-cnrc.gc.ca",
+        "eas.esac.esa.int",
+        "easidr.esac.esa.int",
+        "archives.esac.esa.int",
+        "data.lsst.cloud",
+    }
+)
 TOKEN_ENV = {  # host -> environment variable holding a bearer token
     "mast.stsci.edu": "MAST_API_TOKEN",
     "data.lsst.cloud": "RUBIN_RSP_TOKEN",
 }
-FORBIDDEN_SUFFIXES = {".exe", ".bat", ".cmd", ".com", ".ps1", ".sh", ".py", ".pyc", ".js", ".jar", ".msi",
-                      ".dll", ".so", ".dylib", ".app", ".vbs", ".scr", ".pkg", ".deb", ".rpm"}
+FORBIDDEN_SUFFIXES = {
+    ".exe",
+    ".bat",
+    ".cmd",
+    ".com",
+    ".ps1",
+    ".sh",
+    ".py",
+    ".pyc",
+    ".js",
+    ".jar",
+    ".msi",
+    ".dll",
+    ".so",
+    ".dylib",
+    ".app",
+    ".vbs",
+    ".scr",
+    ".pkg",
+    ".deb",
+    ".rpm",
+}
 MAGIC = {
     "FITS": b"SIMPLE  =",
     "ASDF": b"#ASDF",
@@ -86,10 +118,14 @@ def check_url(url: str, allow_host: set[str] | None = None) -> str:
     host = (u.hostname or "").lower()
     # An allow_host entry that starts with a dot allows every host below that domain.
     extra = allow_host or set()
-    allowed = host in ARCHIVE_HOSTS or host in extra or any(h.startswith(".") and host.endswith(h) for h in extra)
+    allowed = (
+        host in ARCHIVE_HOSTS or host in extra or any(h.startswith(".") and host.endswith(h) for h in extra)
+    )
     if not allowed:
-        raise ArchiveError(f"Host {host!r} is not a known archive host. Pass allow_host={{'{host}'}} "
-                           "deliberately if you trust it.")
+        raise ArchiveError(
+            f"Host {host!r} is not a known archive host. Pass allow_host={{'{host}'}} "
+            "deliberately if you trust it."
+        )
     return host
 
 
@@ -140,13 +176,27 @@ def _session():
     return s
 
 
-def download(url: str, dest_dir: str | Path, *, archive: str, archive_id: str | None = None,
-             filename: str | None = None, expected_size: int | None = None,
-             expected_checksum: str | None = None, checksum_algorithm: str = "sha256",
-             allow_host: set[str] | None = None, allowed_formats: tuple[str, ...] = ("FITS", "ASDF", "GZIP", "XML", "TEXT", "HDF5"),
-             session=None, resume: bool = True, timeout: float = 60.0, retries: int = 3,
-             access_rights: str | None = None, query: dict | None = None, overwrite: bool = False,
-             bearer_token: str | None = None) -> DownloadRecord:
+def download(
+    url: str,
+    dest_dir: str | Path,
+    *,
+    archive: str,
+    archive_id: str | None = None,
+    filename: str | None = None,
+    expected_size: int | None = None,
+    expected_checksum: str | None = None,
+    checksum_algorithm: str = "sha256",
+    allow_host: set[str] | None = None,
+    allowed_formats: tuple[str, ...] = ("FITS", "ASDF", "GZIP", "XML", "TEXT", "HDF5"),
+    session=None,
+    resume: bool = True,
+    timeout: float = 60.0,
+    retries: int = 3,
+    access_rights: str | None = None,
+    query: dict | None = None,
+    overwrite: bool = False,
+    bearer_token: str | None = None,
+) -> DownloadRecord:
     """Download one file and verify it. See the module docstring for the safety rules.
 
     ``bearer_token`` is for archives that issue a credential per request, such as the LOFAR archive's
@@ -162,12 +212,15 @@ def download(url: str, dest_dir: str | Path, *, archive: str, archive_id: str | 
         sidecar = sidecar_path(final)
         if sidecar.exists():
             rec = json.loads(sidecar.read_text())
-            rec.setdefault("achird_version", rec.get("astron_version"))  # name of the field before the software was renamed
+            # name of the field before the software was renamed
+            rec.setdefault("achird_version", rec.get("astron_version"))
             sha, _ = _hash(final)
             if sha == rec.get("sha256"):
                 logger.info("Already downloaded and verified: %s", final)
                 return DownloadRecord(**{k: rec.get(k) for k in DownloadRecord.__dataclass_fields__})
-        raise ArchiveError(f"{final} exists without a matching acquisition record; remove it or pass overwrite=True.")
+        raise ArchiveError(
+            f"{final} exists without a matching acquisition record; remove it or pass overwrite=True."
+        )
     part = final.with_name(final.name + ".part")
     session = session or _session()
     headers = {}
@@ -196,8 +249,11 @@ def download(url: str, dest_dir: str | Path, *, archive: str, archive_id: str | 
                 hops += 1
             code = resp.status_code
             if code in (401, 403):
-                raise ArchiveError(f"Access denied ({code}) for {url}. The product may be proprietary; "
-                                   f"set {env or 'the archive token'} if you are entitled to it. ACHIRD does not bypass access controls.")
+                raise ArchiveError(
+                    f"Access denied ({code}) for {url}. The product may be proprietary; "
+                    f"set {env or 'the archive token'} if you are entitled to it. ACHIRD does not "
+                    "bypass access controls."
+                )
             if code == 404:
                 raise ArchiveError(f"Not found (404): {url}")
             if code == 416:  # range not satisfiable: .part already complete
@@ -216,12 +272,14 @@ def download(url: str, dest_dir: str | Path, *, archive: str, archive_id: str | 
         except Exception as exc:  # noqa: BLE001 - network errors are retried with back-off
             if attempt > retries:
                 raise ArchiveError(f"Download failed after {retries} retries: {exc}") from exc
-            wait = 2 ** attempt
+            wait = 2**attempt
             logger.warning("Download error (%s); retrying in %ss (partial data kept for resume).", exc, wait)
             time.sleep(wait)
     sha, size = _hash(part)
     if expected_size is not None and size != int(expected_size):
-        raise IntegrityError(f"{name}: size {size} != expected {expected_size}. Partial file kept as {part.name} for resume.")
+        raise IntegrityError(
+            f"{name}: size {size} != expected {expected_size}. Partial file kept as {part.name} for resume."
+        )
     verified = False
     if expected_checksum:
         algo = hashlib.new(checksum_algorithm)
@@ -235,14 +293,27 @@ def download(url: str, dest_dir: str | Path, *, archive: str, archive_id: str | 
     fmt = sniff_format(part)
     if fmt not in allowed_formats:
         part.unlink()
-        raise IntegrityError(f"{name}: content looks like {fmt}, not one of {allowed_formats} "
-                             "(an HTML error page or login form is a common cause). File removed.")
+        raise IntegrityError(
+            f"{name}: content looks like {fmt}, not one of {allowed_formats} "
+            "(an HTML error page or login form is a common cause). File removed."
+        )
     os.replace(part, final)
     os.chmod(final, stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)  # raw data is read-only
-    rec = DownloadRecord(url=_redact(url), path=str(final.resolve()), archive=archive, archive_id=archive_id,
-                         sha256=sha, nbytes=size, format=fmt, utc=utc_now(), resumed=resumed,
-                         expected_checksum=expected_checksum, checksum_verified=verified,
-                         access_rights=access_rights, query=query)
+    rec = DownloadRecord(
+        url=_redact(url),
+        path=str(final.resolve()),
+        archive=archive,
+        archive_id=archive_id,
+        sha256=sha,
+        nbytes=size,
+        format=fmt,
+        utc=utc_now(),
+        resumed=resumed,
+        expected_checksum=expected_checksum,
+        checksum_verified=verified,
+        access_rights=access_rights,
+        query=query,
+    )
     data = asdict(rec)
     final.with_name(final.name + SIDECAR_SUFFIX).write_text(json.dumps(data, indent=2))
     with open(dest_dir / "manifest.jsonl", "a", encoding="utf-8") as fh:
@@ -266,7 +337,11 @@ def _redact(url: str) -> str:
     from urllib.parse import parse_qsl, urlencode, urlunparse
 
     u = urlparse(url)
-    q = [(k, v) for k, v in parse_qsl(u.query) if not any(s in k.lower() for s in ("token", "key", "secret", "password", "auth", "macaroon"))]
+    q = [
+        (k, v)
+        for k, v in parse_qsl(u.query)
+        if not any(s in k.lower() for s in ("token", "key", "secret", "password", "auth", "macaroon"))
+    ]
     return urlunparse(u._replace(query=urlencode(q)))
 
 
@@ -279,5 +354,11 @@ def verify_download(path: str | Path) -> dict[str, Any]:
     rec = json.loads(side.read_text())
     sha, size = _hash(path)
     ok = sha == rec.get("sha256") and size == rec.get("nbytes")
-    return {"file": str(path), "status": "VERIFIED" if ok else "MODIFIED_SINCE_DOWNLOAD", "archive": rec.get("archive"),
-            "archive_id": rec.get("archive_id"), "sha256": sha, "recorded_sha256": rec.get("sha256")}
+    return {
+        "file": str(path),
+        "status": "VERIFIED" if ok else "MODIFIED_SINCE_DOWNLOAD",
+        "archive": rec.get("archive"),
+        "archive_id": rec.get("archive_id"),
+        "sha256": sha,
+        "recorded_sha256": rec.get("sha256"),
+    }

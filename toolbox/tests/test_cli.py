@@ -27,7 +27,11 @@ def test_errors_are_one_line(capsys, tmp_path):
 
 
 def test_target():
-    assert cli._target("150.1,-2.5") == (150.1, -2.5) and cli._target("NGC 891") == "NGC 891" and cli._target("a,b") == "a,b"
+    assert (
+        cli._target("150.1,-2.5") == (150.1, -2.5)
+        and cli._target("NGC 891") == "NGC 891"
+        and cli._target("a,b") == "a,b"
+    )
 
 
 def test_find_writes_a_catalogue(tmp_path, capsys):

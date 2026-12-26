@@ -1,9 +1,10 @@
 """Island detection with elliptical Gaussian fits.
 
-Errors are propagated through the least-squares fit with noise that is correlated like the synthesised beam (:func:`propagate_errors`), over the pixels
-that were really fitted. The usual formulas of Condon (1997, PASP 109, 166), which NVSS, FIRST and PyBDSF use, are in :func:`condon_errors`. In simulated
-beam-correlated noise they came out up to 30 % too small for positions, because least squares with equal weights is not the optimal estimator there.
-Neither includes calibration, clean bias or the flux scale.
+Errors are propagated through the least-squares fit with noise that is correlated like the synthesised beam
+(:func:`propagate_errors`), over the pixels that were really fitted. The usual formulas of Condon (1997, PASP
+109, 166), which NVSS, FIRST and PyBDSF use, are in :func:`condon_errors`. In simulated beam-correlated noise
+they came out up to 30 % too small for positions, because least squares with equal weights is not the optimal
+estimator there. Neither includes calibration, clean bias or the flux scale.
 """
 
 from __future__ import annotations
@@ -38,7 +39,9 @@ class FinderConfig:
 
 
 def condon_errors(peak: float, maj: float, mnr: float, pa: float, rms: float, beam: Beam) -> dict[str, float]:
-    """1σ errors of a fitted Gaussian. Sizes are fitted (convolved) FWHM in arcsec; ``peak`` and ``rms`` have the same unit."""
+    """1σ errors of a fitted Gaussian. Sizes are fitted (convolved) FWHM in arcsec; ``peak`` and ``rms``
+    have the same unit.
+    """
     tn2 = beam.maj * beam.min  # the noise correlation area is that of the beam
     base = maj * mnr / (4 * tn2) * (abs(peak) / rms) ** 2
 
@@ -51,12 +54,20 @@ def condon_errors(peak: float, maj: float, mnr: float, pa: float, rms: float, be
     p = np.radians(pa)
     diff = maj**2 - mnr**2
     e_pa = np.degrees(2 * r_min * maj * mnr / diff) if diff > 0 else 180.0
-    return {"e_peak": f_amp * abs(peak), "e_maj": f_maj * maj, "e_min": f_min * mnr, "e_pa": float(min(e_pa, 180.0)),
-            "f_total": float(np.sqrt(f_amp**2 + tn2 / (maj * mnr) * (f_maj**2 + f_min**2))),
-            "e_ra": float(np.hypot(s_maj * np.sin(p), s_min * np.cos(p))), "e_dec": float(np.hypot(s_maj * np.cos(p), s_min * np.sin(p)))}
+    return {
+        "e_peak": f_amp * abs(peak),
+        "e_maj": f_maj * maj,
+        "e_min": f_min * mnr,
+        "e_pa": float(min(e_pa, 180.0)),
+        "f_total": float(np.sqrt(f_amp**2 + tn2 / (maj * mnr) * (f_maj**2 + f_min**2))),
+        "e_ra": float(np.hypot(s_maj * np.sin(p), s_min * np.cos(p))),
+        "e_dec": float(np.hypot(s_maj * np.cos(p), s_min * np.sin(p))),
+    }
 
 
-MAX_COVARIANCE_PIXELS = 3000  # the noise matrix of a larger island takes too much memory; those get Condon's errors
+MAX_COVARIANCE_PIXELS = (
+    3000  # the noise matrix of a larger island takes too much memory; those get Condon's errors
+)
 
 
 def _derived(p: np.ndarray, beam: Beam) -> np.ndarray:
@@ -69,11 +80,14 @@ def _derived(p: np.ndarray, beam: Beam) -> np.ndarray:
     return np.array(out)
 
 
-def propagate_errors(p: np.ndarray, e: np.ndarray, n: np.ndarray, rms: float, beam: Beam, fix_shape: bool = False) -> np.ndarray:
+def propagate_errors(
+    p: np.ndarray, e: np.ndarray, n: np.ndarray, rms: float, beam: Beam, fix_shape: bool = False
+) -> np.ndarray:
     """1σ errors of (peak, east, north, maj, min, pa, total) per component of an unweighted least-squares fit.
 
-    With J the Jacobian and C the noise covariance, the parameter covariance is ``J⁺ C J⁺ᵀ``. The autocorrelation of the noise in an interferometer image is the dirty
-    beam, which is approximated by the Gaussian beam. Blended components are treated together, so their errors include the blending.
+    With J the Jacobian and C the noise covariance, the parameter covariance is ``J⁺ C J⁺ᵀ``. The
+    autocorrelation of the noise in an interferometer image is the dirty beam, which is approximated by the
+    Gaussian beam. Blended components are treated together, so their errors include the blending.
     """
     free = np.tile([True, True, True] + [not fix_shape] * 3, len(p) // 6)
     step = np.where(np.abs(p) > 1e-9, np.abs(p), 1.0) * 1e-5
@@ -97,7 +111,9 @@ def propagate_errors(p: np.ndarray, e: np.ndarray, n: np.ndarray, rms: float, be
 
 
 def _model(p: np.ndarray, e: np.ndarray, n: np.ndarray) -> np.ndarray:
-    """Sum of Gaussians. Per component: amplitude, east, north, and the lower triangle of the Cholesky factor of the inverse covariance."""
+    """Sum of Gaussians. Per component: amplitude, east, north, and the lower triangle of the Cholesky
+    factor of the inverse covariance.
+    """
     out = np.zeros(e.shape)
     for a, e0, n0, l11, l21, l22 in p.reshape(-1, 6):
         x, y = e - e0, n - n0
@@ -110,8 +126,19 @@ def _chol(beam: Beam) -> tuple[float, float, float]:
     return L[0, 0], L[1, 0], L[1, 1]
 
 
-def fit_island(z: np.ndarray, e: np.ndarray, n: np.ndarray, rms: float, beam: Beam, max_gauss: int, fix_shape: bool, ppb: float) -> tuple[np.ndarray, float, bool]:
-    """Fit 1 to ``max_gauss`` Gaussians, adding one while that improves the BIC. Returns parameters, reduced χ² and convergence."""
+def fit_island(
+    z: np.ndarray,
+    e: np.ndarray,
+    n: np.ndarray,
+    rms: float,
+    beam: Beam,
+    max_gauss: int,
+    fix_shape: bool,
+    ppb: float,
+) -> tuple[np.ndarray, float, bool]:
+    """Fit 1 to ``max_gauss`` Gaussians, adding one while that improves the BIC. Returns parameters,
+    reduced χ² and convergence.
+    """
     from scipy.optimize import least_squares
 
     lb = _chol(beam)
@@ -131,7 +158,9 @@ def fit_island(z: np.ndarray, e: np.ndarray, n: np.ndarray, rms: float, beam: Be
             f[free] = q
             return (_model(f, e, n) - z) / rms
 
-        s = least_squares(fun, p0[free], x_scale=np.where(np.abs(p0[free]) > 1e-12, np.abs(p0[free]), 1.0), max_nfev=400)
+        s = least_squares(
+            fun, p0[free], x_scale=np.where(np.abs(p0[free]) > 1e-12, np.abs(p0[free]), 1.0), max_nfev=400
+        )
         f = p0.copy()
         f[free] = s.x
         npar = int(free.sum())
@@ -150,7 +179,12 @@ def fit_island(z: np.ndarray, e: np.ndarray, n: np.ndarray, rms: float, beam: Be
     return best[1], best[2], best[3]
 
 
-def find_sources(img: RadioImage, config: FinderConfig | None = None, rms: np.ndarray | None = None, background: np.ndarray | None = None) -> Table:
+def find_sources(
+    img: RadioImage,
+    config: FinderConfig | None = None,
+    rms: np.ndarray | None = None,
+    background: np.ndarray | None = None,
+) -> Table:
     """Detect and fit sources in an image in Jy/beam. Returns a table in the standard source schema."""
     from scipy.ndimage import find_objects, label
 
@@ -162,7 +196,10 @@ def find_sources(img: RadioImage, config: FinderConfig | None = None, rms: np.nd
     beam, freq = img.require_beam(), img.require_freq()
     ppb = img.pixels_per_beam
     if ppb < cfg.min_pixels_per_beam:
-        raise InvalidDataError(f"The beam covers only {ppb:.1f} pixels, too few for a reliable fit. Image again with a smaller cell.")
+        raise InvalidDataError(
+            f"The beam covers only {ppb:.1f} pixels, too few for a reliable fit. Image again with a "
+            "smaller cell."
+        )
     data = np.asarray(img.data, float)
     if rms is None:
         box = cfg.rms_box or int(np.clip(30 * np.sqrt(ppb), 16, max(16, min(data.shape) // 3)))
@@ -185,14 +222,24 @@ def find_sources(img: RadioImage, config: FinderConfig | None = None, rms: np.nd
             continue
         yy, xx = np.nonzero(core)
         yy, xx = yy + sl[0].start, xx + sl[1].start
-        # The fit also uses the pixels within half a beam around the island. Without them the model could grow outside it.
+        # The fit also uses the pixels within half a beam around the island. Without them the model could grow
+        # outside it.
         pad = int(np.ceil(0.6 * beam.maj / np.sqrt(img.pixel_area)))
-        ys, xs = slice(max(0, yy.min() - pad), min(ny, yy.max() + pad + 1)), slice(max(0, xx.min() - pad), min(nx, xx.max() + pad + 1))
+        ys, xs = (
+            slice(max(0, yy.min() - pad), min(ny, yy.max() + pad + 1)),
+            slice(max(0, xx.min() - pad), min(nx, xx.max() + pad + 1)),
+        )
         gy, gx = np.mgrid[ys, xs]
         use = np.isfinite(z[ys, xs]) & ((lab[ys, xs] == 0) | (lab[ys, xs] == k))
         dx, dy = gx[use] - x0, gy[use] - y0
         e, n = m[0, 0] * dx + m[0, 1] * dy, m[1, 0] * dx + m[1, 1] * dy
-        edge = yy.min() == 0 or xx.min() == 0 or yy.max() == ny - 1 or xx.max() == nx - 1 or not np.isfinite(data[ys, xs]).all()
+        edge = (
+            yy.min() == 0
+            or xx.min() == 0
+            or yy.max() == ny - 1
+            or xx.max() == nx - 1
+            or not np.isfinite(data[ys, xs]).all()
+        )
         par, red, ok = fit_island(z[ys, xs][use], e, n, local, beam, cfg.max_gauss, cfg.fix_shape, ppb)
         inv = np.linalg.inv(m)
         comps = par.reshape(-1, 6)
@@ -222,7 +269,15 @@ def find_sources(img: RadioImage, config: FinderConfig | None = None, rms: np.nd
                 er.update(e_peak=local, f_total=local / a, e_maj=0.0, e_min=0.0, e_pa=0.0)
             if errs is not None and np.isfinite(errs[ic]).all():
                 q = errs[ic]
-                er.update(e_peak=q[0], e_ra=q[1], e_dec=q[2], e_maj=q[3], e_min=q[4], e_pa=q[5], f_total=q[0] / a if cfg.fix_shape else q[6] / total)
+                er.update(
+                    e_peak=q[0],
+                    e_ra=q[1],
+                    e_dec=q[2],
+                    e_maj=q[3],
+                    e_min=q[4],
+                    e_pa=q[5],
+                    f_total=q[0] / a if cfg.fix_shape else q[6] / total,
+                )
             dc = None if cfg.fix_shape else fit.deconvolve(beam)
             fl = QualityFlag(0)
             fl |= QualityFlag.EDGE if edge else QualityFlag(0)
@@ -230,19 +285,57 @@ def find_sources(img: RadioImage, config: FinderConfig | None = None, rms: np.nd
             fl |= QualityFlag.BAD_FIT if (not ok or red > 5) else QualityFlag(0)
             fl |= QualityFlag.LOW_SNR if a < 5 * local else QualityFlag(0)
             # Smaller than the beam by more than the noise allows: a noise peak or an artefact
-            fl |= QualityFlag.SMALLER_THAN_BEAM if fit.maj * fit.min < beam.maj * beam.min * (1 - 3 * np.hypot(er["e_maj"] / fit.maj, er["e_min"] / fit.min)) else QualityFlag(0)
-            if dc and fit.maj * fit.min > beam.maj * beam.min * (1 + 3 * np.hypot(er["e_maj"] / fit.maj, er["e_min"] / fit.min)):
+            fl |= (
+                QualityFlag.SMALLER_THAN_BEAM
+                if fit.maj * fit.min
+                < beam.maj * beam.min * (1 - 3 * np.hypot(er["e_maj"] / fit.maj, er["e_min"] / fit.min))
+                else QualityFlag(0)
+            )
+            if dc and fit.maj * fit.min > beam.maj * beam.min * (
+                1 + 3 * np.hypot(er["e_maj"] / fit.maj, er["e_min"] / fit.min)
+            ):
                 fl |= QualityFlag.RESOLVED
-            rows.append((f"src{len(rows) + 1:05d}", ra % 360, dec, er["e_ra"], er["e_dec"], a, er["e_peak"], total, er["f_total"] * total, fit.maj, fit.min, fit.pa, local,
-                         freq / 1e6, er["e_maj"], er["e_min"], er["e_pa"], dc.maj if dc else 0.0, dc.min if dc else 0.0, dc.pa if dc else 0.0, k, len(comps), int(fl), red))
+            rows.append(
+                (
+                    f"src{len(rows) + 1:05d}",
+                    ra % 360,
+                    dec,
+                    er["e_ra"],
+                    er["e_dec"],
+                    a,
+                    er["e_peak"],
+                    total,
+                    er["f_total"] * total,
+                    fit.maj,
+                    fit.min,
+                    fit.pa,
+                    local,
+                    freq / 1e6,
+                    er["e_maj"],
+                    er["e_min"],
+                    er["e_pa"],
+                    dc.maj if dc else 0.0,
+                    dc.min if dc else 0.0,
+                    dc.pa if dc else 0.0,
+                    k,
+                    len(comps),
+                    int(fl),
+                    red,
+                )
+            )
     names = [*(c.name for c in SOURCE_SCHEMA.columns), "fit_chi2"]
     units = [*(c.unit for c in SOURCE_SCHEMA.columns), None]
     t = Table(rows=rows or None, names=names, dtype=["U16"] + ["f8"] * 19 + ["i8", "i8", "i8", "f8"])
     for c, un in zip(names, units):
         if un:
             t[c].unit = u.Unit(un)
-    t.meta.update(finder="achird_radio.gaussfit", beam=(beam.maj, beam.min, beam.pa), synthetic=img.synthetic, image=str(img.path or ""),
-                  config={k: getattr(cfg, k) for k in cfg.__dataclass_fields__})
+    t.meta.update(
+        finder="achird_radio.gaussfit",
+        beam=(beam.maj, beam.min, beam.pa),
+        synthetic=img.synthetic,
+        image=str(img.path or ""),
+        config={k: getattr(cfg, k) for k in cfg.__dataclass_fields__},
+    )
     return SOURCE_SCHEMA.validate(t)
 
 
@@ -262,5 +355,7 @@ def model_image(cat: Table, img: RadioImage, only: Sequence[int] | None = None) 
         y, x = np.mgrid[ys, xs]
         e, n = m[0, 0] * (x - px) + m[0, 1] * (y - py), m[1, 0] * (x - px) + m[1, 1] * (y - py)
         c = np.linalg.inv(b.covariance())
-        out[ys, xs] += float(r["peak_flux"]) * np.exp(-0.5 * (c[0, 0] * e * e + 2 * c[0, 1] * e * n + c[1, 1] * n * n))
+        out[ys, xs] += float(r["peak_flux"]) * np.exp(
+            -0.5 * (c[0, 0] * e * e + 2 * c[0, 1] * e * n + c[1, 1] * n * n)
+        )
     return out

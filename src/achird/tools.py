@@ -1,11 +1,12 @@
 """Sub tools: larger tools with commands of their own, which run as ``achird NAME ...``.
 
-ACHIRD does not import a sub tool until someone runs it, so a tool that is not installed costs nothing. To add one,
-put it in :data:`TOOLS`. Its function gets the arguments and the name to show in its help::
+ACHIRD does not import a sub tool until someone runs it, so a tool that is not installed costs nothing. To add
+one, put it in :data:`TOOLS`. Its function gets the arguments and the name to show in its help::
 
     def main(argv: list[str] | None = None, prog: str = "...") -> int: ...
 
-A sub tool has the same version as ACHIRD. Tools that select something unusual write it to the candidate catalogue with :meth:`achird.candidates.CandidateStore.add`.
+A sub tool has the same version as ACHIRD. Tools that select something unusual write it to the candidate
+catalogue with :meth:`achird.candidates.CandidateStore.add`.
 """
 
 from __future__ import annotations
@@ -29,21 +30,39 @@ class Tool:
     """Modules from an extra, without which the tool does not run."""
 
     def problem(self, needs: tuple[str, ...] = ()) -> str | None:
-        """Why the tool cannot run, or None. A tool explains by itself which of its ``needs`` are missing, so only the overview asks for them."""
-        how = f"In the folder with ACHIRD's source, run: {self.install} (or install it from the files of the release)"
+        """Why the tool cannot run, or None. A tool explains by itself which of its ``needs`` are missing,
+        so only the overview asks for them.
+        """
+        how = (
+            f"In the folder with ACHIRD's source, run: {self.install} (or install it from the files of the "
+            "release)"
+        )
         package = self.module.partition(".")[0]
         missing = [m for m in (package, *needs) if importlib.util.find_spec(m) is None]
         if missing:
             return f"not installed ({', '.join(missing)} missing). {how}"
         version = getattr(importlib.import_module(package), "__version__", None)
-        return None if version == __version__ else f"version {version}, which does not fit ACHIRD {__version__}. {how}"
+        return (
+            None
+            if version == __version__
+            else f"version {version}, which does not fit ACHIRD {__version__}. {how}"
+        )
 
 
 TOOLS = {
-    "radio": Tool("Achird Radio", "data of radio telescopes: LOFAR, Apertif, ALMA and others",
-                  "achird_radio.cli", 'pip install -e . -e "./toolbox[all]"'),
-    "hunter": Tool("Achird Transient Hunter", "watch Roman's public catalogues for sources that change",
-                   "achird.transient_hunter.cli", 'pip install -e ".[transient-hunter]"', ("astroquery", "pyarrow", "requests")),
+    "radio": Tool(
+        "Achird Radio",
+        "data of radio telescopes: LOFAR, Apertif, ALMA and others",
+        "achird_radio.cli",
+        'pip install -e . -e "./toolbox[all]"',
+    ),
+    "hunter": Tool(
+        "Achird Transient Hunter",
+        "watch Roman's public catalogues for sources that change",
+        "achird.transient_hunter.cli",
+        'pip install -e ".[transient-hunter]"',
+        ("astroquery", "pyarrow", "requests"),
+    ),
 }
 
 

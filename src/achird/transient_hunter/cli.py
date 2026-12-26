@@ -9,6 +9,7 @@ log = logging.getLogger("hunter")
 def missing_dependency():
     """Message naming the extra to install, or None. The command exists even without the extra."""
     from achird.core.errors import OptionalDependencyError
+
     for m in ("astroquery", "pyarrow", "requests"):
         if importlib.util.find_spec(m) is None:
             return str(OptionalDependencyError(m, "transient-hunter", "Transient Hunter"))
@@ -17,7 +18,7 @@ def missing_dependency():
 def lock(home):
     f = home / "hunter.lock"
     if f.exists() and time.time() - f.stat().st_mtime > 6 * 3600:
-        f.unlink()                              # left behind by a crash or power cut
+        f.unlink()  # left behind by a crash or power cut
     try:
         os.close(os.open(f, os.O_CREAT | os.O_EXCL))
         return f
@@ -26,8 +27,16 @@ def lock(home):
 
 
 def main(argv=None, prog="hunter"):
-    p = argparse.ArgumentParser(prog=prog, description="Achird Transient Hunter: watch Roman's public source catalogues for anything that appears, vanishes or changes.")
-    p.add_argument("--home", default=os.environ.get("HUNTER_HOME", str(Path.home() / "transient-hunter-data")))
+    p = argparse.ArgumentParser(
+        prog=prog,
+        description=(
+            "Achird Transient Hunter: watch Roman's public source catalogues for anything that appears, "
+            "vanishes or changes."
+        ),
+    )
+    p.add_argument(
+        "--home", default=os.environ.get("HUNTER_HOME", str(Path.home() / "transient-hunter-data"))
+    )
     p.add_argument("cmd", choices=["init", "doctor", "run", "open", "test-push"])
     a = p.parse_args(argv)
     if a.cmd in ("doctor", "run", "test-push"):
@@ -38,17 +47,29 @@ def main(argv=None, prog="hunter"):
     home = Path(a.home)
     f = config.init(home)
     cfg = config.load(home)
-    h = [logging.handlers.RotatingFileHandler(home / "hunter.log", maxBytes=2_000_000, backupCount=2, encoding="utf-8")]
-    if sys.stderr:                              # pythonw has none
+    h = [
+        logging.handlers.RotatingFileHandler(
+            home / "hunter.log", maxBytes=2_000_000, backupCount=2, encoding="utf-8"
+        )
+    ]
+    if sys.stderr:  # pythonw has none
         h.append(logging.StreamHandler())
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", handlers=h)
     if a.cmd == "init":
-        print(f"Settings: {f}\nPhone alerts: subscribe to this topic in the ntfy app: {cfg['alert']['ntfy_topic']}")
+        print(
+            f"Settings: {f}\nPhone alerts: subscribe to this topic in the ntfy app: "
+            f"{cfg['alert']['ntfy_topic']}"
+        )
     elif a.cmd == "open":
         webbrowser.open((home / "dashboard.html").as_uri())
     elif a.cmd == "test-push":
         from .cycle import push
-        print("sent" if push(cfg, "Transient Hunter", "Test alert. Notifications work.") else "failed, see hunter.log")
+
+        print(
+            "sent"
+            if push(cfg, "Transient Hunter", "Test alert. Notifications work.")
+            else "failed, see hunter.log"
+        )
     elif a.cmd == "doctor":
         return doctor(home, cfg)
     else:
@@ -58,6 +79,7 @@ def main(argv=None, prog="hunter"):
             return 0
         try:
             from . import archive, cycle
+
             cycle.run(Store(home), cfg, archive.Mast())
         except Exception:
             log.exception("cycle failed")
@@ -70,6 +92,7 @@ def main(argv=None, prog="hunter"):
 def doctor(home, cfg):
     """Check each live service once, with real requests."""
     from . import archive, catalog, known
+
     bad = 0
 
     def step(name, fn):
@@ -79,6 +102,7 @@ def doctor(home, cfg):
         except Exception as e:
             bad += 1
             print(f"FAIL  {name}: {type(e).__name__}: {e}")
+
     rows = []
 
     def search():
@@ -106,6 +130,7 @@ def doctor(home, cfg):
         if "2026anlz" not in s:
             raise RuntimeError(f"expected AT 2026anlz at the T1-02 position, got: {s}")
         return s
+
     step("MAST search", search)
     step("MAST catalogue", cat)
     step("TNS, tested on T1-02", tns)
@@ -115,6 +140,7 @@ def doctor(home, cfg):
         if any("not checked" in v for v in n.values()):
             raise RuntimeError(str(n))
         return n
+
     step("SIMBAD and Gaia", star)
     return 1 if bad else 0
 

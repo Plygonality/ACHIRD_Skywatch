@@ -1,7 +1,8 @@
-"""CASA ``tclean`` as a fallback for WSClean, driven by the same :class:`~achird_radio.imaging.wsclean.WSCleanConfig`.
+"""CASA ``tclean`` as a fallback for WSClean, driven by the same
+:class:`~achird_radio.imaging.wsclean.WSCleanConfig`.
 
-``casatasks`` supports a limited set of Python versions and downloads its measures data on first use. The options map as
-closely as the two programs allow; differences are listed in :func:`tclean_arguments`.
+``casatasks`` supports a limited set of Python versions and downloads its measures data on first use. The
+options map as closely as the two programs allow; differences are listed in :func:`tclean_arguments`.
 """
 
 from __future__ import annotations
@@ -13,24 +14,43 @@ from achird_radio.core.errors import InvalidDataError, need
 from achird_radio.imaging.wsclean import WSCleanConfig
 
 
-def tclean_arguments(ms: str | Path, name: str, cfg: WSCleanConfig, specmode: str = "mfs", **override: Any) -> dict[str, Any]:
+def tclean_arguments(
+    ms: str | Path, name: str, cfg: WSCleanConfig, specmode: str = "mfs", **override: Any
+) -> dict[str, Any]:
     """Translate a configuration to ``tclean`` keywords.
 
-    Differences: ``auto_mask``/``auto_threshold`` become ``nsigma`` with the automatic multi-threshold mask off; joined-channel
-    deconvolution becomes ``mtmfs`` Taylor terms; WSClean's gridders become ``wproject``.
+    Differences: ``auto_mask``/``auto_threshold`` become ``nsigma`` with the automatic multi-threshold mask
+    off; joined-channel deconvolution becomes ``mtmfs`` Taylor terms; WSClean's gridders become ``wproject``.
     """
     cfg.check()
     if cfg.primary_beam:
-        raise InvalidDataError("EveryBeam primary beams exist only in WSClean; correct the tclean image with achird_radio.imaging.primary_beam.")
+        raise InvalidDataError(
+            "EveryBeam primary beams exist only in WSClean; correct the tclean image with "
+            "achird_radio.imaging.primary_beam."
+        )
     w = cfg.weight.split()
     mtmfs = cfg.join_channels and specmode == "mfs"
     kw: dict[str, Any] = {
-        "vis": str(ms), "imagename": name, "imsize": [cfg.size, cfg.size], "cell": [f"{cfg.scale_arcsec}arcsec"], "specmode": specmode,
-        "gridder": "wproject", "wprojplanes": -1, "weighting": w[0], "robust": float(w[1]) if len(w) > 1 else 0.5,
-        "stokes": cfg.pol, "niter": cfg.niter, "gain": 0.1, "cyclefactor": 1.0 / max(cfg.mgain, 0.05), "pblimit": -0.01,
+        "vis": str(ms),
+        "imagename": name,
+        "imsize": [cfg.size, cfg.size],
+        "cell": [f"{cfg.scale_arcsec}arcsec"],
+        "specmode": specmode,
+        "gridder": "wproject",
+        "wprojplanes": -1,
+        "weighting": w[0],
+        "robust": float(w[1]) if len(w) > 1 else 0.5,
+        "stokes": cfg.pol,
+        "niter": cfg.niter,
+        "gain": 0.1,
+        "cyclefactor": 1.0 / max(cfg.mgain, 0.05),
+        "pblimit": -0.01,
         "deconvolver": "mtmfs" if mtmfs else "multiscale" if cfg.multiscale else "hogbom",
-        "threshold": f"{cfg.threshold_jy}Jy" if cfg.threshold_jy else "", "nsigma": cfg.auto_mask or 0.0, "interactive": False,
-        "savemodel": "modelcolumn" if cfg.update_model else "none", "datacolumn": "data" if cfg.column == "DATA" else "corrected",
+        "threshold": f"{cfg.threshold_jy}Jy" if cfg.threshold_jy else "",
+        "nsigma": cfg.auto_mask or 0.0,
+        "interactive": False,
+        "savemodel": "modelcolumn" if cfg.update_model else "none",
+        "datacolumn": "data" if cfg.column == "DATA" else "corrected",
     }
     if mtmfs:
         kw["nterms"] = cfg.fit_spectral_pol or 2
@@ -46,7 +66,9 @@ def tclean_arguments(ms: str | Path, name: str, cfg: WSCleanConfig, specmode: st
     return {**kw, **override}
 
 
-def image(ms: str | Path, out_prefix: str | Path, cfg: WSCleanConfig, specmode: str = "mfs", **override: Any) -> Path:
+def image(
+    ms: str | Path, out_prefix: str | Path, cfg: WSCleanConfig, specmode: str = "mfs", **override: Any
+) -> Path:
     """Run ``tclean`` and export the restored image to ``<prefix>-image.fits``."""
     tasks = need("casatasks", "casa", "imaging with tclean")
     out = Path(out_prefix).resolve()

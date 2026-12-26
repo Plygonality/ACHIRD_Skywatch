@@ -3,7 +3,8 @@
 Tools for public radio-interferometer data, first of all from ASTRON's LOFAR and Apertif/WSRT, and for
 joint analysis with NASA, ESA and other multi-wavelength archives.
 
-Subpackages are imported on demand, so ``import achird_radio`` stays fast and works without the optional packages::
+Subpackages are imported on demand, so ``import achird_radio`` stays fast and works without the optional
+packages::
 
     from achird_radio.data_access import tap, lofar_surveys
     from achird_radio.imaging import wsclean

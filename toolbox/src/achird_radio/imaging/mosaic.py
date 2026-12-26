@@ -24,13 +24,20 @@ def robust_rms(a: np.ndarray, n_iter: int = 5) -> float:
     return float(s)
 
 
-def mosaic(images: Sequence[RadioImage], responses: Sequence[np.ndarray | None] | None = None, rms: Sequence[float] | None = None,
-           beam: Beam | None = None, wcs=None, shape: tuple[int, int] | None = None) -> tuple[RadioImage, RadioImage]:
+def mosaic(
+    images: Sequence[RadioImage],
+    responses: Sequence[np.ndarray | None] | None = None,
+    rms: Sequence[float] | None = None,
+    beam: Beam | None = None,
+    wcs=None,
+    shape: tuple[int, int] | None = None,
+) -> tuple[RadioImage, RadioImage]:
     """Combine primary-beam corrected images. Returns the mosaic and its noise map.
 
-    ``responses`` are the primary-beam responses the images were divided by. The noise of image k at a pixel is ``rms_k / response_k``
-    and the weight is its inverse square, which gives the lowest noise in the mosaic (Sault, Staveley-Smith & Brouw 1996).
-    ``rms`` is the noise *before* the correction; by default it is measured on ``image × response``.
+    ``responses`` are the primary-beam responses the images were divided by. The noise of image k at a pixel
+    is ``rms_k / response_k`` and the weight is its inverse square, which gives the lowest noise in the mosaic
+    (Sault, Staveley-Smith & Brouw 1996). ``rms`` is the noise *before* the correction; by default it is
+    measured on ``image × response``.
     """
     from reproject import reproject_interp
     from reproject.mosaicking import find_optimal_celestial_wcs
@@ -39,7 +46,9 @@ def mosaic(images: Sequence[RadioImage], responses: Sequence[np.ndarray | None] 
         raise InvalidDataError("No images to combine.")
     if any(i.is_cube for i in images):
         raise InvalidDataError("Mosaic cubes one channel at a time.")
-    resp = [np.ones(i.data.shape) if r is None else r for i, r in zip(images, responses or [None] * len(images))]
+    resp = [
+        np.ones(i.data.shape) if r is None else r for i, r in zip(images, responses or [None] * len(images))
+    ]
     target = beam or common_beam([i.require_beam() for i in images])
     flat = [convolve_to_beam(i, target) for i in images]
     sig = list(rms) if rms is not None else [robust_rms(i.data * r) for i, r in zip(flat, resp)]
@@ -58,6 +67,10 @@ def mosaic(images: Sequence[RadioImage], responses: Sequence[np.ndarray | None] 
         data, noise = np.where(den > 0, num / den, np.nan), np.where(den > 0, den**-0.5, np.nan)
     head = images[0].header.copy()
     head["PBCOR"] = True
-    freq = None if any(i.freq is None for i in images) else np.array([np.mean([i.require_freq() for i in images])])
+    freq = (
+        None
+        if any(i.freq is None for i in images)
+        else np.array([np.mean([i.require_freq() for i in images])])
+    )
     out = RadioImage(data, wcs, head, target, freq, images[0].unit)
     return out, out.replace(data=noise)

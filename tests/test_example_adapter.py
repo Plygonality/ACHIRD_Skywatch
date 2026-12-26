@@ -32,5 +32,5 @@ def test_example_adapter(tmp_path):
     obs = achird.open_dataset(path)
     assert obs.provenance.adapter == "example_survey"
     assert obs.observatory == "Example Survey Telescope" and obs.filter_name == "r"
-    assert obs.data_kind == DataKind.UNVERIFIED          # no acquisition sidecar
+    assert obs.data_kind == DataKind.UNVERIFIED  # no acquisition sidecar
     assert obs.uncertainty is not None and obs.dq is not None

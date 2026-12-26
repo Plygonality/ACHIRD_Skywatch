@@ -1,13 +1,13 @@
 import json, sqlite3, time
 from pathlib import Path
 
-SCHEMA = '''
+SCHEMA = """
 CREATE TABLE IF NOT EXISTS cats(name TEXT PRIMARY KEY, program INT, detector TEXT, filter TEXT,
   mjd REAL, state TEXT, tries INT DEFAULT 0, n INT, ra REAL, dec REAL, radius REAL, analysed INT DEFAULT 0);
 CREATE TABLE IF NOT EXISTS cands(id INTEGER PRIMARY KEY, ra REAL, dec REAL, created REAL, updated REAL,
   score REAL, status TEXT, pushed INT DEFAULT 0, cutout TEXT, data TEXT);
 CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);
-'''
+"""
 
 
 class Store:
@@ -36,6 +36,7 @@ class Store:
     def upsert(self, cand, status):
         """Merge with an existing candidate within 0.5 arcsec (other filters land on the same row)."""
         import math
+
         d = 0.5 / 3600
         cosd = max(math.cos(math.radians(cand["dec"])), 1e-6)
         hit = None
@@ -46,8 +47,16 @@ class Store:
         now = time.time()
         if hit is None:
             data = {"bands": {cand["filter"]: cand}}
-            cur = self.x("INSERT INTO cands(ra,dec,created,updated,score,status,data) VALUES(?,?,?,?,?,?,?)",
-                         cand["ra"], cand["dec"], now, now, cand["score"], status, json.dumps(data))
+            cur = self.x(
+                "INSERT INTO cands(ra,dec,created,updated,score,status,data) VALUES(?,?,?,?,?,?,?)",
+                cand["ra"],
+                cand["dec"],
+                now,
+                now,
+                cand["score"],
+                status,
+                json.dumps(data),
+            )
             return cur.lastrowid
         data = json.loads(hit["data"])
         data["bands"][cand["filter"]] = cand

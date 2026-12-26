@@ -1,7 +1,7 @@
 import secrets, tomllib
 from pathlib import Path
 
-TEMPLATE = '''# transient-hunter settings
+TEMPLATE = """# transient-hunter settings
 [search]
 programs = [1049, 1095]   # MAST programme IDs to watch. [] = every programme (much heavier)
 filters = []              # e.g. ["F062", "F158"]. [] = all imaging filters
@@ -21,7 +21,8 @@ edge_arcsec = 2.0
 min_score = 4.0
 ntfy_server = "https://ntfy.sh"
 ntfy_topic = "{topic}"    # anyone who knows this name can read alerts, so they never contain coordinates
-cutouts_per_cycle = 3     # look at this many candidates in the images, two of about 200 MB each. 0 = off, which lets far more false finds through
+cutouts_per_cycle = 3     # look at this many candidates in the images, two of about 200 MB each. \
+0 = off, which lets far more false finds through
 
 [candidates]
 db = ""                   # "" = the database that all ACHIRD tools share
@@ -30,7 +31,7 @@ db = ""                   # "" = the database that all ACHIRD tools share
 user_id = 0               # number shown on your TNS account page (not a password)
 user_name = ""            # your TNS user name
 reporter = "Emil van Dam (independent)"
-'''
+"""
 
 DEFAULTS = tomllib.loads(TEMPLATE.replace("{topic}", ""))
 

@@ -16,7 +16,12 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
-KIND_COLOURS = {"OBSERVATION": "#1b5e20", "UNVERIFIED": "#e65100", "SIMULATION": "#4a148c", "SYNTHETIC": "#b71c1c"}
+KIND_COLOURS = {
+    "OBSERVATION": "#1b5e20",
+    "UNVERIFIED": "#e65100",
+    "SIMULATION": "#4a148c",
+    "SYNTHETIC": "#b71c1c",
+}
 
 
 def _norm(data: np.ndarray):
@@ -30,12 +35,22 @@ def _norm(data: np.ndarray):
 
 def stamp(fig, data_kind: str, extra: str = "") -> None:
     colour = KIND_COLOURS.get(data_kind, "#333333")
-    text = {"SYNTHETIC": "SYNTHETIC DATA - NOT AN OBSERVATION",
-            "SIMULATION": "SIMULATED DATA - NOT AN OBSERVATION",
-            "UNVERIFIED": "UNVERIFIED PROVENANCE",
-            "OBSERVATION": "ARCHIVE OBSERVATION"}.get(data_kind, data_kind)
-    fig.text(0.01, 0.005, f"{text}{('  |  ' + extra) if extra else ''}", color=colour, fontsize=7,
-             ha="left", va="bottom", weight="bold")
+    text = {
+        "SYNTHETIC": "SYNTHETIC DATA - NOT AN OBSERVATION",
+        "SIMULATION": "SIMULATED DATA - NOT AN OBSERVATION",
+        "UNVERIFIED": "UNVERIFIED PROVENANCE",
+        "OBSERVATION": "ARCHIVE OBSERVATION",
+    }.get(data_kind, data_kind)
+    fig.text(
+        0.01,
+        0.005,
+        f"{text}{('  |  ' + extra) if extra else ''}",
+        color=colour,
+        fontsize=7,
+        ha="left",
+        va="bottom",
+        weight="bold",
+    )
 
 
 def overview(result, path: Path, max_marks: int = 50) -> Path:
@@ -45,13 +60,23 @@ def overview(result, path: Path, max_marks: int = 50) -> Path:
     if result.mask.any():
         ax.contour(result.mask, levels=[0.5], colors="#ff9800", linewidths=0.4)
     if len(result.catalog):
-        ax.scatter(result.catalog["x_centroid"], result.catalog["y_centroid"], s=12, facecolors="none",
-                   edgecolors="#4fc3f7", linewidths=0.4, label=f"sources ({len(result.catalog)})")
+        ax.scatter(
+            result.catalog["x_centroid"],
+            result.catalog["y_centroid"],
+            s=12,
+            facecolors="none",
+            edgecolors="#4fc3f7",
+            linewidths=0.4,
+            label=f"sources ({len(result.catalog)})",
+        )
     c = result.candidates.head(max_marks)
     for i, (_, r) in enumerate(c.iterrows()):
         ax.add_patch(plt.Circle((r["x_centroid"], r["y_centroid"]), 8, fill=False, color="#ff5252", lw=0.9))
         ax.text(r["x_centroid"] + 9, r["y_centroid"] + 9, str(i + 1), color="#ff5252", fontsize=7)
-    ax.set_title(f"{obs.provenance.filename}\n{obs.observatory} {obs.instrument or ''} {obs.filter_name or ''}", fontsize=9)
+    ax.set_title(
+        f"{obs.provenance.filename}\n{obs.observatory} {obs.instrument or ''} {obs.filter_name or ''}",
+        fontsize=9,
+    )
     ax.set_xlabel("x [pixel]")
     ax.set_ylabel("y [pixel]")
     if len(result.catalog):
@@ -82,7 +107,9 @@ def cutout(result, row, path: Path, size: int = 41, title: str = "", inspection:
     extent = (sl[1].start - 0.5, sl[1].stop - 0.5, sl[0].start - 0.5, sl[0].stop - 0.5)
     for ax, (name, d) in zip(axes, panels):
         if name.startswith("DQ"):
-            ax.imshow(d, origin="lower", cmap="Oranges", vmin=0, vmax=1, interpolation="nearest", extent=extent)
+            ax.imshow(
+                d, origin="lower", cmap="Oranges", vmin=0, vmax=1, interpolation="nearest", extent=extent
+            )
         else:
             ax.imshow(d, origin="lower", cmap="magma", norm=_norm(d), interpolation="nearest", extent=extent)
         ax.plot(x, y, "+", color="cyan", ms=8, mew=0.8)
@@ -131,7 +158,12 @@ def lightcurve_plot(ts: dict, path: Path) -> Path:
     axes[0].plot(fr["time"], fr["trend"], "-", lw=0.8, color="#ef6c00")
     axes[0].set_ylabel("relative flux")
     for ev in ts["events"][:10]:
-        axes[0].axvspan(ev["t_start"], ev["t_end"] + 1e-3, color="#e53935" if ev["type"] == "BRIGHTENING" else "#1e88e5", alpha=0.3)
+        axes[0].axvspan(
+            ev["t_start"],
+            ev["t_end"] + 1e-3,
+            color="#e53935" if ev["type"] == "BRIGHTENING" else "#1e88e5",
+            alpha=0.3,
+        )
     axes[1].plot(ts["periodogram"]["frequency_per_d"], ts["periodogram"]["power"], lw=0.6)
     axes[1].set_xscale("log")
     axes[1].set_xlabel("frequency [1/d]")
@@ -161,14 +193,20 @@ def spectrum_plot(sp: dict, path: Path) -> Path:
     ax.plot(fr["x"], fr["continuum"], lw=1, color="#ef6c00", label="continuum")
     for ln in sp["lines"]:
         if "centre" in ln:
-            ax.axvline(ln["centre"], color="#d32f2f" if ln["type"] == "EMISSION" else "#1565c0", lw=0.6, ls=":")
+            ax.axvline(
+                ln["centre"], color="#d32f2f" if ln["type"] == "EMISSION" else "#1565c0", lw=0.6, ls=":"
+            )
             label = ln["identifications"][0]["line"] + "?" if ln["identifications"] else "unidentified"
             ax.text(ln["centre"], ax.get_ylim()[1], label, rotation=90, fontsize=7, va="top")
     s = sp["spectrum"]
     ax.set_xlabel(f"{s.get('spectral_type') or 'spectral axis'} [{s.get('spectral_unit')}]")
     ax.set_ylabel(f"flux [{s.get('flux_unit')}]")
     ax.legend(fontsize=7)
-    stamp(fig, s.get("data_kind", "UNVERIFIED"), "'?' marks a wavelength coincidence, not a confirmed identification")
+    stamp(
+        fig,
+        s.get("data_kind", "UNVERIFIED"),
+        "'?' marks a wavelength coincidence, not a confirmed identification",
+    )
     fig.tight_layout(rect=(0, 0.03, 1, 1))
     fig.savefig(path, dpi=120)
     plt.close(fig)

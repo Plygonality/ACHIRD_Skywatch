@@ -4,6 +4,8 @@ Every catalogue is tied to the newest one (the anchor): astrometric shift, flux 
 error inflation all come from the common sources, so calibration differences between
 exposures do not turn into candidates."""
 
+from typing import NamedTuple
+
 import numpy as np
 from scipy.spatial import ConvexHull, QhullError, cKDTree
 from .catalog import project, unproject
@@ -67,11 +69,94 @@ def calibrate(c, a):
     return True
 
 
+class Measurements(NamedTuple):
+    """What every catalogue says about every source: arrays of (sources, catalogues)."""
+
+    flux: np.ndarray  # nan without a usable measurement
+    err: np.ndarray
+    covered: np.ndarray  # the source lies in the footprint of the catalogue
+    displaced: np.ndarray  # no match, but something else is close
+    bad: np.ndarray  # flagged: neither a detection nor a non-detection
+    ext: np.ndarray
+    fwhm: np.ndarray
+
+    @property
+    def detected(self):
+        return np.isfinite(self.flux)
+
+    @property
+    def missed(self):
+        return self.covered & ~self.detected & ~self.displaced & ~self.bad
+
+
+class Epochs(NamedTuple):
+    """The measurements per epoch: arrays of (sources, epochs), and the depth of each epoch."""
+
+    mean: np.ndarray
+    err: np.ndarray
+    n_detected: np.ndarray
+    n_missed: np.ndarray
+    limit: np.ndarray
+
+
+class Change(NamedTuple):
+    kind: str
+    brightest: int  # epoch
+    delta_mag: float
+    sigma: float
+    lower_limit: bool
+
+
 def field(anchor, others, ra0, dec0, load, P):
     """Return (candidates, number of sources tested) inside the anchor footprint."""
     a = Cat(anchor, load(anchor["name"]), ra0, dec0)
-    if len(a.x) < 20:
+    cats = comparable(a, others, ra0, dec0, load)
+    if not cats:
         return [], 0
+    t = np.array([c.mjd for c in cats])
+    epoch = np.r_[0, np.cumsum(np.diff(t) > P["epoch_gap_days"])]
+    if epoch[-1] == 0:
+        return [], 0
+    positions = master_list(a, cats, P["edge_arcsec"])
+    m = measure(cats, positions, P["edge_arcsec"])
+    ep = epoch_means(m, epoch, np.array([c.limit for c in cats]), P["mag_floor"])
+    inflate_errors(ep)
+    # report positions in the average frame of all exposures, not the anchor's own pointing
+    frame = np.median([c.shift for c in cats], axis=0)
+    out = []
+    for i in range(len(positions)):
+        change = find_change(i, m, ep, P)
+        if not change:
+            continue
+        # position from detections only
+        found = [cats[q].xy[cats[q].tree.query(positions[i])[1]] for q in np.flatnonzero(m.detected[i])]
+        pos = np.median(np.array(found), axis=0)
+        ra, dec = unproject(*(pos - frame), ra0, dec0)
+        host, blend = neighbours(a, pos, ep.mean[i, change.brightest])
+        times = t[(epoch == change.brightest) & m.detected[i]]
+        out.append(
+            dict(
+                ra=float(ra),
+                dec=float(dec),
+                filter=anchor["filter"],
+                program=anchor["program"],
+                kind=change.kind,
+                delta_mag=round(change.delta_mag, 3),
+                lower_limit=change.lower_limit,
+                sigma=round(change.sigma, 1),
+                host_arcsec=host,
+                flags=cautions(i, m, ep, times, blend),
+                lc=light_curve(i, m, cats),
+                last_nondetection=last_nondetection(i, m, cats),
+            )
+        )
+    return out, len(positions)
+
+
+def comparable(a, others, ra0, dec0, load):
+    """The anchor and the catalogues that can be tied to it, by date. Empty when nothing can be compared."""
+    if len(a.x) < 20:
+        return []
     cats = [a]
     for o in others:
         arr = load(o["name"])
@@ -84,161 +169,162 @@ def field(anchor, others, ra0, dec0, load, P):
         for c in cats:
             c.finish()
     except QhullError:
-        return [], 0
-    cats.sort(key=lambda c: c.mjd)
-    t = np.array([c.mjd for c in cats])
-    ep = np.r_[0, np.cumsum(np.diff(t) > P["epoch_gap_days"])]
-    if ep[-1] == 0:
-        return [], 0
+        return []
+    return sorted(cats, key=lambda c: c.mjd)
 
-    # master list: anchor sources plus everything seen elsewhere that the anchor lacks
+
+def master_list(a, cats, edge):
+    """Positions of the anchor's sources plus everything seen elsewhere that the anchor lacks."""
     M = a.xy
     for c in cats:
         if c is not a:
             M = np.vstack([M, c.xy[~np.isfinite(cKDTree(M).query(c.xy, distance_upper_bound=MATCH)[0])]])
-    M = M[a.inside(M, P["edge_arcsec"])]
-    # report positions in the average frame of all exposures, not the anchor's own pointing
-    frame = np.median([c.shift for c in cats], axis=0)
-    n, k = len(M), len(cats)
-    F, E = np.full((n, k), np.nan), np.full((n, k), np.nan)
-    COV, LOOSEHIT = np.zeros((n, k), bool), np.zeros((n, k), bool)
-    BAD, EXT, FWHM = np.zeros((n, k), bool), np.zeros((n, k), bool), np.full((n, k), np.nan)
-    for i, c in enumerate(cats):
-        COV[:, i] = c.inside(M, P["edge_arcsec"])
-        d, j = c.tree.query(M, distance_upper_bound=LOOSE)
-        near = np.isfinite(d)
-        hit = d <= MATCH
-        LOOSEHIT[:, i] = near & ~hit
-        jj = j[hit]
-        F[hit, i], E[hit, i] = c.f[jj], c.e[jj]
-        BAD[hit, i], EXT[hit, i], FWHM[hit, i] = c.bad[jj], c.ext[jj], c.fwhm[jj]
+    return M[a.inside(M, edge)]
 
-    F[BAD] = E[BAD] = np.nan  # flagged measurements are neither detection nor non-detection
-    ne = ep[-1] + 1
-    det = np.isfinite(F)
-    lim = np.array([c.limit for c in cats])
-    mean, err = np.full((n, ne), np.nan), np.full((n, ne), np.nan)
-    nd, nmiss, elim = np.zeros((n, ne), int), np.zeros((n, ne), int), np.full(ne, np.nan)
-    for e in range(ne):
-        s = ep == e
-        w = np.where(det[:, s], 1 / E[:, s] ** 2, 0)
+
+def measure(cats, positions, edge):
+    shape = len(positions), len(cats)
+    flux, err, fwhm = (np.full(shape, np.nan) for _ in range(3))
+    covered, displaced, bad, ext = (np.zeros(shape, bool) for _ in range(4))
+    for i, c in enumerate(cats):
+        covered[:, i] = c.inside(positions, edge)
+        d, j = c.tree.query(positions, distance_upper_bound=LOOSE)
+        hit = d <= MATCH
+        displaced[:, i] = np.isfinite(d) & ~hit
+        jj = j[hit]
+        flux[hit, i], err[hit, i] = c.f[jj], c.e[jj]
+        bad[hit, i], ext[hit, i], fwhm[hit, i] = c.bad[jj], c.ext[jj], c.fwhm[jj]
+    flux[bad] = err[bad] = np.nan
+    return Measurements(flux, err, covered, displaced, bad, ext, fwhm)
+
+
+def epoch_means(m, epoch, limits, mag_floor):
+    """Weighted mean flux per epoch. The error contains the scatter between exposures and a floor."""
+    shape = len(m.flux), epoch[-1] + 1
+    mean, err = np.full(shape, np.nan), np.full(shape, np.nan)
+    nd, nmiss, limit = np.zeros(shape, int), np.zeros(shape, int), np.full(shape[1], np.nan)
+    det, missed = m.detected, m.missed
+    for e in range(shape[1]):
+        s = epoch == e
+        F = m.flux[:, s]
+        w = np.where(det[:, s], 1 / m.err[:, s] ** 2, 0)
         W = w.sum(1)
         nd[:, e] = det[:, s].sum(1)
-        nmiss[:, e] = (COV[:, s] & ~det[:, s] & ~LOOSEHIT[:, s] & ~BAD[:, s]).sum(1)
+        nmiss[:, e] = missed[:, s].sum(1)
         with np.errstate(all="ignore"):
-            mean[:, e] = np.where(W > 0, (w * np.nan_to_num(F[:, s])).sum(1) / W, np.nan)
+            mean[:, e] = np.where(W > 0, (w * np.nan_to_num(F)).sum(1) / W, np.nan)
             scat = np.sqrt(
-                (w * (np.nan_to_num(F[:, s]) - mean[:, [e]]) ** 2).sum(1) / W / np.maximum(nd[:, e] - 1, 1)
+                (w * (np.nan_to_num(F) - mean[:, [e]]) ** 2).sum(1) / W / np.maximum(nd[:, e] - 1, 1)
             )
-            err[:, e] = np.sqrt(1 / W + scat**2 + (P["mag_floor"] / 1.0857 * mean[:, e]) ** 2)
-        elim[e] = np.median(lim[s])
+            err[:, e] = np.sqrt(1 / W + scat**2 + (mag_floor / 1.0857 * mean[:, e]) ** 2)
+        limit[e] = np.median(limits[s])
+    return Epochs(mean, err, nd, nmiss, limit)
 
-    # inflate errors until ordinary bright sources agree between epochs
-    for e in range(ne - 1):
+
+def inflate_errors(ep):
+    """Scale the errors in place until ordinary bright sources agree between epochs."""
+    mean, err, nd = ep.mean, ep.err, ep.n_detected
+    for e in range(mean.shape[1] - 1):
         q = (nd[:, e] > 0) & (nd[:, -1] > 0) & (mean[:, e] > 20 * err[:, e])
         if q.sum() > 30:
             z = (mean[q, e] - mean[q, -1]) / np.hypot(err[q, e], err[q, -1])
             err[:, e] *= max(1.0, float(1.4826 * np.median(np.abs(z - np.median(z)))))
 
-    out = []
-    m = P["min_exposures"]
-    for i in range(n):
-        D = [e for e in range(ne) if nd[i, e] >= m and mean[i, e] > 0]
-        if not D:
+
+def find_change(i, m, ep, P):
+    """How source i changed between epochs, or None."""
+    mean, err, nd = ep.mean[i], ep.err[i], ep.n_detected[i]
+    epochs = range(len(mean))
+    detected = [e for e in epochs if nd[e] >= P["min_exposures"] and mean[e] > 0]
+    if not detected:
+        return None
+    hi = max(detected, key=lambda e: mean[e])
+    if mean[hi] / err[hi] < P["min_snr"]:
+        return None
+    gone = epochs_without(i, hi, m, ep, P["min_exposures"])
+    if gone:
+        lo = min(gone, key=lambda e: ep.limit[e])
+        dm = float(mag(ep.limit[lo]) - mag(mean[hi]))
+        return Change("appeared" if lo < hi else "vanished", hi, dm, float(mean[hi] / err[hi]), True)
+    if len(detected) > 1:
+        lo = min(detected, key=lambda e: mean[e])
+        dm = float(mag(mean[lo]) - mag(mean[hi]))
+        sig = float((mean[hi] - mean[lo]) / np.hypot(err[hi], err[lo]))
+        if dm >= P["min_delta_mag"] and sig >= P["min_sigma"]:
+            return Change("brightened" if lo < hi else "faded", hi, dm, sig, False)
+    return None
+
+
+def epochs_without(i, hi, m, ep, min_exposures):
+    """The epochs that show that source i was absent, given that it is brightest in epoch hi."""
+    mean, nd, nmiss = ep.mean[i], ep.n_detected[i], ep.n_missed[i]
+    # Roman's catalogues miss about 1 in 100 bright sources, mostly where the diffraction spike of a star
+    # crosses them. A source that is also missed while it is bright did not vanish: there the catalogue is
+    # no evidence of absence.
+    if any(nd[e] and nmiss[e] and mean[e] > 2 * ep.limit[e] for e in range(len(mean))):
+        return []
+    # something new that wide is a piece of a spike, not a point source
+    if np.median(m.fwhm[i, m.detected[i]]) > WIDE:
+        return []
+    return [
+        e for e in range(len(mean)) if nd[e] == 0 and nmiss[e] >= min_exposures and mean[hi] > 2 * ep.limit[e]
+    ]
+
+
+def neighbours(a, pos, flux):
+    """Distances to the nearest extended source (a possible host) and much brighter one (an artefact risk)."""
+    host = blend = None
+    dn, jn = a.tree.query(pos, k=min(12, len(a.x)), distance_upper_bound=8)
+    for d, j in zip(np.atleast_1d(dn), np.atleast_1d(jn)):
+        if not np.isfinite(d) or d <= MATCH:
             continue
-        hi = max(D, key=lambda e: mean[i, e])
-        if mean[i, hi] / err[i, hi] < P["min_snr"]:
-            continue
-        # Roman's catalogues miss about 1 in 100 bright sources, mostly where the diffraction spike of a star
-        # crosses them. A source that is also missed while it is bright did not vanish: there the catalogue is
-        # no evidence of absence.
-        missed = any(nd[i, e] and nmiss[i, e] and mean[i, e] > 2 * elim[e] for e in range(ne))
-        # something new that wide is a piece of a spike, not a point source
-        wide = np.median(FWHM[i, det[i]]) > WIDE
-        gone = (
-            []
-            if missed or wide
-            else [e for e in range(ne) if nd[i, e] == 0 and nmiss[i, e] >= m and mean[i, hi] > 2 * elim[e]]
-        )
-        kind = None
-        if gone:
-            lo = min(gone, key=lambda e: elim[e])
-            dm = float(mag(elim[lo]) - mag(mean[i, hi]))
-            sig = float(mean[i, hi] / err[i, hi])
-            kind = "appeared" if lo < hi else "vanished"
-        elif len(D) > 1:
-            lo = min(D, key=lambda e: mean[i, e])
-            dm = float(mag(mean[i, lo]) - mag(mean[i, hi]))
-            sig = float((mean[i, hi] - mean[i, lo]) / np.hypot(err[i, hi], err[i, lo]))
-            if dm >= P["min_delta_mag"] and sig >= P["min_sigma"]:
-                kind = "brightened" if lo < hi else "faded"
-        if not kind:
-            continue
-        # position from detections only, plus how much it wanders
-        px = []
-        for c_i in np.flatnonzero(det[i]):
-            d, j = cats[c_i].tree.query(M[i])
-            px.append(cats[c_i].xy[j])
-        px = np.array(px)
-        pos = np.median(px, axis=0)
-        ra, dec = unproject(*(pos - frame), ra0, dec0)
-        times = t[(ep == hi) & det[i]]
-        # nearest extended neighbour as a possible host, nearest bright source as an artefact risk
-        dn, jn = a.tree.query(pos, k=min(12, len(a.x)), distance_upper_bound=8)
-        host = blend = None
-        for d, j in zip(np.atleast_1d(dn), np.atleast_1d(jn)):
-            if not np.isfinite(d) or d <= MATCH:
-                continue
-            if a.ext[j] and host is None:
-                host = round(float(d), 2)
-            if blend is None and a.f[j] > 30 * mean[i, hi] and d < 3:
-                blend = round(float(d), 2)
-        flags = []
-        if (nd[i] > 0).sum() == 1 and (
-            times.max() - times.min()
-        ) * 24 < 0.5:  # what stays in place for days is not one
-            flags.append("short time span in the bright epoch: a slow Solar System object is possible")
-        if blend is not None:
-            flags.append(f"source more than 30x brighter {blend} arcsec away: artefact or blending risk")
-        if EXT[i].sum() > det[i].sum() / 2:
-            flags.append("measured as extended: galaxy nucleus or bad deblend possible")
-        if ((LOOSEHIT[i]) & COV[i]).any():
-            flags.append("displaced match in some exposures: blend or motion possible")
-        first = int(np.flatnonzero(det[i])[0])
-        nond = [q for q in range(first) if COV[i, q] and not LOOSEHIT[i, q] and not BAD[i, q]]
-        out.append(
+        if a.ext[j] and host is None:
+            host = round(float(d), 2)
+        if blend is None and a.f[j] > 30 * flux and d < 3:
+            blend = round(float(d), 2)
+    return host, blend
+
+
+def cautions(i, m, ep, times, blend):
+    """Reasons to doubt the candidate. ``times`` are the dates of the detections in its bright epoch."""
+    flags = []
+    # what stays in place for days is no Solar System object
+    if (ep.n_detected[i] > 0).sum() == 1 and (times.max() - times.min()) * 24 < 0.5:
+        flags.append("short time span in the bright epoch: a slow Solar System object is possible")
+    if blend is not None:
+        flags.append(f"source more than 30x brighter {blend} arcsec away: artefact or blending risk")
+    if m.ext[i].sum() > m.detected[i].sum() / 2:
+        flags.append("measured as extended: galaxy nucleus or bad deblend possible")
+    if (m.displaced[i] & m.covered[i]).any():
+        flags.append("displaced match in some exposures: blend or motion possible")
+    return flags
+
+
+def light_curve(i, m, cats):
+    rows = []
+    for q in np.flatnonzero(m.detected[i] | m.missed[i]):
+        f, e = m.flux[i, q], m.err[i, q]
+        positive = m.detected[i, q] and f > 0
+        rows.append(
             dict(
-                ra=float(ra),
-                dec=float(dec),
-                filter=anchor["filter"],
-                program=anchor["program"],
-                kind=kind,
-                delta_mag=round(dm, 3),
-                lower_limit=bool(gone),
-                sigma=round(sig, 1),
-                host_arcsec=host,
-                flags=flags,
-                lc=[
-                    dict(
-                        mjd=c.mjd,
-                        name=c.meta["name"],
-                        mag=round(float(mag(F[i, q])), 3) if det[i, q] and F[i, q] > 0 else None,
-                        err=round(float(1.0857 * E[i, q] / F[i, q]), 3)
-                        if det[i, q] and F[i, q] > 0
-                        else None,
-                        limit=round(float(mag(c.limit)), 2),
-                    )
-                    for q, c in enumerate(cats)
-                    if det[i, q] or (COV[i, q] and not BAD[i, q] and not LOOSEHIT[i, q])
-                ],
-                last_nondetection=dict(
-                    mjd=cats[nond[-1]].mjd, limit=round(float(mag(cats[nond[-1]].limit)), 2)
-                )
-                if nond
-                else None,
+                mjd=cats[q].mjd,
+                name=cats[q].meta["name"],
+                mag=round(float(mag(f)), 3) if positive else None,
+                err=round(float(1.0857 * e / f), 3) if positive else None,
+                limit=round(float(mag(cats[q].limit)), 2),
             )
         )
-    return out, n
+    return rows
+
+
+def last_nondetection(i, m, cats):
+    """The last exposure before the first detection that should have shown the source."""
+    first = int(np.flatnonzero(m.detected[i])[0])
+    before = np.flatnonzero(m.missed[i, :first])
+    if not len(before):
+        return None
+    c = cats[before[-1]]
+    return dict(mjd=c.mjd, limit=round(float(mag(c.limit)), 2))
 
 
 def score(c, n_filters=1):

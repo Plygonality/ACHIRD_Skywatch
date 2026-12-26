@@ -31,8 +31,6 @@ from achird.core.provenance import ProvenanceRecord
 from achird.core.vocabulary import ImplementationStatus
 from achird.models.timeseries import LightCurve
 
-TESS_PIXEL_ARCSEC = 21.0
-
 
 def read_lightcurve_fits(path: Path, adapter: ObservatoryAdapter, observatory: str,
                          flux_column: str | None = None, synthetic: bool = False,

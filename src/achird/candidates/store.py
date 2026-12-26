@@ -296,16 +296,6 @@ class CandidateStore:
         with self._conn() as con:
             return pd.read_sql_query(q + " ORDER BY created_utc, candidate_id", con, params=args)
 
-    def find_nearby(self, ra: float, dec: float, radius_arcsec: float = 1.0) -> pd.DataFrame:
-        df = self.list()
-        df = df.dropna(subset=["ra", "dec"])
-        if df.empty:
-            return df
-        from achird.crossmatch.engine import _sep_arcsec
-
-        df["separation_arcsec"] = _sep_arcsec(ra, dec, df["ra"].to_numpy(float), df["dec"].to_numpy(float))
-        return df[df["separation_arcsec"] <= radius_arcsec].sort_values("separation_arcsec")
-
     # ---------------------------------------------------------------- writes
     def add_evidence(self, cid: str, kind: str, summary: str, payload: Any = None, actor: str = SOFTWARE) -> int:
         if kind not in EVIDENCE_KINDS:
@@ -451,10 +441,6 @@ def record_inspection(store: CandidateStore, cid: str, inspection, transition: b
     if transition and store.get(cid)["status"] == S.DETECTED.value:
         store.transition(cid, S.SCREENED, "Automated artefact inspection recorded.", SOFTWARE, [eid])
     return eid
-
-
-def data_kind_of(cand: dict) -> DataKind:
-    return DataKind(cand["data_kind"])
 
 
 def record_crossmatch(store: CandidateStore, cid: str, summary_rows: pd.DataFrame, settings: dict | None = None,

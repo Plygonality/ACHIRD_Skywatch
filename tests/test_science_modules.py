@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import sys
+from dataclasses import replace
+
+import numpy as np
 import pandas as pd
 import pytest
 
 from achird.adapters.base import open_dataset
-from achird.core.errors import InvalidDataError
+from achird.core.errors import InvalidDataError, OptionalDependencyError
 from achird.pipeline import analyze
 
 
@@ -53,6 +57,50 @@ def test_band_association_upper_limits(epoch1_result, ir_result, demo_dir):
     assert row["detected_in"] == "ir"
     assert row["opt:status"] == "UPPER_LIMIT" and row["opt:upper_limit"] > 0
     assert len(a.attrs["bands"]) == 2
+
+
+def _bare(obs, science, wcs):
+    return replace(obs, science=science, wcs=wcs, uncertainty=None, uncertainty_type=None, dq=None, dq_dictionary=None)
+
+
+def test_difference_image_on_the_same_grid(small_fits):
+    from achird.multiwavelength.compare import difference_image
+
+    obs1 = open_dataset(small_fits)
+    obs2 = _bare(obs1, np.asarray(obs1.science) + 7.0, obs1.wcs)
+    diff, info = difference_image(obs1, obs2)
+    np.testing.assert_array_equal(diff, np.asarray(obs2.science, float) - np.asarray(obs1.science, float))
+    assert info == {"psf_matched": False, "scale": 1.0, "resampled": False}
+    scaled, info = difference_image(obs1, obs2, scale=0.5)
+    np.testing.assert_array_equal(scaled, np.asarray(obs2.science, float) - 0.5 * np.asarray(obs1.science, float))
+    assert info["scale"] == 0.5
+
+
+def _shifted_grid(obs):
+    """The same sky without the first 4 rows and 6 columns, so that the pixel grids differ by whole pixels."""
+    return _bare(obs, np.asarray(obs.science)[4:, 6:], obs.wcs[4:, 6:])
+
+
+def test_difference_image_resamples_a_different_grid(small_fits):
+    pytest.importorskip("reproject")
+    from achird.multiwavelength.compare import difference_image
+
+    obs1 = open_dataset(small_fits)
+    obs2 = _shifted_grid(obs1)
+    diff, info = difference_image(obs1, obs2)
+    assert info["resampled"] is True and info["psf_matched"] is False
+    assert diff.shape == obs2.shape
+    inside = diff[2:-2, 2:-2]
+    assert np.nanmax(np.abs(inside)) < 1e-3 * np.nanmax(np.abs(obs2.science))
+
+
+def test_difference_image_names_the_extra_it_needs(small_fits, monkeypatch):
+    from achird.multiwavelength.compare import difference_image
+
+    monkeypatch.setitem(sys.modules, "reproject", None)
+    obs1 = open_dataset(small_fits)
+    with pytest.raises(OptionalDependencyError, match="align"):
+        difference_image(obs1, _shifted_grid(obs1))
 
 
 def test_point_source_limit():

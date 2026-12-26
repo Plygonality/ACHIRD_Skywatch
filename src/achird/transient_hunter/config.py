@@ -1,4 +1,9 @@
-import secrets, tomllib
+"""The settings file, ``config.toml``."""
+
+from __future__ import annotations
+
+import secrets
+import tomllib
 from pathlib import Path
 
 TEMPLATE = """# transient-hunter settings
@@ -36,25 +41,26 @@ reporter = "Emil van Dam (independent)"
 DEFAULTS = tomllib.loads(TEMPLATE.replace("{topic}", ""))
 
 
-def load(home):
-    home = Path(home)
-    cfg = {k: dict(v) for k, v in DEFAULTS.items()}
-    f = home / "config.toml"
-    if f.exists():
-        for sec, vals in tomllib.loads(f.read_text("utf-8")).items():
-            if sec not in cfg:
-                raise SystemExit(f"config.toml: unknown section [{sec}]")
-            for k, v in vals.items():
-                if k not in cfg[sec]:
-                    raise SystemExit(f"config.toml: unknown setting {sec}.{k}")
-                cfg[sec][k] = v
+def load(home: Path) -> dict[str, dict]:
+    """The settings by section: those in the file, and the defaults for the others."""
+    cfg = {section: dict(values) for section, values in DEFAULTS.items()}
+    path = Path(home) / "config.toml"
+    if path.exists():
+        for section, values in tomllib.loads(path.read_text("utf-8")).items():
+            if section not in cfg:
+                raise SystemExit(f"config.toml: unknown section [{section}]")
+            for key, value in values.items():
+                if key not in cfg[section]:
+                    raise SystemExit(f"config.toml: unknown setting {section}.{key}")
+                cfg[section][key] = value
     return cfg
 
 
-def init(home):
+def init(home: Path) -> Path:
+    """Write the settings file, with a secret name for the alerts, unless there is one already."""
     home = Path(home)
     home.mkdir(parents=True, exist_ok=True)
-    f = home / "config.toml"
-    if not f.exists():
-        f.write_text(TEMPLATE.replace("{topic}", "th-" + secrets.token_urlsafe(18)), "utf-8")
-    return f
+    path = home / "config.toml"
+    if not path.exists():
+        path.write_text(TEMPLATE.replace("{topic}", "th-" + secrets.token_urlsafe(18)), "utf-8")
+    return path

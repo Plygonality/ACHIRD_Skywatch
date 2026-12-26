@@ -1,282 +1,25 @@
-import json, logging, time
+"""One cycle: read new catalogues, find sources that changed, check them, tell the user, share the results."""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
 from pathlib import Path
+
 import numpy as np
 import requests
+
 from . import catalog, detect, images, known, report
+from .store import Store
 
 log = logging.getLogger("hunter")
 WAITING = "waiting for a later cycle"
-
-
-def push(cfg, title, body):
-    a = cfg["alert"]
-    if not a["ntfy_topic"]:
-        return False
-    try:
-        message = {"data": body.encode(), "headers": {"Title": title}, "timeout": 30}
-        # test_never_submits_to_tns compares the text of every request in this package, so the quotes stay
-        r = requests.post(f'{a["ntfy_server"].rstrip("/")}/{a["ntfy_topic"]}', **message)  # fmt: skip
-        r.raise_for_status()
-        return True
-    except Exception as e:
-        log.warning("notification failed: %s", e)
-        return False
-
-
-def sync(store, mast, cfg):
-    S = cfg["search"]
-    for r in mast.exposures(S["programs"]):
-        if not S["filters"] or r["filter"] in [f.upper() for f in S["filters"]]:
-            store.db.execute(
-                (
-                    "INSERT OR IGNORE INTO cats(name,program,detector,filter,mjd,state) "
-                    "VALUES(?,?,?,?,?,'queued')"
-                ),
-                (r["name"], r["program"], r["detector"], r["filter"], r["mjd"]),
-            )
-    store.db.commit()
-    newest = store.q("SELECT max(mjd) m FROM cats")[0]["m"]
-    if newest is None:
-        return 0
-    rows = store.q("SELECT * FROM cats WHERE state='queued' AND mjd>=? ORDER BY mjd DESC", newest - 3)
-    if S["backfill"]:
-        rows += store.q(
-            "SELECT * FROM cats WHERE state='queued' AND mjd<? ORDER BY tries, mjd DESC", newest - 3
-        )
-    n = fails = 0
-    for r in rows[: S["max_catalogs_per_cycle"]]:
-        raw, out = store.home / "catalogs" / "download.parquet", store.home / "catalogs" / f"{r['name']}.npz"
-        raw.unlink(missing_ok=True)
-        try:
-            if not mast.fetch(r["name"], raw):
-                raise FileNotFoundError("no catalogue product")
-            cnt, ra, dec, rad = catalog.slim(raw, out)
-            store.x(
-                "UPDATE cats SET state='done', n=?, ra=?, dec=?, radius=? WHERE name=?",
-                cnt,
-                ra,
-                dec,
-                rad,
-                r["name"],
-            )
-            n, fails = n + 1, 0
-        except Exception as e:
-            fails += 1
-            log.warning("%s: %s", r["name"], e)
-            store.x(
-                (
-                    "UPDATE cats SET tries=tries+1, state=CASE WHEN tries>=9 THEN 'missing' ELSE 'queued' "
-                    "END WHERE name=?"
-                ),
-                r["name"],
-            )
-            if fails >= 10:
-                raise RuntimeError(f"10 catalogue downloads failed in a row, last: {e}")
-        finally:
-            raw.unlink(missing_ok=True)
-    return n
-
-
-def analyse(store, cfg):
-    cache = {}
-
-    def load(name):
-        if name not in cache:
-            if len(cache) > 60:
-                cache.pop(next(iter(cache)))
-            with np.load(store.home / "catalogs" / f"{name}.npz") as z:
-                cache[name] = {k: z[k] for k in z.files}
-        return cache[name]
-
-    touched = set()
-    done = store.q("SELECT * FROM cats WHERE state='done' AND n>=20")
-    for a in sorted((r for r in done if not r["analysed"]), key=lambda r: (r["filter"], r["ra"], r["mjd"])):
-        near = [
-            r
-            for r in done
-            if r["filter"] == a["filter"]
-            and r["name"] != a["name"]
-            and np.hypot(
-                ((r["ra"] - a["ra"] + 180) % 360 - 180) * np.cos(np.radians(a["dec"])), r["dec"] - a["dec"]
-            )
-            < r["radius"] + a["radius"]
-        ]
-        # many exposures: keep the closest pointings per epoch so memory stays bounded
-        near.sort(
-            key=lambda r: (
-                round(r["mjd"] / cfg["detect"]["epoch_gap_days"]),
-                np.hypot(r["ra"] - a["ra"], r["dec"] - a["dec"]),
-            )
-        )
-        per, keep = {}, []
-        for r in near:
-            k = round(r["mjd"] / cfg["detect"]["epoch_gap_days"])
-            per[k] = per.get(k, 0) + 1
-            if per[k] <= 8:
-                keep.append(dict(r))
-        cands, tested = detect.field(dict(a), keep[-80:], a["ra"], a["dec"], load, cfg["detect"])
-        if tested and len(cands) > max(10, 0.02 * tested):
-            log.warning(
-                "%s: %d of %d sources changed, so the exposure is suspect. Field skipped",
-                a["name"],
-                len(cands),
-                tested,
-            )
-            cands = []
-        for c in cands:
-            c["score"] = detect.score(c)
-            touched.add(store.upsert(c, "new"))
-        store.x("UPDATE cats SET analysed=1 WHERE name=?", a["name"])
-    return touched
-
-
-def vet(store, cfg, mast, touched):
-    home, A = store.home, cfg["alert"]
-    pending = {r["id"] for r in store.q("SELECT id FROM cands WHERE status='new' AND pushed=0")}
-    cut = 0
-    fresh = []
-    for r in sorted(
-        (store.q("SELECT * FROM cands WHERE id=?", i)[0] for i in touched | pending),
-        key=lambda r: -r["score"],
-    ):
-        D = json.loads(r["data"])
-        s = max(detect.score(b, len(D["bands"])) for b in D["bands"].values())
-        ck = dict(D.get("checks", {}))
-        ck["TNS"], name = known.tns_match(home, r["ra"], r["dec"])
-        star = ck.get("_star", False)
-        if s >= A["min_score"] and (
-            not ck.get("Gaia DR3") or any("not checked" in str(v) for k, v in ck.items() if k != "TNS")
-        ):
-            notes, star = known.stars(r["ra"], r["dec"])
-            ck.update(notes, _star=star)
-        status = "known" if name else "star" if star else "new"
-        D["checks"] = ck
-        best = max(D["bands"].values(), key=lambda b: b["score"])
-        if s >= A["min_score"] and status == "new":
-            pair = [p["name"] for p in images.pick(best, cfg["detect"]["epoch_gap_days"])]
-            if ck.get("_images") == pair:
-                pass  # looked at already
-            elif not A["cutouts_per_cycle"]:
-                ck["Images"] = "not checked (switched off in config.toml)"
-            elif cut >= A["cutouts_per_cycle"]:
-                ck["Images"] = WAITING
-            else:
-                cut += 1
-                try:
-                    (home / "cutouts").mkdir(exist_ok=True)
-                    f = f"TH-{r['id']:04d}.png"
-                    seen = images.make(mast, best, home / "cutouts" / f, cfg["detect"])
-                    store.x("UPDATE cands SET cutout=? WHERE id=?", f, r["id"])
-                    ck.update(
-                        {
-                            "Images": seen["note"],
-                            "_images": pair,
-                            "_artefact": seen["artefact"],
-                            "_delta": seen["delta_mag"],
-                        }
-                    )
-                except Exception as e:
-                    log.warning("images of TH-%04d failed: %s", r["id"], e)
-                    ck["_tries"] = ck.get("_tries", 0) + 1
-                    # the archive may be back next time, a missing package is not
-                    retry = ck["_tries"] < 3 and not isinstance(e, ImportError)
-                    ck["Images"] = WAITING if retry else f"not checked ({type(e).__name__})"
-            if ck.get("_images") == pair:
-                if ck["_artefact"]:
-                    status = "artefact"
-                elif ck["_delta"] is not None and best["lower_limit"]:
-                    # the images show it on both dates, so the limit is not the change
-                    best.update(
-                        delta_mag=round(ck["_delta"], 3),
-                        lower_limit=False,
-                        kind={"appeared": "brightened", "vanished": "faded"}[best["kind"]],
-                    )
-                    best["score"] = detect.score(best)
-                    s = max(detect.score(b, len(D["bands"])) for b in D["bands"].values())
-        store.x("UPDATE cands SET score=?, status=?, data=? WHERE id=?", s, status, json.dumps(D), r["id"])
-        if status == "new" and not r["pushed"] and s >= A["min_score"] and ck.get("Images") != WAITING:
-            fresh.append((r["id"], s, ck["TNS"]))
-    if fresh:
-        top = fresh[0]
-        body = (
-            f"Best: TH-{top[0]:04d}, score {top[1]:.1f}. "
-            + ("TNS was NOT checked. " if "not checked" in top[2] else "")
-            + "Open the dashboard."
-        )
-        if push(cfg, f"{len(fresh)} new transient candidate(s)", body):
-            for i, *_ in fresh:
-                store.x("UPDATE cands SET pushed=1 WHERE id=?", i)
-    return fresh
-
-
 TOO_MANY = 200
 
 
-def share(store, cfg):
-    """Copy the candidates to the database that all ACHIRD tools share. One that turns out to be known gets
-    that as evidence.
-    """
-    from achird.candidates import CandidateStore, Find, shared_db
-
-    db = CandidateStore(Path(cfg["candidates"]["db"] or shared_db()).expanduser())
-    there = set(db.list()["candidate_id"])
-    finds = []
-    for r in store.q("SELECT * FROM cands"):
-        D = json.loads(r["data"])
-        b = max(D["bands"].values(), key=lambda b: b["score"])
-        checks = {
-            k: v for k, v in D.get("checks", {}).items() if k in ("TNS", "SIMBAD", "Gaia DR3", "Images")
-        }
-        known_at = [v for k, v in checks.items() if k != "Images"]
-        full = len(known_at) == 3 and not any("not checked" in str(v) for v in known_at)
-        f = Find(
-            key=f"hunter:{r['ra']:.5f}:{r['dec']:.5f}",
-            source_sha256="NO-CHECKSUM",
-            source_file=b["lc"][-1]["name"],
-            data_kind="UNVERIFIED",  # the catalogues come from MAST, but no checksum of them is kept
-            reason=(
-                f"Source {b['kind']}: {'at least ' if b['lower_limit'] else ''}{b['delta_mag']:.2f} mag in "
-                f"{b['filter']}, {b['sigma']:.1f} sigma. Achird Transient Hunter score {r['score']:.1f}"
-            ),
-            ra=r["ra"],
-            dec=r["dec"],
-            snr=b["sigma"],
-            observatory="Nancy Grace Roman Space Telescope",
-            instrument="WFI",
-            filter=", ".join(sorted(D["bands"])),
-            flags="; ".join(b["flags"]),
-            row={
-                "hunter_id": f"TH-{r['id']:04d}",
-                "hunter_status": r["status"],
-                "score": r["score"],
-                "bands": D["bands"],
-            },
-            evidence=[
-                ("crossmatch" if full else "other", "; ".join(f"{k}: {v}" for k, v in checks.items()), checks)
-            ]
-            if checks
-            else [],
-        )
-        if (
-            f.candidate_id in there
-            or r["status"] == "new"
-            and r["score"] >= cfg["alert"]["min_score"]
-            and checks.get("Images") != WAITING
-        ):
-            finds.append((f, f"hunter:{r['status']}:{r['updated']}"))
-    new = sum(f.candidate_id not in there for f, _ in finds)
-    if new > TOO_MANY:  # nothing can be deleted there
-        log.warning(
-            "%d new candidates at once point to bad data, so they are only on the dashboard. "
-            "Raise alert.min_score to put the best of them in the shared list",
-            new,
-        )
-        finds = [(f, run) for f, run in finds if f.candidate_id in there]
-    for f, run in finds:
-        db.add([f], "Achird Transient Hunter", run)
-
-
-def run(store, cfg, mast):
+def run(store: Store, cfg: dict, mast) -> list[tuple]:
+    """One cycle. Returns the candidates to look at as (id, score, TNS note)."""
     try:
         known.tns_refresh(store.home, cfg["tns"])
         n = sync(store, mast, cfg)
@@ -291,11 +34,336 @@ def run(store, cfg, mast):
         log.info("cycle done: %d catalogues read, %d candidates to look at", n, len(fresh))
         return fresh
     except Exception as e:
-        k = store.get("fails", 0) + 1
-        store.set("fails", k)
+        fails = store.get("fails", 0) + 1
+        store.set("fails", fails)
         store.set("last_error", f"{type(e).__name__}: {e}")
-        if k == 3:  # silence must never look like an empty sky
+        if fails == 3:  # silence must never look like an empty sky
             push(cfg, "Transient Hunter is down", "Three cycles in a row failed. Check hunter.log.")
         raise
     finally:
         report.build(store, cfg, store.home)
+
+
+def push(cfg: dict, title: str, body: str) -> bool:
+    """Send an alert to the phone. Returns whether that worked."""
+    a = cfg["alert"]
+    if not a["ntfy_topic"]:
+        return False
+    try:
+        message = {"data": body.encode(), "headers": {"Title": title}, "timeout": 30}
+        # test_never_submits_to_tns compares the text of every request in this package, so the quotes stay
+        r = requests.post(f'{a["ntfy_server"].rstrip("/")}/{a["ntfy_topic"]}', **message)  # fmt: skip
+        r.raise_for_status()
+        return True
+    except Exception as e:
+        log.warning("notification failed: %s", e)
+        return False
+
+
+# ---------------------------------------------------------------- catalogues
+
+
+def sync(store: Store, mast, cfg: dict) -> int:
+    """Look for new exposures and read the catalogues of a number of them. Returns how many were read."""
+    search = cfg["search"]
+    filters = [f.upper() for f in search["filters"]]
+    for exposure in mast.exposures(search["programs"]):
+        if not filters or exposure["filter"] in filters:
+            store.db.execute(
+                "INSERT OR IGNORE INTO cats(name,program,detector,filter,mjd,state) "
+                "VALUES(?,?,?,?,?,'queued')",
+                tuple(exposure[key] for key in ("name", "program", "detector", "filter", "mjd")),
+            )
+    store.db.commit()
+    raw = store.home / "catalogs" / "download.parquet"
+    n = failed_in_a_row = 0
+    for row in _queue(store, search["backfill"])[: search["max_catalogs_per_cycle"]]:
+        raw.unlink(missing_ok=True)
+        try:
+            _read_catalogue(store, mast, row["name"], raw)
+            n, failed_in_a_row = n + 1, 0
+        except Exception as e:
+            failed_in_a_row += 1
+            log.warning("%s: %s", row["name"], e)
+            store.x(
+                "UPDATE cats SET tries=tries+1, state=CASE WHEN tries>=9 THEN 'missing' ELSE 'queued' "
+                "END WHERE name=?",
+                row["name"],
+            )
+            if failed_in_a_row >= 10:
+                raise RuntimeError(f"10 catalogue downloads failed in a row, last: {e}") from e
+        finally:
+            raw.unlink(missing_ok=True)
+    return n
+
+
+def _queue(store: Store, backfill: bool) -> list:
+    """The catalogues to read: those of the last three days first, then older ones for the baseline."""
+    newest = store.q("SELECT max(mjd) m FROM cats")[0]["m"]
+    if newest is None:
+        return []
+    rows = store.q("SELECT * FROM cats WHERE state='queued' AND mjd>=? ORDER BY mjd DESC", newest - 3)
+    if backfill:
+        rows += store.q(
+            "SELECT * FROM cats WHERE state='queued' AND mjd<? ORDER BY tries, mjd DESC", newest - 3
+        )
+    return rows
+
+
+def _read_catalogue(store: Store, mast, name: str, raw: Path) -> None:
+    """Download one catalogue to ``raw``, keep a slim copy, and note its field."""
+    if not mast.fetch(name, raw):
+        raise FileNotFoundError("no catalogue product")
+    n, ra, dec, radius = catalog.slim(raw, store.home / "catalogs" / f"{name}.npz")
+    store.x("UPDATE cats SET state='done', n=?, ra=?, dec=?, radius=? WHERE name=?", n, ra, dec, radius, name)
+
+
+# ---------------------------------------------------------------- search
+
+
+def analyse(store: Store, cfg: dict) -> set[int]:
+    """Compare every new catalogue with those that overlap it. Returns the candidates it found or changed."""
+    load = _catalogue_loader(store.home)
+    touched = set()
+    done = store.q("SELECT * FROM cats WHERE state='done' AND n>=20")
+    new = [r for r in done if not r["analysed"]]
+    for anchor in sorted(new, key=lambda r: (r["filter"], r["ra"], r["mjd"])):
+        others = _closest_per_epoch(_overlapping(done, anchor), anchor, cfg["detect"]["epoch_gap_days"])
+        cands, tested = detect.field(
+            dict(anchor), others[-80:], anchor["ra"], anchor["dec"], load, cfg["detect"]
+        )
+        if tested and len(cands) > max(10, 0.02 * tested):
+            log.warning(
+                "%s: %d of %d sources changed, so the exposure is suspect. Field skipped",
+                anchor["name"],
+                len(cands),
+                tested,
+            )
+            cands = []
+        for cand in cands:
+            cand["score"] = detect.score(cand)
+            touched.add(store.upsert(cand, "new"))
+        store.x("UPDATE cats SET analysed=1 WHERE name=?", anchor["name"])
+    return touched
+
+
+def _catalogue_loader(home: Path) -> detect.Load:
+    """A function that reads the slim copy of a catalogue and remembers the last ones."""
+    cache = {}
+
+    def load(name):
+        if name not in cache:
+            if len(cache) > 60:
+                cache.pop(next(iter(cache)))
+            with np.load(home / "catalogs" / f"{name}.npz") as z:
+                cache[name] = {key: z[key] for key in z.files}
+        return cache[name]
+
+    return load
+
+
+def _overlapping(rows: list, anchor) -> list:
+    def distance(r):
+        dra = (r["ra"] - anchor["ra"] + 180) % 360 - 180
+        return np.hypot(dra * np.cos(np.radians(anchor["dec"])), r["dec"] - anchor["dec"])
+
+    return [
+        r
+        for r in rows
+        if r["filter"] == anchor["filter"]
+        and r["name"] != anchor["name"]
+        and distance(r) < r["radius"] + anchor["radius"]
+    ]
+
+
+def _closest_per_epoch(rows: list, anchor, epoch_gap: float) -> list[dict]:
+    """The 8 closest pointings per epoch, so that memory stays bounded when there are many exposures."""
+
+    def epoch(r):
+        return round(r["mjd"] / epoch_gap)
+
+    def order(r):
+        return epoch(r), np.hypot(r["ra"] - anchor["ra"], r["dec"] - anchor["dec"])
+
+    count, keep = {}, []
+    for r in sorted(rows, key=order):
+        count[epoch(r)] = count.get(epoch(r), 0) + 1
+        if count[epoch(r)] <= 8:
+            keep.append(dict(r))
+    return keep
+
+
+# ---------------------------------------------------------------- checks
+
+
+def vet(store: Store, cfg: dict, mast, touched: set[int]) -> list[tuple]:
+    """Check the candidates that changed or still wait, the best ones first, and send an alert about the new
+    ones. Returns those as (id, score, TNS note).
+    """
+    alert = cfg["alert"]
+    pending = {r["id"] for r in store.q("SELECT id FROM cands WHERE status='new' AND pushed=0")}
+    rows = [store.q("SELECT * FROM cands WHERE id=?", i)[0] for i in touched | pending]
+    looked_at = 0
+    fresh = []
+    for row in sorted(rows, key=lambda r: -r["score"]):
+        data = json.loads(row["data"])
+        bands = data["bands"]
+        checks = data["checks"] = dict(data.get("checks", {}))
+        score = _score(bands)
+        status = _check_known(store.home, row, checks, with_stars=score >= alert["min_score"])
+        if status == "new" and score >= alert["min_score"]:
+            best = max(bands.values(), key=lambda b: b["score"])
+            pair = [p["name"] for p in images.pick(best, cfg["detect"]["epoch_gap_days"])]
+            if checks.get("_images") != pair:  # not looked at already
+                room = looked_at < alert["cutouts_per_cycle"]
+                looked_at += _check_images(store, cfg, mast, row["id"], best, checks, pair, room)
+            if checks.get("_images") == pair:
+                status = _apply_images(best, checks)
+                score = _score(bands)
+        store.x(
+            "UPDATE cands SET score=?, status=?, data=? WHERE id=?",
+            score,
+            status,
+            json.dumps(data),
+            row["id"],
+        )
+        ready = not row["pushed"] and checks.get("Images") != WAITING
+        if status == "new" and score >= alert["min_score"] and ready:
+            fresh.append((row["id"], score, checks["TNS"]))
+    if fresh and _announce(cfg, fresh):
+        for cand_id, *_ in fresh:
+            store.x("UPDATE cands SET pushed=1 WHERE id=?", cand_id)
+    return fresh
+
+
+def _score(bands: dict[str, dict]) -> float:
+    return max(detect.score(band, len(bands)) for band in bands.values())
+
+
+def _check_known(home: Path, row, checks: dict, with_stars: bool) -> str:
+    """Look the position up, write the answers into ``checks``, and return the status that follows."""
+    checks["TNS"], name = known.tns_match(home, row["ra"], row["dec"])
+    star = checks.get("_star", False)
+    unchecked = any("not checked" in str(v) for k, v in checks.items() if k != "TNS")
+    if with_stars and (not checks.get("Gaia DR3") or unchecked):
+        notes, star = known.stars(row["ra"], row["dec"])
+        checks.update(notes, _star=star)
+    return "known" if name else "star" if star else "new"
+
+
+def _check_images(
+    store: Store, cfg: dict, mast, cand_id: int, best: dict, checks: dict, pair: list[str], room: bool
+) -> bool:
+    """Compare the images of both dates and write the result into ``checks``. Returns whether it tried."""
+    if not cfg["alert"]["cutouts_per_cycle"]:
+        checks["Images"] = "not checked (switched off in config.toml)"
+        return False
+    if not room:
+        checks["Images"] = WAITING
+        return False
+    folder, name = store.home / "cutouts", f"TH-{cand_id:04d}.png"
+    try:
+        folder.mkdir(exist_ok=True)
+        seen = images.make(mast, best, folder / name, cfg["detect"])
+        store.x("UPDATE cands SET cutout=? WHERE id=?", name, cand_id)
+        checks.update(Images=seen["note"], _images=pair, _artefact=seen["artefact"], _delta=seen["delta_mag"])
+    except Exception as e:
+        log.warning("images of TH-%04d failed: %s", cand_id, e)
+        checks["_tries"] = checks.get("_tries", 0) + 1
+        # the archive may be back next time, a missing package is not
+        retry = checks["_tries"] < 3 and not isinstance(e, ImportError)
+        checks["Images"] = WAITING if retry else f"not checked ({type(e).__name__})"
+    return True
+
+
+def _apply_images(best: dict, checks: dict) -> str:
+    """The status that follows from the images. A measured change replaces the limit from the catalogue."""
+    if checks["_artefact"]:
+        return "artefact"
+    if checks["_delta"] is not None and best["lower_limit"]:
+        # the images show it on both dates, so the limit is not the change
+        best.update(
+            delta_mag=round(checks["_delta"], 3),
+            lower_limit=False,
+            kind={"appeared": "brightened", "vanished": "faded"}[best["kind"]],
+        )
+        best["score"] = detect.score(best)
+    return "new"
+
+
+def _announce(cfg: dict, fresh: list[tuple]) -> bool:
+    cand_id, score, tns = fresh[0]
+    body = (
+        f"Best: TH-{cand_id:04d}, score {score:.1f}. "
+        + ("TNS was NOT checked. " if "not checked" in tns else "")
+        + "Open the dashboard."
+    )
+    return push(cfg, f"{len(fresh)} new transient candidate(s)", body)
+
+
+# ---------------------------------------------------------------- shared database
+
+
+def share(store: Store, cfg: dict) -> None:
+    """Copy the candidates to the database that all ACHIRD tools share. One that turns out to be known gets
+    that as evidence.
+    """
+    from achird.candidates import CandidateStore, shared_db
+
+    db = CandidateStore(Path(cfg["candidates"]["db"] or shared_db()).expanduser())
+    there = set(db.list()["candidate_id"])
+    finds = []
+    for row in store.q("SELECT * FROM cands"):
+        find = _as_find(row)
+        images_note = json.loads(row["data"]).get("checks", {}).get("Images")
+        good = row["status"] == "new" and row["score"] >= cfg["alert"]["min_score"]
+        if find.candidate_id in there or good and images_note != WAITING:
+            finds.append((find, f"hunter:{row['status']}:{row['updated']}"))
+    new = sum(find.candidate_id not in there for find, _ in finds)
+    if new > TOO_MANY:  # nothing can be deleted there
+        log.warning(
+            "%d new candidates at once point to bad data, so they are only on the dashboard. "
+            "Raise alert.min_score to put the best of them in the shared list",
+            new,
+        )
+        finds = [(find, run_id) for find, run_id in finds if find.candidate_id in there]
+    for find, run_id in finds:
+        db.add([find], "Achird Transient Hunter", run_id)
+
+
+def _as_find(row):
+    """A candidate in the form of the shared database, with the checks as evidence."""
+    from achird.candidates import Find
+
+    data = json.loads(row["data"])
+    best = max(data["bands"].values(), key=lambda b: b["score"])
+    names = ("TNS", "SIMBAD", "Gaia DR3", "Images")
+    checks = {k: v for k, v in data.get("checks", {}).items() if k in names}
+    catalogues = [v for k, v in checks.items() if k != "Images"]
+    complete = len(catalogues) == 3 and not any("not checked" in str(v) for v in catalogues)
+    summary = "; ".join(f"{k}: {v}" for k, v in checks.items())
+    return Find(
+        key=f"hunter:{row['ra']:.5f}:{row['dec']:.5f}",
+        source_sha256="NO-CHECKSUM",
+        source_file=best["lc"][-1]["name"],
+        data_kind="UNVERIFIED",  # the catalogues come from MAST, but no checksum of them is kept
+        reason=(
+            f"Source {best['kind']}: {'at least ' if best['lower_limit'] else ''}{best['delta_mag']:.2f} mag "
+            f"in {best['filter']}, {best['sigma']:.1f} sigma. "
+            f"Achird Transient Hunter score {row['score']:.1f}"
+        ),
+        ra=row["ra"],
+        dec=row["dec"],
+        snr=best["sigma"],
+        observatory="Nancy Grace Roman Space Telescope",
+        instrument="WFI",
+        filter=", ".join(sorted(data["bands"])),
+        flags="; ".join(best["flags"]),
+        row={
+            "hunter_id": f"TH-{row['id']:04d}",
+            "hunter_status": row["status"],
+            "score": row["score"],
+            "bands": data["bands"],
+        },
+        evidence=[("crossmatch" if complete else "other", summary, checks)] if checks else [],
+    )

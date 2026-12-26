@@ -1,32 +1,57 @@
-import argparse, importlib.util, logging, logging.handlers, os, sys, time, webbrowser
+"""The commands of Achird Transient Hunter: ``achird hunter`` and ``hunter``."""
+
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import logging
+import logging.handlers
+import os
+import sys
+import time
+import webbrowser
 from pathlib import Path
+
 from . import config
 from .store import Store
 
 log = logging.getLogger("hunter")
 
 
-def missing_dependency():
+def missing_dependency() -> str | None:
     """Message naming the extra to install, or None. The command exists even without the extra."""
     from achird.core.errors import OptionalDependencyError
 
-    for m in ("astroquery", "pyarrow", "requests"):
-        if importlib.util.find_spec(m) is None:
-            return str(OptionalDependencyError(m, "transient-hunter", "Transient Hunter"))
+    for package in ("astroquery", "pyarrow", "requests"):
+        if importlib.util.find_spec(package) is None:
+            return str(OptionalDependencyError(package, "transient-hunter", "Transient Hunter"))
+    return None
 
 
-def lock(home):
-    f = home / "hunter.lock"
-    if f.exists() and time.time() - f.stat().st_mtime > 6 * 3600:
-        f.unlink()  # left behind by a crash or power cut
+def lock(home: Path) -> Path | None:
+    """Create the lock file, or return None when another cycle holds it."""
+    path = home / "hunter.lock"
+    if path.exists() and time.time() - path.stat().st_mtime > 6 * 3600:
+        path.unlink()  # left behind by a crash or power cut
     try:
-        os.close(os.open(f, os.O_CREAT | os.O_EXCL))
-        return f
+        os.close(os.open(path, os.O_CREAT | os.O_EXCL))
+        return path
     except FileExistsError:
         return None
 
 
-def main(argv=None, prog="hunter"):
+def _set_up_log(home: Path) -> None:
+    handlers: list[logging.Handler] = [
+        logging.handlers.RotatingFileHandler(
+            home / "hunter.log", maxBytes=2_000_000, backupCount=2, encoding="utf-8"
+        )
+    ]
+    if sys.stderr:  # pythonw has none
+        handlers.append(logging.StreamHandler())
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", handlers=handlers)
+
+
+def main(argv: list[str] | None = None, prog: str = "hunter") -> int:
     p = argparse.ArgumentParser(
         prog=prog,
         description=(
@@ -38,111 +63,104 @@ def main(argv=None, prog="hunter"):
         "--home", default=os.environ.get("HUNTER_HOME", str(Path.home() / "transient-hunter-data"))
     )
     p.add_argument("cmd", choices=["init", "doctor", "run", "open", "test-push"])
-    a = p.parse_args(argv)
-    if a.cmd in ("doctor", "run", "test-push"):
+    args = p.parse_args(argv)
+    if args.cmd in ("doctor", "run", "test-push"):
         problem = missing_dependency()
         if problem:
             print(f"ERROR: {problem}", file=sys.stderr)
             return 2
-    home = Path(a.home)
-    f = config.init(home)
+    home = Path(args.home)
+    settings = config.init(home)
     cfg = config.load(home)
-    h = [
-        logging.handlers.RotatingFileHandler(
-            home / "hunter.log", maxBytes=2_000_000, backupCount=2, encoding="utf-8"
-        )
-    ]
-    if sys.stderr:  # pythonw has none
-        h.append(logging.StreamHandler())
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", handlers=h)
-    if a.cmd == "init":
+    _set_up_log(home)
+    if args.cmd == "init":
         print(
-            f"Settings: {f}\nPhone alerts: subscribe to this topic in the ntfy app: "
+            f"Settings: {settings}\nPhone alerts: subscribe to this topic in the ntfy app: "
             f"{cfg['alert']['ntfy_topic']}"
         )
-    elif a.cmd == "open":
+    elif args.cmd == "open":
         webbrowser.open((home / "dashboard.html").as_uri())
-    elif a.cmd == "test-push":
+    elif args.cmd == "test-push":
         from .cycle import push
 
-        print(
-            "sent"
-            if push(cfg, "Transient Hunter", "Test alert. Notifications work.")
-            else "failed, see hunter.log"
-        )
-    elif a.cmd == "doctor":
+        sent = push(cfg, "Transient Hunter", "Test alert. Notifications work.")
+        print("sent" if sent else "failed, see hunter.log")
+    elif args.cmd == "doctor":
         return doctor(home, cfg)
     else:
-        L = lock(home)
-        if not L:
-            log.info("another cycle is still running")
-            return 0
-        try:
-            from . import archive, cycle
-
-            cycle.run(Store(home), cfg, archive.Mast())
-        except Exception:
-            log.exception("cycle failed")
-            return 1
-        finally:
-            L.unlink(missing_ok=True)
+        return run(home, cfg)
     return 0
 
 
-def doctor(home, cfg):
+def run(home: Path, cfg: dict) -> int:
+    """One cycle, unless another one is still running."""
+    held = lock(home)
+    if not held:
+        log.info("another cycle is still running")
+        return 0
+    try:
+        from . import archive, cycle
+
+        cycle.run(Store(home), cfg, archive.Mast())
+    except Exception:
+        log.exception("cycle failed")
+        return 1
+    finally:
+        held.unlink(missing_ok=True)
+    return 0
+
+
+def doctor(home: Path, cfg: dict) -> int:
     """Check each live service once, with real requests."""
     from . import archive, catalog, known
 
-    bad = 0
-
-    def step(name, fn):
-        nonlocal bad
-        try:
-            print(f"OK    {name}: {fn()}")
-        except Exception as e:
-            bad += 1
-            print(f"FAIL  {name}: {type(e).__name__}: {e}")
-
-    rows = []
+    exposures = []
 
     def search():
-        rows.extend(archive.Mast().exposures((cfg["search"]["programs"] or [1049])[:1]))
-        if not rows:
+        exposures.extend(archive.Mast().exposures((cfg["search"]["programs"] or [1049])[:1]))
+        if not exposures:
             raise RuntimeError("no imaging exposures found")
-        return f"{len(rows)} detector exposures"
+        return f"{len(exposures)} detector exposures"
 
-    def cat():
-        m, tmp = archive.Mast(), home / "doctor.parquet"
+    def catalogue():
+        mast, raw = archive.Mast(), home / "doctor.parquet"
         try:
-            for r in rows[:5]:
-                if m.fetch(r["name"], tmp):
-                    return f"{catalog.slim(tmp, home / 'doctor.npz')[0]} sources in {r['name']}"
+            for exposure in exposures[:5]:
+                if mast.fetch(exposure["name"], raw):
+                    return f"{catalog.slim(raw, home / 'doctor.npz')[0]} sources in {exposure['name']}"
             raise RuntimeError("none of 5 exposures has a source catalogue")
         finally:
-            tmp.unlink(missing_ok=True)
+            raw.unlink(missing_ok=True)
             (home / "doctor.npz").unlink(missing_ok=True)
 
     def tns():
         if not cfg["tns"]["user_id"]:
             raise RuntimeError("set tns.user_id and tns.user_name in config.toml")
         known.tns_refresh(home, cfg["tns"])
-        s = known.tns_match(home, 150.162047, 2.117035)[0]
-        if "2026anlz" not in s:
-            raise RuntimeError(f"expected AT 2026anlz at the T1-02 position, got: {s}")
-        return s
+        note = known.tns_match(home, 150.162047, 2.117035)[0]
+        if "2026anlz" not in note:
+            raise RuntimeError(f"expected AT 2026anlz at the T1-02 position, got: {note}")
+        return note
 
-    step("MAST search", search)
-    step("MAST catalogue", cat)
-    step("TNS, tested on T1-02", tns)
+    def stars():
+        notes = known.stars(150.162047, 2.117035)[0]
+        if any("not checked" in note for note in notes.values()):
+            raise RuntimeError(str(notes))
+        return notes
 
-    def star():
-        n = known.stars(150.162047, 2.117035)[0]
-        if any("not checked" in v for v in n.values()):
-            raise RuntimeError(str(n))
-        return n
-
-    step("SIMBAD and Gaia", star)
-    return 1 if bad else 0
+    failed = 0
+    for name, check in (
+        ("MAST search", search),
+        ("MAST catalogue", catalogue),
+        ("TNS, tested on T1-02", tns),
+        ("SIMBAD and Gaia", stars),
+    ):
+        try:
+            print(f"OK    {name}: {check()}")
+        except Exception as e:
+            failed += 1
+            print(f"FAIL  {name}: {type(e).__name__}: {e}")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

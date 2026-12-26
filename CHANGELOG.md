@@ -8,6 +8,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - Achird Transient Hunter also sends the alert "Transient Hunter is down" when
   three cycles in a row fail because the dashboard cannot be written. Before,
   only failures in the search counted.
+- When more than eight exposures of about the same date overlap, Achird Transient
+  Hunter compares the eight closest ones. Far from the equator and near right
+  ascension 0 it did not take the closest. Candidates there can differ from
+  those of earlier versions.
 
 ## [0.1.2] — 2026-12-26
 

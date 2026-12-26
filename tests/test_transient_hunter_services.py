@@ -530,3 +530,25 @@ def test_a_failed_search_is_shown_on_the_dashboard_and_counted_once(cycles):
     # The first error is the one to report when the dashboard fails too
     assert cycles(search=error, dashboard=KeyError("F184")) is error
     assert "MAST" in cycles.store.get("last_error") and cycles.store.get("fails") == 4
+
+
+# ---------------------------------------------------------------- choice of exposures
+
+
+@pytest.mark.parametrize(
+    "ra, dec", [(150.0, 2.0), (150.0, 70.0), (150.0, -70.0), (0.001, 2.0), (359.999, 2.0)]
+)
+def test_the_closest_exposures_are_used_anywhere_on_the_sky(ra, dec):
+    """Degrees of right ascension get narrower towards the poles, and start again at 0."""
+    cycle, catalog = (importlib.import_module(f"achird.transient_hunter.{m}") for m in ("cycle", "catalog"))
+    anchor = dict(name="anchor", filter="F062", ra=ra, dec=dec, radius=0.09, mjd=61000.0)
+    rows = []
+    for epoch in (0, 10):
+        for i in range(24):  # from 10 to 240 arcsec away, in all directions
+            x, y = 10 * (i + 1) * np.cos(2.4 * i), 10 * (i + 1) * np.sin(2.4 * i)
+            r, d = (float(v) for v in catalog.unproject(x, y, ra, dec))
+            rows.append({**anchor, "name": f"{epoch}-{i:02d}", "ra": r, "dec": d, "mjd": 61000.0 + epoch})
+    rows = rows[::-1]
+    assert cycle._overlapping([*rows, anchor], anchor) == rows
+    kept = cycle._closest_per_epoch(rows, anchor, 0.5)
+    assert [r["name"] for r in kept] == [f"{epoch}-{i:02d}" for epoch in (0, 10) for i in range(8)]

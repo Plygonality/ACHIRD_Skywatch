@@ -35,7 +35,8 @@ flowchart LR
 | `achird.spectroscopy` | continuum, line detection, fitting and identification, moment maps of cubes |
 | `achird.candidates` | SQLite catalogue of candidates with stable IDs, an enforced workflow, evidence and classification guards; nothing is deleted |
 | `achird.reporting` | figures, reports and dossiers per candidate in Markdown, HTML and PDF |
-| `achird.cli`, `achird.workflows` | command line, end-to-end workflows and the demo |
+| `achird.cli` | the command line: one module per group of commands in `achird --help` |
+| `achird.workflows` | end-to-end workflows and the demo |
 | `achird.tools` | the sub tools: which there are, and how `achird` starts them |
 | `achird.transient_hunter` | [Achird Transient Hunter](../src/achird/transient_hunter/README.md) (`achird hunter`): unattended search of new Roman catalogues, with checks against known objects, a dashboard and phone alerts |
 | `achird_radio`, in `toolbox/` | [Achird Radio](../toolbox/README.md) (`achird radio`): calibration, imaging, line cubes, polarisation, variables, transients and bursts in radio data, matched with other wavelengths. A package of its own, because part of it is C++ |
@@ -195,8 +196,24 @@ flowchart LR
 To add a sub tool: write `main(argv, prog)`, put it in `achird.tools.TOOLS`, and
 use `CandidateStore.add()` for what it selects.
 
+### Inside Achird Transient Hunter
+
+`cycle.run` does one cycle, and the other modules of `achird.transient_hunter` each do one part of it:
+
+| Module | Part |
+|---|---|
+| `cli` | the commands `init`, `run`, `doctor`, `open` and `test-push` |
+| `config`, `store` | `config.toml`; its working database |
+| `archive`, `catalog` | finds and downloads catalogues on MAST; reads them and keeps a small copy |
+| `detect` | ties the catalogues of a field to the newest one, and picks the sources that changed |
+| `known`, `images` | checks with TNS, SIMBAD and Gaia; measures the best candidates in the images of both dates |
+| `report` | the dashboard and the drafts of TNS reports |
+| `cycle` | the order of these steps, alerts, and copying candidates to the shared database |
+
 ## 11. Extending
 
+* New command: write `cmd_<name>(args)` in the module of `achird.cli` for its purpose, add it in `register()` there, and
+  put its name in `GROUPS` in `achird/cli/__init__.py`. Import heavy packages inside the function, so that `achird --help` stays fast.
 * New catalogue: add a `CatalogSpec` to `crossmatch/catalogs.py` (or `custom_vizier()` at runtime).
 * New archive: add an entry to `acquisition/archives.ARCHIVES`, its host to `downloader.ARCHIVE_HOSTS`.
 * New anomaly detector: extend `anomaly/ensemble.py` (`detectors` tuple) — keep fixed seeds.

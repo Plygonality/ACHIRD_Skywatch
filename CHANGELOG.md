@@ -52,6 +52,38 @@ is lower. Later versions count up from here.
 - A known star stays marked as a star in later cycles.
 - The before and after images compare the two dates that the candidate is about.
 
+### Internal
+A clean-up of the code and the documentation, made after the files of 0.1.1 were
+published, so those files do not have it. Commands, results, databases and
+output files stay the same.
+
+- `achird.cli` is a package with one module per group of commands. The functions
+  `cmd_*` are in those modules, and no longer in `achird.cli` itself.
+- The longest functions of the image pipeline, the candidate checks, the
+  downloader and Achird Radio are split into steps.
+- Achird Transient Hunter has the same style as the rest: type hints, docstrings
+  and full names. Some parameters have new names, such as `settings` for `P` in
+  `detect.field`.
+- `ruff format`, a line length of 110 and a maximum complexity of 15 hold for all
+  code, and CI checks them.
+- The README is shorter, and every topic has one page in `docs/`. The audit and
+  the development report are in `docs/history/`.
+- The project links in both packages and in `CITATION.cff` have the new address.
+- Removed, because nothing used them:
+  - the empty package `achird.visualization`;
+  - `acquisition.archives.resolve_datalink`, `adapters.generic_fits.sourced`,
+    `adapters.tess.TESS_PIXEL_ARCSEC`;
+  - `candidates.store.data_kind_of`, `CandidateStore.find_nearby`;
+  - `core.dq.REVIEW_CATEGORIES`, `core.dq.tess_default_bitmask`,
+    `core.provenance.file_record`;
+  - `Beam.area_sr`, `BandInfo.from_observation`,
+    `multiwavelength.compare.region_summary` and `_robust_rms`;
+  - `reporting.analysis_outputs.jsonable_report`, `reporting.reports.to_jsonable`,
+    `spectroscopy.analysis.to_angstrom`;
+  - `cli.logger` and `transient_hunter.images.log`.
+- `cli._print` is now `cli.common.print_json`, and `cli._config` is
+  `cli.common.analysis_settings`.
+
 ## [0.2.0, second edition] — 2026-12-25
 
 Released together with Achird Radio 0.1.0, whose changes are in

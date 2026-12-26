@@ -11,6 +11,7 @@ are reviewed for correctness **and** scientific integrity.
 python -m pip install -e ".[dev,archives,transient-hunter]"
 python -m pytest
 ruff check src tests
+ruff format src tests         # CI runs it with --check
 ```
 
 Achird Radio in `toolbox/` is a second package with its own tests. It has the same version number as ACHIRD:
@@ -20,6 +21,7 @@ python -m pip install -e . -e "./toolbox[all,dev]"
 cd toolbox
 python -m pytest -n auto
 ruff check src tests docs benchmarks
+ruff format src tests docs benchmarks
 python docs/generate.py     # after changing a public function or an archive
 ```
 
@@ -39,13 +41,17 @@ The rules below hold for both packages.
 5. **Wording.** No "discovery", "new object" or "confirmed" unless the
    candidate workflow's guards allow it. An anomaly rank is not a probability.
 6. **Adding an observatory**: follow `docs/adding_an_observatory.md`.
-7. **Style**: `ruff check` clean; type hints on public functions; docstrings
-   that state units, assumptions and limitations.
+7. **Style**: `ruff check` and `ruff format` clean; type hints on public
+   functions; docstrings that state units, assumptions and limitations. Lines
+   have at most 110 characters. No function has a complexity over 15 (rule
+   `C901`): split it into steps instead. No file is exempt as a whole.
+8. **Comments** say why, not what.
 
 ## Commit messages
 
 Short imperative summary line, then what and why. Mention AI assistance if
-code was generated with an AI tool.
+code was generated with an AI tool. Put a change that only reformats code in a
+commit of its own, and add that commit to `.git-blame-ignore-revs`.
 
 ## Releasing
 

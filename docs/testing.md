@@ -8,6 +8,7 @@ python -m pytest -q -m "not slow"   # skip the full demo
 python -m pytest -q -m roman        # needs the [roman] extra
 python -m pytest --cov=achird       # coverage
 ruff check src tests examples
+ruff format --check src tests
 ```
 
 | Test file | Covers |

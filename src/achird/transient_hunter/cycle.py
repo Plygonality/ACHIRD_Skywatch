@@ -30,7 +30,8 @@ def run(store: Store, cfg: dict, mast) -> list[tuple]:
             log.exception("the candidates could not be copied to the shared database")
         store.set("last_ok", time.time())
         store.set("last_error", None)
-        store.set("fails", 0)
+        report.build(store, cfg, store.home)
+        store.set("fails", 0)  # only now: a dashboard that is not updated is also a failed cycle
         log.info("cycle done: %d catalogues read, %d candidates to look at", n, len(fresh))
         return fresh
     except Exception as e:
@@ -39,9 +40,11 @@ def run(store: Store, cfg: dict, mast) -> list[tuple]:
         store.set("last_error", f"{type(e).__name__}: {e}")
         if fails == 3:  # silence must never look like an empty sky
             push(cfg, "Transient Hunter is down", "Three cycles in a row failed. Check hunter.log.")
+        try:
+            report.build(store, cfg, store.home)  # shows what went wrong
+        except Exception:
+            log.exception("the dashboard could not be updated")
         raise
-    finally:
-        report.build(store, cfg, store.home)
 
 
 def push(cfg: dict, title: str, body: str) -> bool:

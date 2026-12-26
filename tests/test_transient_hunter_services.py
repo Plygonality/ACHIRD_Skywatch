@@ -476,3 +476,57 @@ def test_the_dashboard_shows_a_candidate_in_every_filter(tmp_path, n):
     legend = re.findall(r'<circle cx="582" cy="\d+" r="4" fill="(#\w+)"/><text [^>]*>(\w+)</text>', page)
     assert [name for _, name in legend] == sorted(filters)
     assert len({colour for colour, _ in legend}) == min(n, 8)
+
+
+@pytest.fixture
+def cycles(tmp_path, monkeypatch):
+    """Run cycles in which the search or the dashboard fails on request, and collect the alerts."""
+    cycle, report = (importlib.import_module(f"achird.transient_hunter.{m}") for m in ("cycle", "report"))
+    store = importlib.import_module("achird.transient_hunter.store").Store(tmp_path)
+    cfg, build, alerts = config.load(config.init(tmp_path)), report.build, []
+    monkeypatch.setattr(cycle, "push", lambda cfg, title, body: alerts.append(title))
+    monkeypatch.setattr(cycle.known, "tns_refresh", lambda *args: None)
+    for name, result in (("analyse", set()), ("vet", []), ("share", None)):
+        monkeypatch.setattr(cycle, name, lambda *args, result=result: result)
+
+    def run(search=None, dashboard=None):
+        def fail(error, otherwise):
+            if error:
+                raise error
+            return otherwise()
+
+        monkeypatch.setattr(cycle, "sync", lambda *args: fail(search, lambda: 0))
+        monkeypatch.setattr(report, "build", lambda *args: fail(dashboard, lambda: build(*args)))
+        try:
+            cycle.run(store, cfg, None)
+        except Exception as e:
+            return e
+        return None
+
+    run.store, run.alerts, run.page = store, alerts, tmp_path / "dashboard.html"
+    return run
+
+
+def test_a_dashboard_that_keeps_failing_gives_one_alert(cycles):
+    error = KeyError("F184")
+    for fails, alerts in ((1, 0), (2, 0), (3, 1), (4, 1)):
+        assert cycles(dashboard=error) is error
+        assert (cycles.store.get("fails"), len(cycles.alerts)) == (fails, alerts)
+    assert cycles.alerts == ["Transient Hunter is down"] and "F184" in cycles.store.get("last_error")
+
+    assert cycles() is None  # one good cycle starts the count again
+    assert cycles.store.get("fails") == 0 and cycles.store.get("last_error") is None
+    assert "Last cycle failed" not in cycles.page.read_text("utf-8")
+    cycles(dashboard=error)
+    assert cycles.store.get("fails") == 1 and len(cycles.alerts) == 1
+
+
+def test_a_failed_search_is_shown_on_the_dashboard_and_counted_once(cycles):
+    error = OSError("MAST is away")
+    for _ in range(3):
+        assert cycles(search=error) is error
+    assert cycles.store.get("fails") == 3 and cycles.alerts == ["Transient Hunter is down"]
+    assert "Last cycle failed: OSError: MAST is away" in cycles.page.read_text("utf-8")
+    # The first error is the one to report when the dashboard fails too
+    assert cycles(search=error, dashboard=KeyError("F184")) is error
+    assert "MAST" in cycles.store.get("last_error") and cycles.store.get("fails") == 4

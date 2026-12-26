@@ -9,7 +9,8 @@ from scipy.spatial import ConvexHull, QhullError, cKDTree
 from .catalog import project, unproject
 
 MATCH, LOOSE = 0.15, 0.40  # arcsec
-WIDE = 1.2  # arcsec. In Roman's catalogues, pieces of diffraction spikes are 1.4 to 2 wide and point sources 0.3 to 0.6
+# In Roman's catalogues, pieces of diffraction spikes are 1.4 to 2 arcsec wide and point sources 0.3 to 0.6
+WIDE = 1.2  # arcsec
 
 
 def mag(f):
@@ -148,12 +149,12 @@ def field(anchor, others, ra0, dec0, load, P):
         hi = max(D, key=lambda e: mean[i, e])
         if mean[i, hi] / err[i, hi] < P["min_snr"]:
             continue
-        # Roman's catalogues miss about 1 in 100 bright sources, mostly where the diffraction spike of a star crosses them.
-        # A source that is also missed while it is bright did not vanish: there the catalogue is no evidence of absence.
+        # Roman's catalogues miss about 1 in 100 bright sources, mostly where the diffraction spike of a star
+        # crosses them. A source that is also missed while it is bright did not vanish: there the catalogue is
+        # no evidence of absence.
         missed = any(nd[i, e] and nmiss[i, e] and mean[i, e] > 2 * elim[e] for e in range(ne))
-        wide = (
-            np.median(FWHM[i, det[i]]) > WIDE
-        )  # something new that wide is a piece of a spike, not a point source
+        # something new that wide is a piece of a spike, not a point source
+        wide = np.median(FWHM[i, det[i]]) > WIDE
         gone = (
             []
             if missed or wide
@@ -241,7 +242,9 @@ def field(anchor, others, ra0, dec0, load, P):
 
 
 def score(c, n_filters=1):
-    """Order of looking, not a probability. Two thirds of all sources in Roman's catalogues are called extended, so that flag costs nothing."""
+    """Order of looking, not a probability. Two thirds of all sources in Roman's catalogues are called
+    extended, so that flag costs nothing.
+    """
     s = 1 + min(c["delta_mag"], 3) + min(np.log10(max(c["sigma"], 1)), 2)
     s += 1 if c["host_arcsec"] is not None and c["host_arcsec"] < 4 else 0
     s += 1.5 * (n_filters - 1)

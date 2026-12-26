@@ -1,6 +1,7 @@
 """Static figures for papers and reports.
 
-Magnitudes use one hue from light to dark; signed quantities use blue and red around a neutral grey; series use a fixed colour order that was checked for colour-blind readers. Every figure made from synthetic data
+Magnitudes use one hue from light to dark; signed quantities use blue and red around a neutral grey; series
+use a fixed colour order that was checked for colour-blind readers. Every figure made from synthetic data
 carries a label that says so.
 """
 
@@ -61,16 +62,16 @@ _RC = {
 
 def style() -> AbstractContextManager:
     """Settings for all figures of the toolbox, for use in a ``with`` block."""
-    # Load the plotting backend first. The notebook backend switches interactive display on while it loads; inside the block, that would be undone at the end and only the first figure would be shown.
+    # Load the plotting backend first. The notebook backend switches interactive display on while it loads;
+    # inside the block, that would be undone at the end and only the first figure would be shown.
     plt.draw_if_interactive()
     return mpl.rc_context(_RC)
 
 
 def _synthetic(fig: Figure, flag: bool) -> None:
     if flag:
-        fig.supxlabel(
-            "SYNTHETIC DATA, not an observation", x=0.99, ha="right", fontsize=7, color=MUTED
-        )  # a supxlabel gets its own space in the layout
+        # a supxlabel gets its own space in the layout
+        fig.supxlabel("SYNTHETIC DATA, not an observation", x=0.99, ha="right", fontsize=7, color=MUTED)
 
 
 def _axes(figsize=(5.2, 3.4), **kw):
@@ -98,10 +99,13 @@ def image(
     label: str | None = None,
     figsize: tuple[float, float] = (5.4, 4.6),
 ) -> Figure:
-    """Image with sky coordinates, beam, colour bar and optional contours from another image (reprojected by matplotlib through its WCS).
+    """Image with sky coordinates, beam, colour bar and optional contours from another image (reprojected by
+    matplotlib through its WCS).
 
-    ``stretch`` is linear, asinh or log. Limits default to −3σ and the 99.9th percentile; pixels beyond them are clipped, and the colour bar shows that with arrows. ``diverging=True`` is meant for signed quantities such as velocity, RM or spectral index.
-    Contour levels default to 3σ·2ⁿ with one negative level at −3σ, dashed. ``markers`` is a table with ra and dec.
+    ``stretch`` is linear, asinh or log. Limits default to −3σ and the 99.9th percentile; pixels beyond them
+    are clipped, and the colour bar shows that with arrows. ``diverging=True`` is meant for signed quantities
+    such as velocity, RM or spectral index. Contour levels default to 3σ·2ⁿ with one negative level at −3σ,
+    dashed. ``markers`` is a table with ra and dec.
     """
     from achird_radio.imaging.mosaic import robust_rms
 
@@ -319,7 +323,9 @@ def light_curves(
     title: str = "",
     synthetic: bool = False,
 ) -> Figure:
-    """Up to four light curves with 1σ errors, one panel each on a shared time axis, because their fluxes usually differ too much for one panel."""
+    """Up to four light curves with 1σ errors, one panel each on a shared time axis, because their fluxes
+    usually differ too much for one panel.
+    """
     if not 1 <= len(curves) <= 4:
         raise InvalidDataError("Plot one to four light curves per figure.")
     with style():
@@ -487,7 +493,9 @@ def completeness(bins, title: str = "", synthetic: bool = False) -> Figure:
 
 
 def pulse(fb, dm: float, time_s: float, window_s: float = 0.2, title: str = "") -> Figure:
-    """Dedispersed pulse: summed profile above the dynamic spectrum, which is averaged to about 64 channels and at most 200 time bins."""
+    """Dedispersed pulse: summed profile above the dynamic spectrum, which is averaged to about 64 channels
+    and at most 200 time bins.
+    """
     from achird_radio.time_domain.singlepulse import dedispersed
 
     d = dedispersed(fb, dm)

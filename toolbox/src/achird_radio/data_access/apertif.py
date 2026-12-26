@@ -2,13 +2,17 @@
 
 Table and column names were read from the live service in December 2026. Facts that matter for the analysis:
 
-* The continuum images are **not** corrected for the primary beam. Download the beam image for the same compound beam and use
-  :func:`achird_radio.imaging.primary_beam.correct_with_beam_image`. ASTRON advises against the old WSRT beam model.
-* Each compound beam has four HI cubes of 1218 channels (2 GB each) that overlap a little in frequency; :func:`hi_cube` finds the right one.
-  ``cube_qual`` is G (good), O (okay) or B (bad).
-* The rows of a table are not all of good quality: check ``valid``. In December 2026, imaging DR2 held one observation, with 5 of 36 images marked valid.
-* The time-domain releases hold 1-bit Stokes I PSRFITS files with 384 channels of 0.8 MHz and 2.048 ms sampling, one per compound beam (CB) and tied-array beam
-  (TAB). Pointings with an FRB can be downloaded directly; the others are on tape and are staged by the ASTRON help desk.
+* The continuum images are **not** corrected for the primary beam. Download the beam image for the same
+  compound beam and use
+  :func:`achird_radio.imaging.primary_beam.correct_with_beam_image`. ASTRON advises against the old WSRT beam
+  model.
+* Each compound beam has four HI cubes of 1218 channels (2 GB each) that overlap a little in frequency;
+  :func:`hi_cube` finds the right one. ``cube_qual`` is G (good), O (okay) or B (bad).
+* The rows of a table are not all of good quality: check ``valid``. In December 2026, imaging DR2 held one
+  observation, with 5 of 36 images marked valid.
+* The time-domain releases hold 1-bit Stokes I PSRFITS files with 384 channels of 0.8 MHz and 2.048 ms
+  sampling, one per compound beam (CB) and tied-array beam (TAB). Pointings with an FRB can be downloaded
+  directly; the others are on tape and are staged by the ASTRON help desk.
 """
 
 from __future__ import annotations
@@ -68,7 +72,9 @@ def products(
     top: int | None = None,
     **kw: Any,
 ) -> Table:
-    """Products by position (centre of the compound beam), observation or compound beam. ``accref`` is the download address; visibilities are staged on request instead."""
+    """Products by position (centre of the compound beam), observation or compound beam. ``accref`` is the
+    download address; visibilities are staged on request instead.
+    """
     schema = _schema(release, RELEASES)
     if kind not in KINDS:
         raise InvalidDataError(f"Unknown product {kind!r}; available: {sorted(KINDS)}.")
@@ -102,20 +108,22 @@ def hi_cube(
 ) -> Row:
     """The HI cube to use for an object at ``velocity_km_s`` (optical convention, cz).
 
-    Takes the pointing whose beam centre is nearest, and from its cubes the one in which the line is farthest from the edges of the band. When a pointing was
-    observed several times, a better quality flag comes first.
+    Takes the pointing whose beam centre is nearest, and from its cubes the one in which the line is farthest
+    from the edges of the band. When a pointing was observed several times, a better quality flag comes first.
     """
     pos = vo.resolve_target(target)
     t = products("hi_cubes", target=pos, radius_deg=radius_deg, release=release, tap=tap, **kw)
     if len(t) == 0:
         raise InvalidDataError(
-            f"Apertif {release.upper()} has no HI cube with a beam centre within {radius_deg:g}° of this position."
+            f"Apertif {release.upper()} has no HI cube with a beam centre within {radius_deg:g}° of "
+            "this position."
         )
     nu = U.HI_REST_HZ / (1 + velocity_km_s * 1e3 / U.C) / 1e6
     margin = np.minimum(nu - np.asarray(t["freqmin"], float), np.asarray(t["freqmax"], float) - nu)
     if not np.any(margin > 0):
         raise InvalidDataError(
-            f"No cube covers {nu:.2f} MHz ({velocity_km_s:g} km/s). The band is {np.min(t['freqmin']):g} to {np.max(t['freqmax']):g} MHz."
+            f"No cube covers {nu:.2f} MHz ({velocity_km_s:g} km/s). The band is "
+            f"{np.min(t['freqmin']):g} to {np.max(t['freqmax']):g} MHz."
         )
     t, margin = t[margin > 0], margin[margin > 0]
     sep = (
@@ -133,7 +141,8 @@ def calibrators_for(obsid: str, beam: int, release: str = "dr1", tap: TapClient 
     s = _schema(release, RELEASES)
     q = (
         f"SELECT cal.* FROM {s}.continuum_images AS img JOIN {s}.flux_cal_visibilities AS cal "
-        f"ON img.obsid = cal.used_for AND img.beam_number = cal.beam WHERE img.obsid = {adql_string(str(obsid))} AND img.beam_number = {_beam(beam)}"
+        "ON img.obsid = cal.used_for AND img.beam_number = cal.beam WHERE img.obsid = "
+        f"{adql_string(str(obsid))} AND img.beam_number = {_beam(beam)}"
     )
     return (tap or astron_vo.client()).query(q)
 
@@ -148,10 +157,11 @@ def frb_files(
     maxrec: int = 50000,
     **kw: Any,
 ) -> Table:
-    """Filterbank files of the pointings in which Apertif detected an FRB, for example ``frb_files("20190709A")``.
+    """Filterbank files of the pointings in which Apertif detected an FRB, for example
+    ``frb_files("20190709A")``.
 
-    One pointing has 40 compound beams with 12 tied-array beams each. The table does not say which beam holds the burst; the release papers do.
-    ``filesize`` is in kB. ``frb`` in the result is the plain name.
+    One pointing has 40 compound beams with 12 tied-array beams each. The table does not say which beam holds
+    the burst; the release papers do. ``filesize`` is in kB. ``frb`` in the result is the plain name.
     """
     where = []
     if frb is not None:
@@ -172,11 +182,14 @@ def frb_files(
 
 
 def download(table: Table, dest: str | Path, **kw: Any) -> BulkResult:
-    """Download the files of a table made by :func:`products` or :func:`frb_files`. Visibilities have no download address: they are on tape, and the ASTRON help desk stages them."""
+    """Download the files of a table made by :func:`products` or :func:`frb_files`. Visibilities have no
+    download address: they are on tape, and the ASTRON help desk stages them.
+    """
     urls = [str(x) for x in table["accref"]] if "accref" in table.colnames else []
     direct = [u for u in urls if u.startswith("https://")]
     if not direct or len(direct) < len(urls):
         raise InvalidDataError(
-            f"{len(table) - len(direct)} of {len(table)} rows have no download address. Visibilities are on tape: ask the ASTRON help desk to stage them."
+            f"{len(table) - len(direct)} of {len(table)} rows have no download address. Visibilities "
+            "are on tape: ask the ASTRON help desk to stage them."
         )
     return fetch_all(direct, dest, archive="apertif", **kw)

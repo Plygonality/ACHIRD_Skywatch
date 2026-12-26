@@ -2,19 +2,22 @@
 
 The steps, in the order they are needed::
 
-    surls  = lta.read_surls("surls.txt")                       # exported from https://lta.lofar.eu, or lta.search_correlated(...)
+    # surls.txt was exported from https://lta.lofar.eu; lta.search_correlated(...) also gives a list
+    surls  = lta.read_surls("surls.txt")
     stager = lta.StageIT()                                     # token from the environment or ~/.stagingrc
     req    = stager.stage(surls)                               # tape to disk; takes minutes to days
     stager.wait(req)
     lta.download_staged("webdav.txt", "macaroon.txt", "raw/")  # both files come with the "data ready" message
     stager.release(surls)                                      # frees the disk pool for others
 
-**Access.** Staging and downloading always need an LTA account with user privileges, also for public data. Proprietary data also need membership
-of the project. Nothing here gets around that: a refused request is reported as an :class:`AuthenticationRequired` error.
+**Access.** Staging and downloading always need an LTA account with user privileges, also for public data.
+Proprietary data also need membership of the project. Nothing here gets around that: a refused request is
+reported as an :class:`AuthenticationRequired` error.
 
-**Verified against.** ASTRON documents the request endpoint, the token header, the ``surls`` and ``request_type`` fields, the ``id`` in the reply, the list of
-request states and the macaroon downloads. The address for reading the state of a request follows the usual REST form and is not documented in the
-pages that could be read. It has not been used against the live service.
+**Verified against.** ASTRON documents the request endpoint, the token header, the ``surls`` and
+``request_type`` fields, the ``id`` in the reply, the list of request states and the macaroon downloads. The
+address for reading the state of a request follows the usual REST form and is not documented in the pages that
+could be read. It has not been used against the live service.
 """
 
 from __future__ import annotations
@@ -42,7 +45,9 @@ SITES = {
 STATES_BUSY = ("new", "on hold", "scheduled", "in progress")
 STATES_END = ("success", "partial success", "failed", "aborted")
 _LOFAR = re.compile(
-    r"(?P<project>[A-Za-z0-9_]+)/(?P<sasid>\d+)/(?P<file>L(?P<obs>\d+)(?:_SAP(?P<sap>\d+))?(?:_(?:SB|B)(?P<sb>\d+))?[^/]*?)(?:_(?P<hash>[0-9a-f]{8}))?\.tar$"
+    r"(?P<project>[A-Za-z0-9_]+)/(?P<sasid>\d+)/"
+    r"(?P<file>L(?P<obs>\d+)(?:_SAP(?P<sap>\d+))?(?:_(?:SB|B)(?P<sb>\d+))?[^/]*?)"
+    r"(?:_(?P<hash>[0-9a-f]{8}))?\.tar$"
 )
 
 
@@ -77,7 +82,9 @@ def parse_surl(url: str) -> Surl:
 
 
 def read_surls(path: str | Path) -> list[Surl]:
-    """Read a text file with one address per line. Duplicates are dropped, comments and empty lines skipped."""
+    """Read a text file with one address per line. Duplicates are dropped, comments and empty lines
+    skipped.
+    """
     lines = [x.strip() for x in Path(path).read_text(encoding="utf-8-sig").splitlines()]
     return [parse_surl(x) for x in dict.fromkeys(x for x in lines if x and not x.startswith("#"))]
 
@@ -92,7 +99,8 @@ def _token(explicit: str | None = None) -> str:
             if k.strip() == "api_token" and v.strip():
                 return v.strip()
     raise AuthenticationRequired(
-        "StageIT needs an API token. Log in at https://sdc.astron.nl/stageit, request a token on your profile page, and set "
+        "StageIT needs an API token. Log in at https://sdc.astron.nl/stageit, request a token on your "
+        "profile page, and set "
         "STAGEIT_API_TOKEN or put api_token=... in ~/.stagingrc."
     )
 
@@ -123,7 +131,8 @@ class StageIT:
             raise ArchiveError(f"StageIT could not be reached: {type(exc).__name__}") from exc
         if r.status_code in (401, 403) or r.is_redirect:
             raise AuthenticationRequired(
-                f"StageIT refused the request (HTTP {r.status_code}). Check the token, and that the account has LTA user privileges."
+                f"StageIT refused the request (HTTP {r.status_code}). Check the token, and that the "
+                "account has LTA user privileges."
             )
         if r.status_code >= 400:
             raise ArchiveError(f"StageIT answered HTTP {r.status_code}: {r.text[:300]}")
@@ -161,7 +170,9 @@ class StageIT:
         on_update: Callable[[str], None] | None = None,
         sleep: Callable[[float], None] = time.sleep,
     ) -> dict[str, Any]:
-        """Wait until a request has ended. ``partial success`` is returned, not raised: some files are then missing."""
+        """Wait until a request has ended. ``partial success`` is returned, not raised: some files are then
+        missing.
+        """
         t0, last = time.monotonic(), None
         while True:
             d = self.status(request_id)
@@ -188,7 +199,8 @@ def read_macaroon(path: str | Path) -> str:
     tok = m[1] if m else text
     if not tok or re.search(r"\s", tok):
         raise InvalidDataError(
-            f"{path} does not contain a single macaroon. There is one per site; pass the file that belongs to this site."
+            f"{path} does not contain a single macaroon. There is one per site; pass the file that "
+            "belongs to this site."
         )
     return tok
 
@@ -202,9 +214,10 @@ def download_staged(
 ) -> BulkResult:
     """Download staged files with the WebDAV list and macaroon that StageIT provides.
 
-    Macaroons belong to one site and expire after some days. All addresses must therefore be on one host. At most four transfers run at once,
-    as ASTRON asks. The grid sites use certificates that some systems do not trust; install the IGTF certificates and set
-    ``REQUESTS_CA_BUNDLE`` rather than switching verification off.
+    Macaroons belong to one site and expire after some days. All addresses must therefore be on one host. At
+    most four transfers run at once, as ASTRON asks. The grid sites use certificates that some systems do not
+    trust; install the IGTF certificates and set ``REQUESTS_CA_BUNDLE`` rather than switching verification
+    off.
     """
     urls = (
         [str(u) for u in webdav_list]
@@ -218,11 +231,13 @@ def download_staged(
     hosts = {urlparse(u).hostname for u in urls}
     if len(hosts) != 1:
         raise InvalidDataError(
-            f"The list has addresses on {len(hosts)} hosts ({sorted(map(str, hosts))}); download one site at a time, each with its own macaroon."
+            f"The list has addresses on {len(hosts)} hosts ({sorted(map(str, hosts))}); download one "
+            "site at a time, each with its own macaroon."
         )
     if any(k in urlparse(u).query.lower() for u in urls for k in ("authz", "macaroon")):
         raise InvalidDataError(
-            "These addresses contain the macaroon itself. Use the plain list, so that the token does not end up in logs."
+            "These addresses contain the macaroon itself. Use the plain list, so that the token does "
+            "not end up in logs."
         )
     return fetch_all(
         [Item(u) for u in urls],
@@ -243,8 +258,9 @@ def search_correlated(
 ) -> Table:
     """Search the LTA catalogue for correlated data with ASTRON's ``awlofar`` client.
 
-    ``awlofar`` is installed from ASTRON's instructions (it is not on PyPI) and reads its account from ``~/.awe/Environment.cfg``. Without it, search at
-    https://lta.lofar.eu and use :func:`read_surls` on the exported list. ``project=None`` searches all public data.
+    ``awlofar`` is installed from ASTRON's instructions (it is not on PyPI) and reads its account from
+    ``~/.awe/Environment.cfg``. Without it, search at https://lta.lofar.eu and use :func:`read_surls` on the
+    exported list. ``project=None`` searches all public data.
     """
     ctx = need(
         "awlofar.database.Context", purpose="LTA catalogue searches (see the ASTRON LTA documentation)"

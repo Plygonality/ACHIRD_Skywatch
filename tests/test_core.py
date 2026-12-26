@@ -84,7 +84,9 @@ def test_config_file_rejects_unknown_and_secret_keys(tmp_path):
 
 
 def test_old_name_of_the_software_still_works(tmp_path, monkeypatch):
-    """The command and the cache setting from before the software was renamed. For the candidate database, see test_candidates.py."""
+    """The command and the cache setting from before the software was renamed. For the candidate database,
+    see test_candidates.py.
+    """
     from importlib.metadata import distribution
 
     from achird.candidates.classification import is_human

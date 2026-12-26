@@ -67,7 +67,9 @@ def pv_slice(
     rest_hz: float = U.HI_REST_HZ,
     step_arcsec: float | None = None,
 ) -> PVSlice:
-    """Slice along a path of two or more positions, averaged over ``width_arcsec`` across it. Bilinear interpolation; blank pixels are left out of the average."""
+    """Slice along a path of two or more positions, averaged over ``width_arcsec`` across it. Bilinear
+    interpolation; blank pixels are left out of the average.
+    """
     from scipy.ndimage import map_coordinates
 
     c = _cube(cube)

@@ -132,7 +132,8 @@ def check_classification(cand: dict, cls: C, actor: str, evidence_ids: list[int]
             fail(f"status must be PUBLICATION_READY (is {status}).")
         if not {"independent_review", "external_reference"} <= kinds:
             fail(
-                "needs cited independent_review AND external_reference evidence (e.g. a refereed paper or community report)."
+                "needs cited independent_review AND external_reference evidence (e.g. a refereed paper "
+                "or community report)."
             )
         return
 

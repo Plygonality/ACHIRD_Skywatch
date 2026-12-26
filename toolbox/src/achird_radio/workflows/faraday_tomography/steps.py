@@ -57,7 +57,9 @@ def acquire(cfg: dict[str, Any], out: str | Path) -> None:
 
 
 def simulate(dest: Path, seed: int) -> dict[str, Any]:
-    """Sixteen compact sources, 120 to 168 MHz in 240 channels. Seven are polarised by a few per cent. Q and U contain 0.8 % and -0.5 % of Stokes I as leakage."""
+    """Sixteen compact sources, 120 to 168 MHz in 240 channels. Seven are polarised by a few per cent. Q
+    and U contain 0.8 % and -0.5 % of Stokes I as leakage.
+    """
     r = np.random.default_rng(seed)
     f = 120e6 + 2e5 * np.arange(240)
     b, n = Beam(20.0, 20.0, 0.0), 112
@@ -198,7 +200,9 @@ def synthesis(cfg: dict[str, Any], corrected: str | Path, out: str | Path) -> No
 
 
 def _stokes_i(paths: dict[str, Any], t: Table, freq: np.ndarray) -> np.ndarray:
-    """Smooth Stokes I spectrum of every source: a curved power law through the Stokes I cube, or S ~ nu^-0.7 when there is only an image."""
+    """Smooth Stokes I spectrum of every source: a curved power law through the Stokes I cube, or S ~
+    nu^-0.7 when there is only an image.
+    """
     x = np.log(freq / freq.mean())
     flux = np.asarray(t["peak_flux"], float)
     if paths["i_image"]:
@@ -219,7 +223,9 @@ def _stokes_i(paths: dict[str, Any], t: Table, freq: np.ndarray) -> np.ndarray:
 
 
 def catalogue(cfg: dict[str, Any], synth: str | Path, corrected: str | Path, out: str | Path) -> None:
-    """Polarisation of every catalogued source: the strongest peak of its cleaned Faraday spectrum outside the leakage window, and a QU fit."""
+    """Polarisation of every catalogued source: the strongest peak of its cleaned Faraday spectrum outside
+    the leakage window, and a QU fit.
+    """
     out, p = Path(out), cfg["polarisation"]
     syn = cfg["mode"] == "synthetic"
     paths = read_json(Path(corrected).parent / "input.json")
@@ -229,9 +235,8 @@ def catalogue(cfg: dict[str, Any], synth: str | Path, corrected: str | Path, out
         sq, su = channel_rms(q), channel_rms(uu)
         w = np.where((sq > 0) & (su > 0), 2 / (sq**2 + su**2), 0)
         s = rmsynth.setup(q.freq, w)
-        phi = rmsynth.phi_axis(
-            s, p["phi_max"], 15
-        )  # RM-CLEAN puts components on this grid, so a coarse one limits the accuracy of bright sources
+        # RM-CLEAN puts components on this grid, so a coarse one limits the accuracy of bright sources
+        phi = rmsynth.phi_axis(s, p["phi_max"], 15)
         noise = rmsynth.fdf_noise(np.sqrt((sq**2 + su**2) / 2), w)
         vq, vu = _at(q, t), _at(uu, t)
         fdf = rmsynth.synthesize(np.nan_to_num(vq).T, np.nan_to_num(vu).T, s, phi)
@@ -259,9 +264,8 @@ def catalogue(cfg: dict[str, Any], synth: str | Path, corrected: str | Path, out
                 "qu_model": "",
             }
             if p["qu_fit"]:
-                ref = stokes_i[k] / np.mean(
-                    stokes_i[k]
-                )  # without this the spectral index would look like a second component
+                # without this the spectral index would look like a second component
+                ref = stokes_i[k] / np.mean(stokes_i[k])
                 best = qufit.fit(vq[k] / ref, vu[k] / ref, np.sqrt((sq**2 + su**2) / 2) / ref, q.freq)[0]
                 row.update(
                     qu_components=int(best.n),
@@ -306,11 +310,15 @@ def catalogue(cfg: dict[str, Any], synth: str | Path, corrected: str | Path, out
             data_kind="SYNTHETIC" if syn else "OBSERVATION",
             rmsf_fwhm=s.fwhm,
             leakage_exclude_rad_m2=p["leakage_exclude_rad_m2"],
-            ionosphere="Not corrected here; the RMs contain the ionospheric rotation unless the cubes were corrected.",
+            ionosphere=(
+                "Not corrected here; the RMs contain the ionospheric rotation unless the cubes were "
+                "corrected."
+            ),
         )
         cat.write(out.parent / "polarised.ecsv", overwrite=True)
         rec.metric(n_sources=len(t), n_polarised=len(cat), fdf_noise_jy=float(noise), rmsf_fwhm=s.fwhm)
-        # The same search at empty positions: the catalogue uses one noise value for the whole field, and this measures whether that holds
+        # The same search at empty positions: the catalogue uses one noise value for the whole field, and this
+        # measures whether that holds
         ex, ey = empty_positions(q, t, 600, cfg["seed"])
         rec.metric(empty_positions=len(ex))
         if len(ex) >= 100:
@@ -373,7 +381,10 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
     if "leakage_q" in lk:
         r.add(
             "Leakage",
-            f"{100 * lk['leakage_q']:+.2f} % in Q, {100 * lk['leakage_u']:+.2f} % in U (± {100 * lk['leakage_error']:.2f} %, from {lk['n_sources']} sources)",
+            (
+                f"{100 * lk['leakage_q']:+.2f} % in Q, {100 * lk['leakage_u']:+.2f} % in U (± "
+                f"{100 * lk['leakage_error']:.2f} %, from {lk['n_sources']} sources)"
+            ),
             leakage_q=lk["leakage_q"],
             leakage_u=lk["leakage_u"],
         )
@@ -398,7 +409,10 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
             c["rm_pull_median"],
             0.1,
             1.5,
-            "Size of the RM difference divided by its error; 0.67 when the errors are right. At a signal-to-noise ratio above about 500 leftover leakage exceeds the noise.",
+            (
+                "Size of the RM difference divided by its error; 0.67 when the errors are right. At a "
+                "signal-to-noise ratio above about 500 leftover leakage exceeds the noise."
+            ),
         )
         r.check("polarised fraction against truth", c["fraction_ratio"], 0.9, 1.1)
         r.check("leakage in Q", lk["leakage_q"], 0.006, 0.010, "True value 0.008.")
@@ -408,14 +422,20 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
             c["empty_noise_ratio"],
             0.85,
             1.15,
-            f"From {c['empty_positions']} positions without a source. The errors of the rotation measures and fractions scale with this noise, so this range keeps them right to 15 %.",
+            (
+                f"From {c['empty_positions']} positions without a source. The errors of the rotation "
+                "measures and fractions scale with this noise, so this range keeps them right to 15 %."
+            ),
         )
         r.check(
             "noise at empty positions, outer third of the field over inner third",
             c["empty_outer_over_inner"],
             0.85,
             1.15,
-            "The same tolerance of 15 %. The catalogue uses one noise value for the whole field. Cut out the centre, or use cubes that are not corrected for the primary beam, when this fails.",
+            (
+                "The same tolerance of 15 %. The catalogue uses one noise value for the whole field. Cut "
+                "out the centre, or use cubes that are not corrected for the primary beam, when this fails."
+            ),
         )
         r.check(
             "false detections expected in the catalogue, over the polarised sources",
@@ -432,8 +452,14 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
     if c["n_polarised"]:
         r.figures.append(("catalogue/faraday.png", "Cleaned Faraday spectra and the detection threshold"))
     r.limits += [
-        "RMs include the ionosphere, usually 0.5 to 3 rad/m² at LOFAR's latitude, unless the cubes were corrected for it.",
-        f"Sources with a true RM within {cfg['polarisation']['leakage_exclude_rad_m2']} rad/m² of zero are not in the catalogue, because leakage ends up there.",
+        (
+            "RMs include the ionosphere, usually 0.5 to 3 rad/m² at LOFAR's latitude, unless the cubes "
+            "were corrected for it."
+        ),
+        (
+            f"Sources with a true RM within {cfg['polarisation']['leakage_exclude_rad_m2']} rad/m² of zero "
+            "are not in the catalogue, because leakage ends up there."
+        ),
         "Structure in Faraday depth wider than about 1 rad/m² is invisible to LOFAR HBA.",
     ]
     r.write(work)

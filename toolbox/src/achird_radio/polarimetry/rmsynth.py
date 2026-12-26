@@ -4,8 +4,9 @@ Conventions: ``P = Q + iU = p I exp(2iχ)`` and ``χ(λ²) = χ₀ + φ λ²``. 
 
     ``F(φ) = Σ w P exp(−2iφ(λ² − λ₀²)) / Σ w``
 
-with λ₀² the weighted mean of λ². The angle of ``F`` at a peak is therefore the angle at λ₀², and the intrinsic angle is ``χ₀ = χ(λ₀²) − φ λ₀²``. Position angles run north through east (IAU). LOFAR's own frame uses
-the same sense, but check the sign of U for other telescopes: a flipped U flips the sign of every RM.
+with λ₀² the weighted mean of λ². The angle of ``F`` at a peak is therefore the angle at λ₀², and the
+intrinsic angle is ``χ₀ = χ(λ₀²) − φ λ₀²``. Position angles run north through east (IAU). LOFAR's own frame
+uses the same sense, but check the sign of U for other telescopes: a flipped U flips the sign of every RM.
 """
 
 from __future__ import annotations
@@ -41,12 +42,12 @@ class RMSetup:
     @property
     def describe(self) -> str:
         return (
-            f"resolution {self.fwhm:.3g} rad/m², range ±{self.phi_max:.3g} rad/m², largest scale {self.max_scale:.3g} rad/m²"
-            + (
-                " (smaller than the resolution: Faraday-thick emission is not resolved)"
-                if self.max_scale < self.fwhm
-                else ""
-            )
+            f"resolution {self.fwhm:.3g} rad/m², range ±{self.phi_max:.3g} rad/m², largest scale "
+            f"{self.max_scale:.3g} rad/m²"
+        ) + (
+            " (smaller than the resolution: Faraday-thick emission is not resolved)"
+            if self.max_scale < self.fwhm
+            else ""
         )
 
 
@@ -96,10 +97,12 @@ def rmsf(s: RMSetup, phi: np.ndarray) -> np.ndarray:
 def synthesize(
     q: np.ndarray, u: np.ndarray, s: RMSetup, phi: np.ndarray, backend: str = "numpy"
 ) -> np.ndarray:
-    """Faraday spectra. ``q`` and ``u`` have shape (channel, ...); the result has shape (φ, ...) in the same unit per RMSF beam.
+    """Faraday spectra. ``q`` and ``u`` have shape (channel, ...); the result has shape (φ, ...) in the same
+    unit per RMSF beam.
 
-    Blank channels (NaN) must be blank in every spectrum; set their weight to zero. A spectrum with other blanks becomes NaN, because its spread function would differ from the common one.
-    ``backend="cupy"`` runs the transform on a GPU in the same precision.
+    Blank channels (NaN) must be blank in every spectrum; set their weight to zero. A spectrum with other
+    blanks becomes NaN, because its spread function would differ from the common one. ``backend="cupy"`` runs
+    the transform on a GPU in the same precision.
     """
     if backend not in ("numpy", "cupy"):
         raise InvalidDataError("backend must be numpy or cupy.")
@@ -120,9 +123,8 @@ def synthesize(
 
 @dataclass
 class CleanResult:
-    fdf: (
-        np.ndarray
-    )  # restored spectrum: components convolved with a Gaussian of the RMSF's width, plus residuals
+    # restored spectrum: components convolved with a Gaussian of the RMSF's width, plus residuals
+    fdf: np.ndarray
     components: np.ndarray
     residual: np.ndarray
     iterations: np.ndarray
@@ -136,7 +138,9 @@ def clean(
     gain: float = 0.1,
     max_iter: int = 1000,
 ) -> CleanResult:
-    """RM-CLEAN down to ``threshold`` (absolute, for example 5 times the noise in Q or U divided by the square root of the number of channels)."""
+    """RM-CLEAN down to ``threshold`` (absolute, for example 5 times the noise in Q or U divided by the
+    square root of the number of channels).
+    """
     shape = fdf.shape[1:]
     f = np.moveaxis(np.asarray(fdf, complex).reshape(len(phi), -1), 0, 1)
     t = (
@@ -178,7 +182,9 @@ class PeakMaps:
 
 
 def debias(p: np.ndarray, sigma: np.ndarray | float) -> np.ndarray:
-    """Remove the positive bias of a peak in a Faraday spectrum: ``sqrt(P² − 2.3σ²)`` (George, Stil & Keller 2012). Zero below that. Not reliable under about 8σ."""
+    """Remove the positive bias of a peak in a Faraday spectrum: ``sqrt(P² − 2.3σ²)`` (George, Stil &
+    Keller 2012). Zero below that. Not reliable under about 8σ.
+    """
     return np.sqrt(np.maximum(np.asarray(p) ** 2 - 2.3 * np.asarray(sigma) ** 2, 0))
 
 
@@ -187,8 +193,10 @@ def peaks(
 ) -> PeakMaps:
     """Properties of the strongest peak in each spectrum, with a Gaussian through the three highest samples.
 
-    ``sigma`` is the noise in the real (or imaginary) part of the Faraday spectrum. RM and angles are blanked below ``min_snr``: with many independent Faraday depths searched, a 5σ limit
-    still gives false detections (George et al. 2012). The errors hold for one Faraday-thin component; ionospheric and calibration errors come on top.
+    ``sigma`` is the noise in the real (or imaginary) part of the Faraday spectrum. RM and angles are blanked
+    below ``min_snr``: with many independent Faraday depths searched, a 5σ limit still gives false detections
+    (George et al. 2012). The errors hold for one Faraday-thin component; ionospheric and calibration errors
+    come on top.
     """
     shape = fdf.shape[1:]
     f = fdf.reshape(len(phi), -1)
@@ -196,7 +204,8 @@ def peaks(
     bad = ~np.isfinite(a).all(0)
     k = np.clip(np.argmax(np.where(np.isfinite(a), a, -1), 0), 1, len(phi) - 2)
     i = np.arange(f.shape[1])
-    # A parabola through the logarithm is exact for a Gaussian peak. Through the amplitude itself it would shift the RM by up to 0.5 % of the FWHM, more than the noise at high S/N.
+    # A parabola through the logarithm is exact for a Gaussian peak. Through the amplitude itself it would
+    # shift the RM by up to 0.5 % of the FWHM, more than the noise at high S/N.
     with np.errstate(divide="ignore", invalid="ignore"):
         y0, y1, y2 = np.log(a[k - 1, i]), np.log(a[k, i]), np.log(a[k + 1, i])
         den = y0 - 2 * y1 + y2
@@ -206,7 +215,8 @@ def peaks(
     with np.errstate(invalid="ignore"):
         praw = np.where(np.isfinite(d) & np.isfinite(den), np.exp(y1 - 0.25 * (y0 - y2) * d), a[k, i])
     ang = np.empty(len(i))
-    # The angle changes along the spectrum only through the sidelobe structure, so the phase is interpolated between samples.
+    # The angle changes along the spectrum only through the sidelobe structure, so the phase is interpolated
+    # between samples.
     lo = np.where(d < 0, k - 1, k)
     fr = np.where(d < 0, 1 + d, d)
     z = f[lo, i] * (1 - fr) + f[lo + 1, i] * fr
@@ -216,7 +226,8 @@ def peaks(
         snr = praw / sg
         e_rm = 1 / (2 * s.lam2_std * snr)  # least-squares limit; the common FWHM/2 rule is about 10 % larger
         ang0 = np.degrees(ang - rm * s.lam2_0) % 180
-        # var(χ0) = var(χ) + λ0⁴ var(φ); both follow from the S/N, and they are independent because λ0² is the weighted mean
+        # var(χ0) = var(χ) + λ0⁴ var(φ); both follow from the S/N, and they are independent because λ0² is the
+        # weighted mean
         e_ang = np.degrees(np.hypot(0.5 / snr, s.lam2_0 * e_rm))
     weak = bad | ~(snr >= min_snr)
     out = {
@@ -274,8 +285,9 @@ def synthesize_cubes(
 ) -> dict[str, Path]:
     """RM synthesis of Stokes Q and U cubes, in blocks of rows, with maps of the peak written as FITS files.
 
-    ``weights="variance"`` weights channels by the inverse noise variance, ``"uniform"`` weights them equally. The Q and U cubes must have one common beam
-    (:func:`achird_radio.spectral.cube.to_common_beam`), and the ionospheric Faraday rotation must have been corrected, or it ends up in the RM.
+    ``weights="variance"`` weights channels by the inverse noise variance, ``"uniform"`` weights them equally.
+    The Q and U cubes must have one common beam (:func:`achird_radio.spectral.cube.to_common_beam`), and the
+    ionospheric Faraday rotation must have been corrected, or it ends up in the RM.
     """
     from achird_radio.spectral.cube import channel_rms
 
@@ -289,7 +301,8 @@ def synthesize_cubes(
         raise InvalidDataError("Q and U must be cubes with the same shape and frequencies.")
     if q.beams or u.beams:
         raise InvalidDataError(
-            "The channels have different beams. Convolve the cubes with achird_radio.spectral.cube.to_common_beam first."
+            "The channels have different beams. Convolve the cubes with "
+            "achird_radio.spectral.cube.to_common_beam first."
         )
     sq, su = channel_rms(q), channel_rms(u)
     sc = np.sqrt((sq**2 + su**2) / 2)

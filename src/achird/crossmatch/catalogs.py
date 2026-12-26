@@ -117,7 +117,9 @@ _add(
         id_cols=("AllWISE",),
         mag_cols=("W1mag", "W2mag", "W3mag", "W4mag"),
         citation="Cutri et al. 2013, AllWISE Explanatory Supplement",
-        note="WISE resolution ~6 arcsec: one AllWISE source can correspond to several high-resolution sources.",
+        note=(
+            "WISE resolution ~6 arcsec: one AllWISE source can correspond to several high-resolution sources."
+        ),
     )
 )
 _add(
@@ -248,7 +250,10 @@ _add(
         id_cols=("main_id", "MAIN_ID"),
         mag_cols=(),
         citation="Wenger et al. 2000, A&AS 143, 9",
-        note="Literature compilation: object types are literature classifications, positions are heterogeneous.",
+        note=(
+            "Literature compilation: object types are literature classifications, positions are "
+            "heterogeneous."
+        ),
     )
 )
 

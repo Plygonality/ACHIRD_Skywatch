@@ -3,10 +3,14 @@ from urllib.parse import urlencode
 from astropy.coordinates import Angle
 from astropy.time import Time
 
-CSS = """:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0 auto;max-width:980px;padding:24px 16px;background:#080808;color:#e8e8e8;
-font:15px/1.5 system-ui,sans-serif}h1{font-size:26px;font-weight:600;margin:0}h2{font-size:18px;margin:0}small,.m{font:11px ui-monospace,Consolas,monospace;color:#a0a0a0}
-article{background:#121212;border-radius:18px;padding:18px;margin:18px 0}a{color:#fff}img,svg{width:100%;max-width:640px;height:auto;display:block;margin:12px 0}
-li{margin:2px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b0b0b;padding:12px;border-radius:10px;font-size:12px}.w{border:1px solid #777;border-radius:12px;padding:10px 14px}"""
+CSS = """:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0 auto;max-width:980px;\
+padding:24px 16px;background:#080808;color:#e8e8e8;
+font:15px/1.5 system-ui,sans-serif}h1{font-size:26px;font-weight:600;margin:0}h2{font-size:18px;margin:0}\
+small,.m{font:11px ui-monospace,Consolas,monospace;color:#a0a0a0}
+article{background:#121212;border-radius:18px;padding:18px;margin:18px 0}a{color:#fff}img,svg{width:100%;\
+max-width:640px;height:auto;display:block;margin:12px 0}
+li{margin:2px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b0b0b;padding:12px;\
+border-radius:10px;font-size:12px}.w{border:1px solid #777;border-radius:12px;padding:10px 14px}"""
 
 
 def tns_link(c):
@@ -22,8 +26,14 @@ def draft(cid, bands, cfg, checks):
     L = [
         f"TNS AT REPORT DRAFT for TH-{cid:04d}. Review it, then submit it yourself.",
         "",
-        f"RA            {c['ra']:.6f} deg   {Angle(c['ra'], 'deg').to_string('hourangle', sep=':', precision=3, pad=True)}",
-        f"Dec           {c['dec']:+.6f} deg   {Angle(c['dec'], 'deg').to_string('deg', sep=':', precision=2, pad=True, alwayssign=True)}",
+        (
+            f"RA            {c['ra']:.6f} deg   "
+            f"{Angle(c['ra'], 'deg').to_string('hourangle', sep=':', precision=3, pad=True)}"
+        ),
+        (
+            f"Dec           {c['dec']:+.6f} deg   "
+            f"{Angle(c['dec'], 'deg').to_string('deg', sep=':', precision=2, pad=True, alwayssign=True)}"
+        ),
         "AT type       PSN (check: use AGN or NUC if it sits on a galaxy nucleus)",
         f"Reporter      {cfg['tns']['reporter']}",
         f"Internal name TH-{cid:04d}",
@@ -32,7 +42,8 @@ def draft(cid, bands, cfg, checks):
     ]
     if nd:
         L.append(
-            f"Last non-det. {Time(nd['mjd'], format='mjd').iso} UTC, limit about {nd['limit']} AB (estimated from the catalogue)"
+            f"Last non-det. {Time(nd['mjd'], format='mjd').iso} UTC, limit about {nd['limit']} AB "
+            "(estimated from the catalogue)"
         )
     else:
         L.append(
@@ -69,7 +80,8 @@ def curve(bands):
     for m in (m0 + 0.3, m1 - 0.3):
         o.append(f'<text x="4" y="{Y(m) + 4:.0f}" fill="#aaa" font-size="12">{m:.2f}</text>')
     o.append(
-        f'<text x="60" y="222" fill="#aaa" font-size="12">MJD {t0:.1f}</text><text x="560" y="222" text-anchor="end" fill="#aaa" font-size="12">{t1:.1f}</text>'
+        f'<text x="60" y="222" fill="#aaa" font-size="12">MJD {t0:.1f}</text><text x="560" y="222" '
+        f'text-anchor="end" fill="#aaa" font-size="12">{t1:.1f}</text>'
     )
     for t, m, lim, f in pts:
         x, y = X(t), Y(m)
@@ -80,7 +92,8 @@ def curve(bands):
         )
     for i, f in enumerate(sorted(bands)):
         o.append(
-            f'<circle cx="582" cy="{26 + 18 * i}" r="4" fill="{shade[f]}"/><text x="592" y="{30 + 18 * i}" fill="#ccc" font-size="12">{f}</text>'
+            f'<circle cx="582" cy="{26 + 18 * i}" r="4" fill="{shade[f]}"/><text x="592" '
+            f'y="{30 + 18 * i}" fill="#ccc" font-size="12">{f}</text>'
         )
     return "".join(o) + "</svg>"
 
@@ -91,9 +104,18 @@ def build(store, cfg, home):
     st = {r["state"]: r["c"] for r in store.q("SELECT state, count(*) c FROM cats GROUP BY state")}
     err, ok = store.get("last_error"), store.get("last_ok")
     o = [
-        f'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="300"><title>Transient Hunter</title><style>{CSS}</style>',
+        (
+            '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" '
+            'content="width=device-width,initial-scale=1"><meta http-equiv="refresh" '
+            f'content="300"><title>Transient Hunter</title><style>{CSS}</style>'
+        ),
         "<h1>Transient Hunter</h1>",
-        f'<p class="m">LAST GOOD CYCLE {time.strftime("%Y-%m-%d %H:%M", time.localtime(ok)) if ok else "NEVER"} / {st.get("done", 0)} CATALOGUES READ / {st.get("queued", 0)} QUEUED / {st.get("missing", 0)} UNAVAILABLE / {len(rows)} CANDIDATES</p>',
+        (
+            '<p class="m">LAST GOOD CYCLE '
+            f"{time.strftime('%Y-%m-%d %H:%M', time.localtime(ok)) if ok else 'NEVER'} / "
+            f"{st.get('done', 0)} CATALOGUES READ / {st.get('queued', 0)} QUEUED / {st.get('missing', 0)} "
+            f"UNAVAILABLE / {len(rows)} CANDIDATES</p>"
+        ),
     ]
     if err:
         o.append(f'<p class="w">Last cycle failed: {e(err)}</p>')
@@ -103,7 +125,8 @@ def build(store, cfg, home):
         )
     if not rows:
         o.append(
-            "<p>No candidates yet. A result needs at least two epochs of the same field in the same filter.</p>"
+            "<p>No candidates yet. A result needs at least two epochs of the same field in the same "
+            "filter.</p>"
         )
     (home / "drafts").mkdir(exist_ok=True)
     for r in rows:
@@ -114,8 +137,12 @@ def build(store, cfg, home):
         (home / "drafts" / f"TH-{r['id']:04d}.txt").write_text(txt, "utf-8")
         flags = sorted({f for b in B.values() for f in b["flags"]})
         o.append(
-            f'<article id="c{r["id"]}"><small>{e(r["status"].upper())} / SCORE {r["score"]:.1f} / {e(" ".join(sorted(B)))}</small><h2>TH-{r["id"]:04d}: {c["kind"]} by {"at least " if c["lower_limit"] else ""}{c["delta_mag"]:.2f} mag</h2>'
-            f"<p>{c['ra']:.6f} {c['dec']:+.6f}, {c['sigma']:.0f} sigma"
+            (
+                f'<article id="c{r["id"]}"><small>{e(r["status"].upper())} / SCORE {r["score"]:.1f} / '
+                f"{e(' '.join(sorted(B)))}</small><h2>TH-{r['id']:04d}: {c['kind']} by "
+                f"{'at least ' if c['lower_limit'] else ''}{c['delta_mag']:.2f} mag</h2>"
+                f"<p>{c['ra']:.6f} {c['dec']:+.6f}, {c['sigma']:.0f} sigma"
+            )
             + (f", extended source {c['host_arcsec']} arcsec away" if c["host_arcsec"] is not None else "")
             + "</p>"
             + curve(B)
@@ -126,8 +153,12 @@ def build(store, cfg, home):
             "<ul>"
             + "".join(f"<li>{e(k)}: {e(str(v))}</li>" for k, v in ck.items() if k[0] != "_")
             + "".join(f"<li>Caution: {e(f)}</li>" for f in flags)
-            + "</ul>"
-            f'<p><a href="{e(tns_link(c))}">Live TNS check</a> (do this right before submitting)</p><details><summary>TNS report draft</summary><pre>{e(txt)}</pre></details></article>'
+            + (
+                "</ul>"
+                f'<p><a href="{e(tns_link(c))}">Live TNS check</a> (do this right before '
+                "submitting)</p><details><summary>TNS report "
+                f"draft</summary><pre>{e(txt)}</pre></details></article>"
+            )
         )
     tmp = home / "dashboard.tmp"
     tmp.write_text("\n".join(o), "utf-8")

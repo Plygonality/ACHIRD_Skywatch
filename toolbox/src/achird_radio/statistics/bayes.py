@@ -80,9 +80,12 @@ def sample(
     seed: int = 0,
     require_convergence: bool = True,
 ) -> Posterior:
-    """Sample a posterior until the chain is at least 50 autocorrelation times long and that time is stable to 5 %.
+    """Sample a posterior until the chain is at least 50 autocorrelation times long and that time is stable to
+    5 %.
 
-    A chain that has not converged after ``max_steps`` raises :class:`ConvergenceError`, unless ``require_convergence`` is false. Ensemble samplers mix badly above some 20 parameters and between separate modes.
+    A chain that has not converged after ``max_steps`` raises :class:`ConvergenceError`, unless
+    ``require_convergence`` is false. Ensemble samplers mix badly above some 20 parameters and between
+    separate modes.
     """
     emcee = need("emcee", "stats", "Bayesian fits")
     names, pr = tuple(priors), list(priors.values())
@@ -144,9 +147,12 @@ def fit_line(
     upper_limit: np.ndarray | None = None,
     **kw,
 ) -> Posterior:
-    """Straight line ``y = a (x − x̄) + b`` with Gaussian intrinsic scatter, errors in both coordinates and upper limits in y.
+    """Straight line ``y = a (x − x̄) + b`` with Gaussian intrinsic scatter, errors in both coordinates and
+    upper limits in y.
 
-    Marginalises over the true x with a flat prior, which is accurate when the errors in x are small compared with the spread in x; otherwise the slope is biased low (Kelly 2007). The slope has a prior that is flat in angle.
+    Marginalises over the true x with a flat prior, which is accurate when the errors in x are small compared
+    with the spread in x; otherwise the slope is biased low (Kelly 2007). The slope has a prior that is flat
+    in angle.
     """
     from scipy.special import log_ndtr
 
@@ -157,7 +163,8 @@ def fit_line(
         raise InvalidDataError("A line with scatter needs at least 4 detections.")
     if np.median(ex) > 0.3 * np.std(x):
         raise InvalidDataError(
-            "The errors in x are not small compared with the spread in x; this likelihood would bias the slope. Use a full hierarchical model."
+            "The errors in x are not small compared with the spread in x; this likelihood would bias "
+            "the slope. Use a full hierarchical model."
         )
     x0 = float(np.mean(x))
     a0, b0 = np.polyfit(x[~lim] - x0, y[~lim], 1)

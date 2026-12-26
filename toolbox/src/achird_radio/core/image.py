@@ -129,7 +129,8 @@ class RadioImage:
                 h["CDELT3"]
             ):
                 raise InvalidDataError(
-                    "The channels are not evenly spaced, so a FITS linear frequency axis cannot describe them."
+                    "The channels are not evenly spaced, so a FITS linear frequency axis cannot "
+                    "describe them."
                 )
             data = data if self.is_cube else data[None]
         if self.beam is not None:
@@ -138,9 +139,8 @@ class RadioImage:
         h["DATE"] = utc_now().rstrip("Z")
         h["ORIGIN"] = "achird-radio"
         if history:
-            h.add_history(
-                history.replace("±", "+/-").replace("²", "2").encode("ascii", "replace").decode()
-            )  # FITS headers are ASCII
+            # FITS headers are ASCII
+            h.add_history(history.replace("±", "+/-").replace("²", "2").encode("ascii", "replace").decode())
         hdus = fits.HDUList([fits.PrimaryHDU(data, h)])
         if self.beams and any(b != self.beam for b in self.beams):  # CASA's table of beams per channel
             b = np.array([(x.maj, x.min, x.pa) if x else (0.0, 0.0, 0.0) for x in self.beams])
@@ -195,13 +195,14 @@ def _beam_table(hdul: fits.HDUList) -> list[Beam | None] | None:
 
 def _spectral_axis(h: fits.Header, w: WCS, n: int) -> np.ndarray | None:
     if w.wcs.spec < 0:
+        # a two-dimensional image with a frequency keyword
         for key in (
             "RESTFRQ",
             "RESTFREQ",
             "FREQ",
             "CRVAL3",
             "OBSFREQ",
-        ):  # a two-dimensional image with a frequency keyword
+        ):
             v = h.get(key)
             if (
                 v
@@ -314,7 +315,9 @@ def read_image(
 def make_wcs(
     ra: float, dec: float, npix: int | tuple[int, int], cell_arcsec: float, projection: str = "SIN"
 ) -> WCS:
-    """Tangent-point WCS with north up and east left. The reference pixel is ``npix // 2 + 1``, as WSClean uses."""
+    """Tangent-point WCS with north up and east left. The reference pixel is ``npix // 2 + 1``, as WSClean
+    uses.
+    """
     nx, ny = (npix, npix) if np.isscalar(npix) else npix
     w = WCS(naxis=2)
     w.wcs.ctype = [f"RA---{projection}", f"DEC--{projection}"]
@@ -342,8 +345,9 @@ def gaussian_kernel(cov_arcsec2: np.ndarray, wcs: WCS, truncate: float = 5.0) ->
 def convolve_to_beam(img: RadioImage, target: Beam) -> RadioImage:
     """Convolve an image to a larger beam. The result stays in Jy/beam of the new beam.
 
-    The kernel is applied as its analytic Fourier transform. A kernel sampled on the pixel grid is wrong when it is narrower than a pixel, which
-    happens when the new beam is only slightly larger than the old one: that left errors of 3 % in the peak.
+    The kernel is applied as its analytic Fourier transform. A kernel sampled on the pixel grid is wrong when
+    it is narrower than a pixel, which happens when the new beam is only slightly larger than the old one:
+    that left errors of 3 % in the peak.
     """
     from scipy.fft import irfft2, next_fast_len, rfft2
 
@@ -360,9 +364,8 @@ def convolve_to_beam(img: RadioImage, target: Beam) -> RadioImage:
     minv = np.linalg.inv(img.wcs.pixel_scale_matrix * 3600)
     cov = minv @ kernel_beam.covariance() @ minv.T  # pixels², in (x, y)
     data = np.asarray(img.data, float)
-    pad = (
-        int(np.ceil(5 * np.sqrt(np.linalg.eigvalsh(cov)[-1]))) + 1
-    )  # keeps the two edges from wrapping onto each other
+    # keeps the two edges from wrapping onto each other
+    pad = int(np.ceil(5 * np.sqrt(np.linalg.eigvalsh(cov)[-1]))) + 1
     shape = [next_fast_len(n + pad, real=True) for n in data.shape]
     fy, fx = np.fft.fftfreq(shape[0])[:, None], np.fft.rfftfreq(shape[1])[None, :]
     k = np.exp(-2 * np.pi**2 * (cov[0, 0] * fx**2 + 2 * cov[0, 1] * fx * fy + cov[1, 1] * fy**2))
@@ -380,7 +383,9 @@ def convolve_to_beam(img: RadioImage, target: Beam) -> RadioImage:
 
 
 def common_beam(beams: list[Beam]) -> Beam:
-    """Smallest beam all given beams can be convolved to (radio-beam's algorithm), padded by 0.1 % for round-off."""
+    """Smallest beam all given beams can be convolved to (radio-beam's algorithm), padded by 0.1 % for
+    round-off.
+    """
     from astropy import units as u
     from radio_beam import Beams
 
@@ -407,7 +412,9 @@ def common_beam(beams: list[Beam]) -> Beam:
 def write_planes(
     path: str | Path, like: RadioImage, planes: Iterable[np.ndarray], history: str | None = None
 ) -> Path:
-    """Write a cube channel by channel, so that a cube larger than memory can be made. ``like`` supplies the header, the shape and the frequencies."""
+    """Write a cube channel by channel, so that a cube larger than memory can be made. ``like`` supplies
+    the header, the shape and the frequencies.
+    """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     n, ny, nx = like.data.shape

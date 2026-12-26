@@ -138,9 +138,8 @@ def cmd_validate(args):
     issues = []
     if isinstance(ds, Observation):
         seen = set()
-        for issue in list(ds.issues) + validate_observation(
-            ds
-        ):  # adapters may already include the generic checks
+        # adapters may already include the generic checks
+        for issue in list(ds.issues) + validate_observation(ds):
             key = (issue.severity, issue.code, issue.message)
             if key not in seen:
                 seen.add(key)
@@ -511,8 +510,11 @@ def cmd_candidates(args):
         )
         if len(finds) > args.max_rows and not args.yes:
             print(
-                f"{len(finds)} rows selected (> --max-rows {args.max_rows}). Candidates cannot be deleted. Select fewer rows "
-                "with --where, or confirm with --yes.",
+                (
+                    f"{len(finds)} rows selected (> --max-rows {args.max_rows}). Candidates cannot be "
+                    "deleted. Select fewer rows "
+                    "with --where, or confirm with --yes."
+                ),
                 file=sys.stderr,
             )
             return 2
@@ -820,9 +822,12 @@ def main(argv: list[str] | None = None) -> int:
             raise
         name = type(exc).__name__
         print(
-            f"ERROR ({name}): {str(exc)[:400]}\n"
-            "If this is a network problem: check your internet connection, proxy or firewall, and the archive's "
-            "status page; then retry. Run with -v for the full traceback.",
+            (
+                f"ERROR ({name}): {str(exc)[:400]}\n"
+                "If this is a network problem: check your internet connection, proxy or firewall, and the "
+                "archive's "
+                "status page; then retry. Run with -v for the full traceback."
+            ),
             file=sys.stderr,
         )
         return 3

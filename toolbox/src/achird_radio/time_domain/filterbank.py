@@ -1,4 +1,6 @@
-"""Search-mode data: SIGPROC filterbank files and PSRFITS, including the 1-bit files of the Apertif time-domain releases."""
+"""Search-mode data: SIGPROC filterbank files and PSRFITS, including the 1-bit files of the Apertif
+time-domain releases.
+"""
 
 from __future__ import annotations
 
@@ -49,7 +51,9 @@ class Filterbank:
 
 
 def unpack(raw: np.ndarray, nbits: int, big_endian_bits: bool = False) -> np.ndarray:
-    """Unpack 1, 2 or 4-bit samples. SIGPROC stores the first sample in the lowest bits; PSRFITS in the highest (``big_endian_bits``)."""
+    """Unpack 1, 2 or 4-bit samples. SIGPROC stores the first sample in the lowest bits; PSRFITS in the
+    highest (``big_endian_bits``).
+    """
     if nbits == 8:
         return raw
     if nbits not in (1, 2, 4):

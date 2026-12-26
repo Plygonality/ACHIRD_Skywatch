@@ -46,7 +46,10 @@ def api() -> str:
     out = [
         "# API reference",
         "",
-        "Made by `docs/generate.py` from the source. Docstrings give units, assumptions and limits; read them with `help(...)`.",
+        (
+            "Made by `docs/generate.py` from the source. Docstrings give units, assumptions and limits; "
+            "read them with `help(...)`."
+        ),
         "",
     ]
     for pkg in ORDER:
@@ -89,7 +92,10 @@ def data_sources() -> str:
         "",
         "Made by `docs/generate.py` from `achird_radio.data_access`.",
         "",
-        "`achird radio archives --check` contacts every service and reports which ones answer. No service was contacted during development, so do this before you rely on one."
+        (
+            "`achird radio archives --check` contacts every service and reports which ones answer. No "
+            "service was contacted during development, so do this before you rely on one."
+        )
         if not _LIVE
         else _LIVE,
         "",
@@ -100,7 +106,9 @@ def data_sources() -> str:
     ]
     for a in registry.ARCHIVES.values():
         out.append(
-            f"| `{a.key}` | [{a.name}]({a.portal}) | {a.contents} | {'TAP' if a.tap else 'Portal or own API'} | `{a.client}` | {a.auth} | {level[a.evidence]} |"
+            f"| `{a.key}` | [{a.name}]({a.portal}) | {a.contents} | "
+            f"{'TAP' if a.tap else 'Portal or own API'} | `{a.client}` | {a.auth} | "
+            f"{level[a.evidence]} |"
         )
     notes = [f"- **{a.name}**: {a.note}" for a in registry.ARCHIVES.values() if a.note]
     out += [
@@ -128,7 +136,11 @@ def data_sources() -> str:
         "|---|---|---|---|---|---|",
     ]
     out += [
-        f"| `{r.key}` | [{r.title}]({r.page}) | {r.freq_mhz[0]:g} to {r.freq_mhz[1]:g} | {', '.join(f'{x:g}' for x in r.resolution_arcsec)} | {'yes' if r.cutouts else 'no'} | {r.reference} |"
+        (
+            f"| `{r.key}` | [{r.title}]({r.page}) | {r.freq_mhz[0]:g} to {r.freq_mhz[1]:g} | "
+            f"{', '.join(f'{x:g}' for x in r.resolution_arcsec)} | {'yes' if r.cutouts else 'no'} | "
+            f"{r.reference} |"
+        )
         for r in lofar_surveys.RELEASES.values()
     ]
     out += [
@@ -140,24 +152,39 @@ def data_sources() -> str:
         "| LOFAR staging | `STAGEIT_API_TOKEN`, or `api_token=...` in `~/.stagingrc` |",
         "| LOFAR download | macaroon file from the staging message |",
         "| MAST proprietary data | `MAST_API_TOKEN` |",
-        "| CASDA | user name as an argument; the password is asked for and kept in the system keyring by astroquery |",
+        (
+            "| CASDA | user name as an argument; the password is asked for and kept in the system keyring "
+            "by astroquery |"
+        ),
         "| ESO, ALMA proprietary data | log in with astroquery and pass the client object |",
         "",
-        "Tokens are never written to logs, run records or file names. They are sent only to the hosts of their own archive, also after a redirect.",
+        (
+            "Tokens are never written to logs, run records or file names. They are sent only to the hosts "
+            "of their own archive, also after a redirect."
+        ),
         "",
         "## Cache",
         "",
-        "Query results are kept in `~/.cache/achird-radio` (change it with `ACHIRD_RADIO_CACHE_DIR`), with the query and its date. Pass `refresh=True` to a query to ask again.",
+        (
+            "Query results are kept in `~/.cache/achird-radio` (change it with `ACHIRD_RADIO_CACHE_DIR`), "
+            "with the query and its date. Pass `refresh=True` to a query to ask again."
+        ),
         "",
         "## Downloads",
         "",
-        "Downloads resume after an interruption, check sizes and checksums where the archive gives them, and refuse hosts that do not belong to the archive. Each archive has its own limit on parallel transfers.",
+        (
+            "Downloads resume after an interruption, check sizes and checksums where the archive gives "
+            "them, and refuse hosts that do not belong to the archive. Each archive has its own limit on "
+            "parallel transfers."
+        ),
     ]
     return "\n".join(out) + "\n"
 
 
 _LIVE = (
-    "`achird radio archives --check` contacts every service and reports which ones answer. In December 2026 the services marked *queries against the live service* were tested with real queries and downloads. "
+    "`achird radio archives --check` contacts every service and reports which ones answer. In December "
+    "2026 the services marked *queries against the live service* were tested with real queries and "
+    "downloads. "
     "The others were not contacted during development, so check them before you rely on one."
 )
 

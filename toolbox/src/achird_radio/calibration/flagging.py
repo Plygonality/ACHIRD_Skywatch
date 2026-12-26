@@ -1,8 +1,9 @@
 """RFI flagging: AOFlagger where it is installed, and a built-in SumThreshold flagger with the same approach.
 
-The built-in flagger follows Offringa et al. 2010 (MNRAS 405, 155) and 2012 (A&A 539, A95): iterative background
-estimation, SumThreshold in time and in frequency, then the scale-invariant rank operator. It uses fixed settings and
-knows no telescope-specific strategies, so prefer AOFlagger with its LOFAR or Apertif strategy for production.
+The built-in flagger follows Offringa et al. 2010 (MNRAS 405, 155) and 2012 (A&A 539, A95): iterative
+background estimation, SumThreshold in time and in frequency, then the scale-invariant rank operator. It uses
+fixed settings and knows no telescope-specific strategies, so prefer AOFlagger with its LOFAR or Apertif
+strategy for production.
 """
 
 from __future__ import annotations
@@ -58,7 +59,9 @@ def flag_dynamic_spectra(
 
 
 def _bands(freq: np.ndarray) -> list[slice]:
-    """Contiguous parts of a frequency axis. Parts of fewer than four channels are too short to flag alone and stay with their neighbour."""
+    """Contiguous parts of a frequency axis. Parts of fewer than four channels are too short to flag alone
+    and stay with their neighbour.
+    """
     if len(freq) < 3:
         return [slice(0, len(freq))]
     d = np.abs(np.diff(freq))
@@ -82,8 +85,9 @@ def flag_ms(
 ) -> dict[str, Any]:
     """Flag a Measurement Set baseline by baseline and add the result to its FLAG column.
 
-    A sample that is flagged in one correlation is flagged in all of them. Existing flags are kept. Where the frequency axis has a gap, the parts on both sides are treated separately, because a step
-    in the bandpass is not interference.
+    A sample that is flagged in one correlation is flagged in all of them. Existing flags are kept. Where the
+    frequency axis has a gap, the parts on both sides are treated separately, because a step in the bandpass
+    is not interference.
     """
     seen = before = after = 0
     per_ant: dict[int, list[int]] = {}

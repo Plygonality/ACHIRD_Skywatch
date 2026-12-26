@@ -1,6 +1,7 @@
 """Variability and transients in a series of radio images of one field.
 
-The variability measures are those of the LOFAR Transients Pipeline (Swinbank et al. 2015): the coefficient of variation ``V`` and the reduced χ² ``η`` against a constant source.
+The variability measures are those of the LOFAR Transients Pipeline (Swinbank et al. 2015): the coefficient of
+variation ``V`` and the reduced χ² ``η`` against a constant source.
 """
 
 from __future__ import annotations
@@ -45,7 +46,9 @@ def build(
     dec: Sequence[float],
     rms: Sequence[np.ndarray | None] | None = None,
 ) -> LightCurves:
-    """Measure every position in every image, detected or not, so that light curves have no gaps where a source fades below the detection limit."""
+    """Measure every position in every image, detected or not, so that light curves have no gaps where a
+    source fades below the detection limit.
+    """
     if len(images) != len(mjd) or len(images) < 2:
         raise InvalidDataError("Give two or more images with one MJD each.")
     beams = {
@@ -54,7 +57,8 @@ def build(
     }
     if len(beams) > 1 and (max(b[0] * b[1] for b in beams) / min(b[0] * b[1] for b in beams)) > 1.1:
         raise InvalidDataError(
-            "The beams of the images differ by more than 10 % in area, so resolved sources would seem to vary. Convolve the images to a common beam first."
+            "The beams of the images differ by more than 10 % in area, so resolved sources would seem "
+            "to vary. Convolve the images to a common beam first."
         )
     o = np.argsort(mjd)
     f, e = [], []
@@ -72,14 +76,16 @@ def align_flux_scale(
 ) -> LightCurves:
     """Remove per-epoch flux-scale differences with the median ratio of bright sources to their own average.
 
-    The correction assumes that most bright sources are constant. The uncertainty of each factor is added to the errors of that epoch. It cannot correct an error that changes across the field.
+    The correction assumes that most bright sources are constant. The uncertainty of each factor is added to
+    the errors of that epoch. It cannot correct an error that changes across the field.
     """
     f, e = lc.flux.copy(), lc.err.copy()
     with np.errstate(invalid="ignore", divide="ignore"):
         use = np.isfinite(f).all(1) & (np.nanmedian(f / e, 1) > min_snr)
     if use.sum() < min_sources:
         raise InvalidDataError(
-            f"Only {use.sum()} sources are bright enough (S/N > {min_snr}) in all epochs; {min_sources} are needed."
+            f"Only {use.sum()} sources are bright enough (S/N > {min_snr}) in all epochs; "
+            f"{min_sources} are needed."
         )
     g = np.ones(f.shape[1])
     b = f[use]
@@ -96,8 +102,10 @@ def align_flux_scale(
 def variability(lc: LightCurves) -> Table:
     """Variability measures per source.
 
-    ``v`` is the standard deviation divided by the mean, ``eta`` the reduced χ² against the weighted mean, ``p_constant`` the probability of a larger χ² for a constant source, and ``m_debiased`` the modulation index with the noise
-    removed (zero when the scatter is below the noise). ``v`` is only meaningful for clear detections.
+    ``v`` is the standard deviation divided by the mean, ``eta`` the reduced χ² against the weighted mean,
+    ``p_constant`` the probability of a larger χ² for a constant source, and ``m_debiased`` the modulation
+    index with the noise removed (zero when the scatter is below the noise). ``v`` is only meaningful for
+    clear detections.
     """
     from scipy.stats import chi2 as chi2_dist
 
@@ -135,9 +143,11 @@ def variability(lc: LightCurves) -> Table:
 
 
 def select_variables(t: Table, false_discovery_rate: float = 0.05, min_v: float = 0.1) -> np.ndarray:
-    """Sources that vary, with the false discovery rate controlled over the whole sample (Benjamini & Hochberg 1995).
+    """Sources that vary, with the false discovery rate controlled over the whole sample (Benjamini & Hochberg
+    1995).
 
-    ``min_v`` guards against calibration errors, which make bright sources significant at tiny amplitudes. The rate is right only if the flux errors are, so check that the bulk of ``eta`` is near 1.
+    ``min_v`` guards against calibration errors, which make bright sources significant at tiny amplitudes. The
+    rate is right only if the flux errors are, so check that the bulk of ``eta`` is near 1.
     """
     from achird_radio.statistics.resample import benjamini_hochberg
 
@@ -154,10 +164,13 @@ def find_transients(
     match_arcsec: float | None = None,
     finder_config: gaussfit.FinderConfig | None = None,
 ) -> Table:
-    """Sources in single epochs that are missing from a deeper reference catalogue, with their light curve summarised.
+    """Sources in single epochs that are missing from a deeper reference catalogue, with their light curve
+    summarised.
 
-    ``new_vs_reference`` in the metadata says how sensitive the comparison is: a constant source just below the reference limit can pass once by a noise peak, so the epoch flux must exceed that limit by several σ to mean anything.
-    The result lists candidates only. Artefacts near bright sources, satellites and aircraft, and scintillation all produce entries.
+    ``new_vs_reference`` in the metadata says how sensitive the comparison is: a constant source just below
+    the reference limit can pass once by a noise peak, so the epoch flux must exceed that limit by several σ
+    to mean anything. The result lists candidates only. Artefacts near bright sources, satellites and
+    aircraft, and scintillation all produce entries.
     """
     if len(images) != len(mjd):
         raise InvalidDataError("Give one MJD per image.")
@@ -218,7 +231,9 @@ def find_transients(
 
 
 def structure_function(lc: LightCurves, i: int, n_bins: int = 8) -> Table:
-    """First-order structure function of the fractional flux of one source, with the noise term removed. The pairs share epochs, so the bins are correlated."""
+    """First-order structure function of the fractional flux of one source, with the noise term removed.
+    The pairs share epochs, so the bins are correlated.
+    """
     ok = np.isfinite(lc.flux[i]) & np.isfinite(lc.err[i])
     t, f, e = lc.mjd[ok], lc.flux[i][ok], lc.err[i][ok]
     a, b = np.triu_indices(len(t), 1)
@@ -243,10 +258,12 @@ def structure_function(lc: LightCurves, i: int, n_bins: int = 8) -> Table:
 def surface_density(
     n_detected: int, area_deg2: float, n_epochs: int, confidence: float = 0.95
 ) -> tuple[float, float, float]:
-    """Transient surface density per epoch (deg⁻²): estimate, lower and upper limit from exact Poisson statistics (Gehrels 1986).
+    """Transient surface density per epoch (deg⁻²): estimate, lower and upper limit from exact Poisson
+    statistics (Gehrels 1986).
 
-    ``area_deg2`` is the area per epoch over which such a transient would have been detected. The first epoch serves as the reference and does not count, so with ``n_epochs`` images there are ``n_epochs − 1`` samples.
-    For zero detections the upper limit is one-sided: 3.0/(area × samples) at 95 %.
+    ``area_deg2`` is the area per epoch over which such a transient would have been detected. The first epoch
+    serves as the reference and does not count, so with ``n_epochs`` images there are ``n_epochs − 1``
+    samples. For zero detections the upper limit is one-sided: 3.0/(area × samples) at 95 %.
     """
     from scipy.stats import chi2
 

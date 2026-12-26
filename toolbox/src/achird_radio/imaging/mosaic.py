@@ -34,9 +34,10 @@ def mosaic(
 ) -> tuple[RadioImage, RadioImage]:
     """Combine primary-beam corrected images. Returns the mosaic and its noise map.
 
-    ``responses`` are the primary-beam responses the images were divided by. The noise of image k at a pixel is ``rms_k / response_k``
-    and the weight is its inverse square, which gives the lowest noise in the mosaic (Sault, Staveley-Smith & Brouw 1996).
-    ``rms`` is the noise *before* the correction; by default it is measured on ``image × response``.
+    ``responses`` are the primary-beam responses the images were divided by. The noise of image k at a pixel
+    is ``rms_k / response_k`` and the weight is its inverse square, which gives the lowest noise in the mosaic
+    (Sault, Staveley-Smith & Brouw 1996). ``rms`` is the noise *before* the correction; by default it is
+    measured on ``image × response``.
     """
     from reproject import reproject_interp
     from reproject.mosaicking import find_optimal_celestial_wcs

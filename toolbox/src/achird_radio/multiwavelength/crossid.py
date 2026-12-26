@@ -1,7 +1,9 @@
-"""Identify radio sources with optical or infrared counterparts by the likelihood ratio (Sutherland & Saunders 1992), as done for LoTSS.
+"""Identify radio sources with optical or infrared counterparts by the likelihood ratio (Sutherland & Saunders
+1992), as done for LoTSS.
 
-``LR = q(m) f(r) / n(m)``: q is the magnitude distribution of true counterparts, f the probability density of the separation, and n the density of background objects. The reliability of a
-candidate is ``LR / (Σ LR + 1 − Q0)``, with Q0 the fraction of radio sources that have a counterpart in the image.
+``LR = q(m) f(r) / n(m)``: q is the magnitude distribution of true counterparts, f the probability density of
+the separation, and n the density of background objects. The reliability of a candidate is
+``LR / (Σ LR + 1 − Q0)``, with Q0 the fraction of radio sources that have a counterpart in the image.
 """
 
 from __future__ import annotations
@@ -28,17 +30,23 @@ class LRResult:
     random_rate: float = float("nan")  # fraction of random positions that get an identification
 
     def __str__(self) -> str:
-        return f"Q0 = {self.q0:.2f}, threshold {self.threshold:.2f}: completeness {self.completeness:.2f}, reliability {self.reliability:.2f}"
+        return (
+            f"Q0 = {self.q0:.2f}, threshold {self.threshold:.2f}: completeness {self.completeness:.2f}, "
+            f"reliability {self.reliability:.2f}"
+        )
 
 
 def estimate_q0(sep_nearest: np.ndarray, sep_random: np.ndarray, sigma: float, radii: np.ndarray) -> float:
-    """Fraction with a counterpart from the number of blank fields as a function of radius (Fleuren et al. 2012). This is not biased by clustering or by sources with two candidates."""
+    """Fraction with a counterpart from the number of blank fields as a function of radius (Fleuren et al.
+    2012). This is not biased by clustering or by sources with two candidates.
+    """
     real, rand = (np.array([np.mean(s > r) for r in radii]) for s in (sep_nearest, sep_random))
     x = 1 - np.exp(-(radii**2) / (2 * sigma**2))
     ok = rand > 0.05
     if ok.sum() < 3:
         raise InvalidDataError(
-            "Every field has a background object at the smallest radii; the catalogue is too dense for this positional error."
+            "Every field has a background object at the smallest radii; the catalogue is too dense for "
+            "this positional error."
         )
     return float(np.clip(np.sum(x[ok] * (1 - real[ok] / rand[ok])) / np.sum(x[ok] ** 2), 0.01, 0.99))
 
@@ -53,10 +61,13 @@ def identify(
     bins: np.ndarray | None = None,
     seed: int = 0,
 ) -> LRResult:
-    """Likelihood-ratio identification of the sources in ``radio`` (needs ra, dec, e_ra, e_dec) in ``optical`` (needs ra, dec and a magnitude column).
+    """Likelihood-ratio identification of the sources in ``radio`` (needs ra, dec, e_ra, e_dec) in ``optical``
+    (needs ra, dec and a magnitude column).
 
-    ``sigma_extra_arcsec`` is the astrometric error of both catalogues together, added in quadrature to the radio fit errors. The method assumes that the optical position coincides with the radio one. This fails for extended radio galaxies with
-    lobes, for which LoTSS relies on visual inspection. Correct a systematic offset first (:func:`achird_radio.multiwavelength.astrometry.offset`).
+    ``sigma_extra_arcsec`` is the astrometric error of both catalogues together, added in quadrature to the
+    radio fit errors. The method assumes that the optical position coincides with the radio one. This fails
+    for extended radio galaxies with lobes, for which LoTSS relies on visual inspection. Correct a systematic
+    offset first (:func:`achird_radio.multiwavelength.astrometry.offset`).
     """
     if len(radio) < 50:
         raise InvalidDataError(

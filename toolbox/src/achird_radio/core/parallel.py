@@ -1,7 +1,8 @@
 """Chunk planning and parallel maps for data larger than memory.
 
-Backends: ``serial``, ``threads`` (NumPy, SciPy and the C++ kernels release the GIL), ``processes`` (joblib) and
-``mpi`` (run the script under ``mpiexec``). Results come back in input order and do not depend on the backend.
+Backends: ``serial``, ``threads`` (NumPy, SciPy and the C++ kernels release the GIL), ``processes`` (joblib)
+and ``mpi`` (run the script under ``mpiexec``). Results come back in input order and do not depend on the
+backend.
 """
 
 from __future__ import annotations

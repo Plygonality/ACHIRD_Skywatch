@@ -1,4 +1,6 @@
-"""Offline tests of the archive clients. The services are replaced by small fakes; nothing here shows that a live service accepts a query."""
+"""Offline tests of the archive clients. The services are replaced by small fakes; nothing here shows that
+a live service accepts a query.
+"""
 
 from __future__ import annotations
 
@@ -147,7 +149,8 @@ def test_adql_building():
     assert tap.adql_name('"II/246/out"') == '"II/246/out"'
     q = tap.select("lotss_dr3.main_sources", ["ra", "dec"], [tap.cone(-10, 45, 0.5)], 10, "total_flux desc")
     assert q == (
-        "SELECT TOP 10 ra, dec FROM lotss_dr3.main_sources WHERE (1 = CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', 350.0, 45.0, 0.5))) "
+        "SELECT TOP 10 ra, dec FROM lotss_dr3.main_sources WHERE (1 = CONTAINS(POINT('ICRS', ra, dec), "
+        "CIRCLE('ICRS', 350.0, 45.0, 0.5))) "
         "ORDER BY total_flux DESC"
     )
     for bad in (
@@ -369,10 +372,11 @@ def test_apertif_hi_cube_is_chosen_by_velocity():
         return r["obsid"], int(r["cube_key"])
 
     assert pick(100) == ("b", 3)  # 1419.9 MHz; the good observation of the nearest pointing
+    # 1416.15 MHz is in both cubes: 2.25 MHz inside the edge of cube 2, 1.65 MHz inside that of cube 3
     assert pick(900) == (
         "b",
         2,
-    )  # 1416.15 MHz is in both cubes: 2.25 MHz inside the edge of cube 2, 1.65 MHz inside that of cube 3
+    )
     assert pick(5000) == ("b", 2) and pick(15000) == ("b", 1)
     with pytest.raises(InvalidDataError, match="No cube covers"):
         pick(40000)
@@ -465,9 +469,8 @@ def test_stageit_failures(monkeypatch, tmp_path):
         monkeypatch.setenv(k, str(tmp_path))
     with pytest.raises(AuthenticationRequired, match="profile"):
         lta.StageIT(session=Http())
-    (tmp_path / ".stagingrc").write_text(
-        "api_token=abc\n", encoding="utf-8-sig"
-    )  # with a byte order mark, as some Windows editors write
+    # with a byte order mark, as some Windows editors write
+    (tmp_path / ".stagingrc").write_text("api_token=abc\n", encoding="utf-8-sig")
     assert lta._token() == "abc"
 
 
@@ -542,9 +545,8 @@ def test_bulk_download_reports_failures_and_continues(tmp_path):
         retries=1,
     )
     assert len(r.done) == 1 and len(r.failed) == 2
-    assert not any(
-        "example.org" in u for u, _ in web.seen
-    )  # hosts that are not registered are never contacted
+    # hosts that are not registered are never contacted
+    assert not any("example.org" in u for u, _ in web.seen)
     with pytest.raises(ArchiveError, match="2 of 3"):
         r.raise_on_failure()
     with pytest.raises(InvalidDataError, match="same file"):

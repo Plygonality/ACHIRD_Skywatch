@@ -27,7 +27,9 @@ def cube(nchan=60, n=96, cell=6.0, sigma=1e-3, seed=0, dv=5.0, beams=None):
 
 
 def test_moments_values_and_errors():
-    """Many realisations of one line profile: the moments must be unbiased and their errors must match the scatter."""
+    """Many realisations of one line profile: the moments must be unbiased and their errors must match the
+    scatter.
+    """
     c = cube(n=192, sigma=1e-3)
     v = C.velocity(c)
     assert v[30] == pytest.approx(0, abs=1e-6) and v[31] - v[30] == pytest.approx(5.0)
@@ -80,7 +82,8 @@ def test_source_mask_finds_a_line_and_rejects_noise():
     h = k.shape[0] // 2
     prof = 0.006 * np.exp(-0.5 * ((v - 20) / 20) ** 2)
     c.data[:, 50 - h : 50 + h + 1, 40 - h : 40 + h + 1] += prof[:, None, None] * k
-    # Without the comparison with negative peaks, one noise peak above 5 sigma is expected in a cube of this size, because nine scales are searched
+    # Without the comparison with negative peaks, one noise peak above 5 sigma is expected in a cube of this
+    # size, because nine scales are searched
     lab, m = C.source_mask(c, threshold=5, reliability=1.2)
     assert lab.max() == 1 and m[34, 50, 40]
     f, e = C.spectrum(c, lab.any(0))
@@ -92,22 +95,19 @@ def test_source_mask_finds_a_line_and_rejects_noise():
 def test_noise_that_grows_towards_the_edge_is_not_emission():
     c = cube(nchan=200, seed=3)
     yy, xx = np.mgrid[:96, :96] - 47.5
-    true = np.where(
-        np.hypot(yy, xx) < 46, np.exp(np.hypot(yy, xx) ** 2 / (2 * 28.0**2)), np.nan
-    )  # corrected for a primary beam: 3.9 times the noise at the edge
+    # corrected for a primary beam: 3.9 times the noise at the edge
+    true = np.where(np.hypot(yy, xx) < 46, np.exp(np.hypot(yy, xx) ** 2 / (2 * 28.0**2)), np.nan)
     level = c.data[:, np.isfinite(true)].std()
     c.data = c.data * true
     n = C.noise_model(c)
     ratio = (n.pattern * np.median(n.channel) / (level * true))[np.isfinite(true)]
     assert np.median(ratio) == pytest.approx(1, abs=0.02) and np.percentile(np.abs(ratio - 1), 95) < 0.12
     assert C.source_mask(c, threshold=5)[1].mean() < 2e-3  # blank corners are not counted in the noise either
-    assert (
-        C.source_mask(c, threshold=5, rms=C.channel_rms(c))[1].mean() > 0.01
-    )  # one noise value per channel takes the edge for emission
+    # one noise value per channel takes the edge for emission
+    assert C.source_mask(c, threshold=5, rms=C.channel_rms(c))[1].mean() > 0.01
     f, e = C.spectrum(c, np.hypot(yy, xx) < 40)
-    assert (
-        0.78 < np.std(f / e) < 1.1
-    )  # 0.91 on average over many seeds, with a scatter of 0.04: the errors are slightly generous
+    # 0.91 on average over many seeds, with a scatter of 0.04: the errors are slightly generous
+    assert 0.78 < np.std(f / e) < 1.1
 
 
 def test_pv_slice_shows_rotation():
@@ -229,9 +229,8 @@ def test_automatic_continuum_subtraction():
     noisy = c.replace(data=c.data + disc + cont * (1 + 0.05 * np.linspace(-1, 1, 70))[:, None, None])
     line, k, mask = C.contsub_auto(noisy)
     resid = line.data - disc
-    d = (
-        k.data - cont
-    )  # noise of 1 mJy over about 45 free channels: 0.15 mJy, a little more where the line takes channels away
+    # noise of 1 mJy over about 45 free channels: 0.15 mJy, a little more where the line takes channels away
+    d = k.data - cont
     assert (
         d.std() < 2.3e-4
         and np.abs(d).max() < 5 * 2.3e-4
@@ -257,7 +256,9 @@ def test_continuum_subtraction_to_disk(tmp_path):
 
 
 def test_noise_model_follows_a_steep_edge():
-    """A small field whose noise rises steeply, like a single ALMA pointing after correction for the primary beam."""
+    """A small field whose noise rises steeply, like a single ALMA pointing after correction for the
+    primary beam.
+    """
     c = cube(nchan=400, n=64, seed=4)
     yy, xx = np.indices((64, 64)) - 31.5
     r = np.hypot(yy, xx)
@@ -285,7 +286,9 @@ def _source(c, flux, v0=0.0, width=40.0, size=6.0):
 
 
 def test_artefacts_around_the_line_do_not_shift_the_continuum():
-    """Negative bowls around bright emission, as in images of an interferometer without short spacings. Before the fix they entered the fit."""
+    """Negative bowls around bright emission, as in images of an interferometer without short spacings.
+    Before the fix they entered the fit.
+    """
     c = cube(nchan=200, n=80, seed=6)
     s = _source(c, 150.0)
     line = s.max((1, 2)) / s.max()
@@ -299,7 +302,9 @@ def test_artefacts_around_the_line_do_not_shift_the_continuum():
 
 
 def test_injection_finds_the_bias_of_a_flux():
-    """Voxels that were chosen because they are bright contain more positive than negative noise. The copies must show the same excess as the known noise of the simulation."""
+    """Voxels that were chosen because they are bright contain more positive than negative noise. The
+    copies must show the same excess as the known noise of the simulation.
+    """
     c0, flat = cube(nchan=100, n=80, seed=0), C.NoiseModel(np.full(100, 1e-3))
     source, noise, found = _source(c0, 8.0, width=25.0, size=8.0), [], []
 
@@ -333,9 +338,8 @@ def test_single_dish_shows_missing_flux(missing, low, high):
         convolve_to_beam(c.replace(data=p, freq=c.freq[:1]), Beam(120.0, 120.0, 0.0)).data for p in c.data
     ]
     v = C.velocity(c)
-    dish = c.replace(
-        data=np.array(planes) + (0.3 + 1e-4 * v)[:, None, None], beam=Beam(120.0, 120.0, 0.0)
-    )  # with a baseline that must be removed
+    # with a baseline that must be removed
+    dish = c.replace(data=np.array(planes) + (0.3 + 1e-4 * v)[:, None, None], beam=Beam(120.0, 120.0, 0.0))
     total = c.replace(data=(1 - missing) * c.data.sum(0) * 5.0, freq=c.freq[:1], unit="Jy/beam km/s")
     ratio, value, noise = C.single_dish_ratio(
         total, dish, U.HI_REST_HZ, (-120, 120), c.wcs.pixel_to_world(48, 48)

@@ -8,8 +8,8 @@ The backend is chosen once, from the environment, and every tool wrapper uses it
 ==========================  ==============================================================
 
 Commands are argument lists and never pass through a shell. In a container, each directory in ``mounts``
-appears at the same path as on the host, so file arguments need no translation. Windows is the exception: there
-``C:\\data`` appears as ``/c/data``, and paths in the arguments are translated.
+appears at the same path as on the host, so file arguments need no translation. Windows is the exception:
+there ``C:\\data`` appears as ``/c/data``, and paths in the arguments are translated.
 """
 
 from __future__ import annotations
@@ -131,7 +131,9 @@ class ToolRunner:
         return [*out, str(self.image), *command]
 
     def available(self, program: str) -> bool:
-        """True when the program starts. A binary that is present but cannot load its libraries is not available."""
+        """True when the program starts. A binary that is present but cannot load its libraries is not
+        available.
+        """
         if self.backend == "native" and shutil.which(program) is None:
             return False
         try:

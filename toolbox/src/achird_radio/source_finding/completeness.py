@@ -50,10 +50,12 @@ def measure(
 ) -> CompletenessResult:
     """Inject point sources into an image, run the finder, and count what comes back.
 
-    ``sources`` is the catalogue of the image; those sources stay in the image, and injected ones that land on a brighter one are lost, as they are in reality.
-    A recovered source must lie within ``match_arcsec`` (half a beam by default) and must not be a source that was there before. ``response`` is the primary beam:
-    injected fluxes are true fluxes, and the image must be primary-beam corrected. The result describes point sources only. Resolved sources are detected by
-    their peak, so their completeness is lower at the same total flux.
+    ``sources`` is the catalogue of the image; those sources stay in the image, and injected ones that land on
+    a brighter one are lost, as they are in reality. A recovered source must lie within ``match_arcsec`` (half
+    a beam by default) and must not be a source that was there before. ``response`` is the primary beam:
+    injected fluxes are true fluxes, and the image must be primary-beam corrected. The result describes point
+    sources only. Resolved sources are detected by their peak, so their completeness is lower at the same
+    total flux.
     """
     lo, hi = flux_range
     if not 0 < lo < hi:
@@ -158,7 +160,9 @@ def measure(
 def false_detections(
     img: RadioImage, finder: Callable[[RadioImage], Table] | None = None
 ) -> dict[str, float]:
-    """Detections in the negated image, as an estimate of the number of false ones. Valid when the noise is symmetric; negative bowls around bright sources add to it."""
+    """Detections in the negated image, as an estimate of the number of false ones. Valid when the noise is
+    symmetric; negative bowls around bright sources add to it.
+    """
     find = finder or (lambda im: find_sources(im))
     n, p = len(find(img.replace(data=-np.asarray(img.data, float)))), len(find(img))
     return {"negative": n, "positive": p, "reliability": float(1 - n / p) if p else float("nan")}

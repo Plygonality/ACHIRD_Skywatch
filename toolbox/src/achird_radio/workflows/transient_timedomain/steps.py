@@ -1,4 +1,6 @@
-"""Steps of the time-domain workflow: acquire, image series, single pulses, report. The two searches are independent, and either can be left out in live mode."""
+"""Steps of the time-domain workflow: acquire, image series, single pulses, report. The two searches are
+independent, and either can be left out in live mode.
+"""
 
 from __future__ import annotations
 
@@ -102,7 +104,9 @@ def simulate(dest: Path, seed: int) -> dict[str, Any]:
 
 
 def image_series(cfg: dict[str, Any], acquired: str | Path, out: str | Path) -> None:
-    """Light curves at the positions of a deep catalogue, flux-scale alignment, variability statistics, and a search for sources that are not in the catalogue."""
+    """Light curves at the positions of a deep catalogue, flux-scale alignment, variability statistics, and
+    a search for sources that are not in the catalogue.
+    """
     out, c = Path(out), cfg["images"]
     syn, d = cfg["mode"] == "synthetic", read_json(Path(acquired).parent / "input.json")
     with RunRecord("images", out.parent, c, syn) as rec:
@@ -121,11 +125,14 @@ def image_series(cfg: dict[str, Any], acquired: str | Path, out: str | Path) -> 
             )
         if any(i.beam != imgs[0].beam for i in imgs):
             raise InvalidDataError(
-                "The images have different beams, which makes extended sources vary. Convolve them to one beam first (convolve_to_beam, common_beam)."
+                "The images have different beams, which makes extended sources vary. Convolve them to "
+                "one beam first (convolve_to_beam, common_beam)."
             )
         if d["reference"]:
             ref = cats.read_catalog(d["reference"])
-        else:  # median over the epochs, so that a source that is bright only once does not enter the reference catalogue
+        else:
+            # median over the epochs, so that a source that is bright only once does not enter the reference
+            # catalogue
             ref = gaussfit.find_sources(
                 imgs[0].replace(data=np.median([np.asarray(i.data, float) for i in imgs], 0)),
                 gaussfit.FinderConfig(6.0, 3.0),
@@ -183,14 +190,14 @@ def image_series(cfg: dict[str, Any], acquired: str | Path, out: str | Path) -> 
         )
         if d["truth"]:
             p = d["truth"]
-            near = lambda tab, q: (
-                np.hypot(
-                    (np.asarray(tab["ra"], float) - q[0]) * np.cos(np.radians(q[1])),
-                    np.asarray(tab["dec"], float) - q[1],
-                )
-                * 3600
-                < 4
-            )  # noqa: E731
+
+            def near(tab, position):
+                """Which rows lie within 4 arcsec of a position."""
+                ra, dec = position
+                d_ra = (np.asarray(tab["ra"], float) - ra) * np.cos(np.radians(dec))
+                d_dec = np.asarray(tab["dec"], float) - dec
+                return np.hypot(d_ra, d_dec) * 3600 < 4
+
             v = near(ref, p["variable"])
             g = np.asarray(lc.scale) * np.array(p["scale"])
             rec.metric(
@@ -222,7 +229,9 @@ def _open(path: str, start_s: float, length_s: float) -> F.Filterbank | None:
 
 
 def single_pulses(cfg: dict[str, Any], acquired: str | Path, out: str | Path) -> None:
-    """Search every file in overlapping pieces. The overlap is the dispersion delay at the highest DM, so a pulse at the end of a piece is found in the next one."""
+    """Search every file in overlapping pieces. The overlap is the dispersion delay at the highest DM, so a
+    pulse at the end of a piece is found in the next one.
+    """
     out, c = Path(out), cfg["pulses"]
     syn, d = cfg["mode"] == "synthetic", read_json(Path(acquired).parent / "input.json")
     with RunRecord("pulses", out.parent, c, syn) as rec:
@@ -243,14 +252,15 @@ def single_pulses(cfg: dict[str, Any], acquired: str | Path, out: str | Path) ->
                 if length <= 1.2 * delay:
                     if start == 0:
                         raise InvalidDataError(
-                            f"{path}: {length:.1f} s of data, but the delay at DM {c['dm_max']} is {delay:.1f} s. Raise pulses.chunk_s or lower pulses.dm_max."
+                            f"{path}: {length:.1f} s of data, but the delay at DM {c['dm_max']} is "
+                            f"{delay:.1f} s. Raise pulses.chunk_s or lower pulses.dm_max."
                         )
                     break
                 t = S.search(fb, S.dm_plan(fb, c["dm_max"]), sc)
                 expected += t.meta["expected_false"]
-                if (
-                    start == 0
-                ):  # reversed in time, a dispersed pulse no longer fits any DM, while noise and interference stay as they are
+                # reversed in time, a dispersed pulse no longer fits any DM, while noise and interference stay
+                # as they are
+                if start == 0:
                     back = S.search(
                         replace(fb, data=np.asarray(fb.data)[:, ::-1]), S.dm_plan(fb, c["dm_max"]), sc
                     )
@@ -324,7 +334,10 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
         )
         r.add(
             "Transient candidates",
-            f"{i['n_transients']}; {i['transient_density_per_deg2']:.2g} per deg² per epoch (95 % interval {i['transient_density_95'][0]:.2g} to {i['transient_density_95'][1]:.2g})",
+            (
+                f"{i['n_transients']}; {i['transient_density_per_deg2']:.2g} per deg² per epoch (95 % "
+                f"interval {i['transient_density_95'][0]:.2g} to {i['transient_density_95'][1]:.2g})"
+            ),
             n_transients=i["n_transients"],
         )
         r.figures.append(("images/light_curves.png", "Light curves after alignment of the flux scale"))
@@ -339,7 +352,10 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
         b = p.get("best")
         r.add(
             "Single pulses",
-            f"{p['n_candidates']} candidate(s) in {p['searched_s']:.0f} s; {p['expected_false']:.2g} expected from noise",
+            (
+                f"{p['n_candidates']} candidate(s) in {p['searched_s']:.0f} s; {p['expected_false']:.2g} "
+                "expected from noise"
+            ),
             n_candidates=p["n_candidates"],
         )
         r.check(
@@ -347,7 +363,11 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
             p["reversed_candidates"],
             0,
             float(poisson.ppf(0.999, p["reversed_expected"])),
-            f"Noise alone gives {p['reversed_expected']:.2g} on average, and stays within this range in 999 of 1000 cases. From the first piece of every file. A dispersed pulse does not fit there, so all of these are false. When this fails, interference makes candidates.",
+            (
+                f"Noise alone gives {p['reversed_expected']:.2g} on average, and stays within this range "
+                "in 999 of 1000 cases. From the first piece of every file. A dispersed pulse does not fit "
+                "there, so all of these are false. When this fails, interference makes candidates."
+            ),
         )
         if b:
             r.add(
@@ -374,8 +394,17 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
             r.check("DM error", abs(p["best"]["dm"] - PULSE["dm"]), 0, 10)
             r.check("recovered part of the S/N", p["best"]["snr"] / PULSE["snr"], 0.6, 1.1)
     r.limits += [
-        "Candidates are not confirmed detections. Look for artefacts near bright sources, check neighbouring beams, and look at the visibilities.",
-        "Interstellar scintillation makes compact sources vary at low frequencies without any change in the source.",
-        "The single-pulse search has no acceleration or spectral-index search, and drops pulses wider than pulses.max_width_s.",
+        (
+            "Candidates are not confirmed detections. Look for artefacts near bright sources, check "
+            "neighbouring beams, and look at the visibilities."
+        ),
+        (
+            "Interstellar scintillation makes compact sources vary at low frequencies without any change "
+            "in the source."
+        ),
+        (
+            "The single-pulse search has no acceleration or spectral-index search, and drops pulses wider "
+            "than pulses.max_width_s."
+        ),
     ]
     r.write(work)

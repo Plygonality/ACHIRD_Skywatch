@@ -1,10 +1,12 @@
 """Survey catalogues from VizieR, IRSA, SDSS, SIMBAD and NED.
 
-Astrometry and matching settings of the common catalogues (Gaia, 2MASS, WISE, PS1, SDSS, NVSS, FIRST, ROSAT) are already defined in
+Astrometry and matching settings of the common catalogues (Gaia, 2MASS, WISE, PS1, SDSS, NVSS, FIRST, ROSAT)
+are already defined in
 :mod:`achird.crossmatch.catalogs`. This module adds radio catalogues and a plain cone search on any table.
 
-The table and column names of TGSS, WENSS, VLSSr, RACS-low and GLEAM in :data:`RADIO` were entered without access to VizieR and have not been checked. A wrong name gives an
-error that lists the columns that do exist, not a wrong flux.
+The table and column names of TGSS, WENSS, VLSSr, RACS-low and GLEAM in :data:`RADIO` were entered without
+access to VizieR and have not been checked. A wrong name gives an error that lists the columns that do exist,
+not a wrong flux.
 """
 
 from __future__ import annotations
@@ -128,7 +130,9 @@ def vizier(
 
 
 def survey(key: str, target: Any, radius_deg: float, **kw: Any) -> Table:
-    """A radio catalogue from :data:`RADIO`, or an optical, infrared or X-ray one from ``achird.crossmatch``."""
+    """A radio catalogue from :data:`RADIO`, or an optical, infrared or X-ray one from
+    ``achird.crossmatch``.
+    """
     if key in RADIO:
         t = vizier(RADIO[key].vizier, target, radius_deg, **kw)
         t.meta["catalogue"] = RADIO[key].title
@@ -137,12 +141,15 @@ def survey(key: str, target: Any, radius_deg: float, **kw: Any) -> Table:
         c = CATALOGS[key]
         return vizier(c.catalog_id, target, radius_deg, ra_col=c.ra_cols[0], dec_col=c.dec_cols[0], **kw)
     raise InvalidDataError(
-        f"Unknown survey {key!r}; available: {sorted(set(RADIO) | {k for k, c in CATALOGS.items() if c.service == 'vizier'})}."
+        f"Unknown survey {key!r}; available: "
+        f"{sorted(set(RADIO) | {k for k, c in CATALOGS.items() if c.service == 'vizier'})}."
     )
 
 
 def radio_fluxes(t: Table, key: str) -> Table:
-    """``ra``, ``dec``, ``total_flux``, ``e_total_flux`` (Jy) and ``freq`` (MHz) from a table made by :func:`survey` for one of the :data:`RADIO` catalogues."""
+    """``ra``, ``dec``, ``total_flux``, ``e_total_flux`` (Jy) and ``freq`` (MHz) from a table made by
+    :func:`survey` for one of the :data:`RADIO` catalogues.
+    """
     c = RADIO[key]
     missing = [x for x in ("RAJ2000", "DEJ2000", c.flux_col, c.err_col) if x not in t.colnames]
     if missing:

@@ -53,9 +53,8 @@ def test_commands_in_the_documentation_are_valid():
         try:
             a = cli.parser().parse_args(shlex.split(line, comments=True)[2:])
             if a.command == "workflow" and a.name:
-                common.merge(
-                    common.default_config(a.name), common.assignments(a.set or [])
-                )  # refuses unknown settings
+                # refuses unknown settings
+                common.merge(common.default_config(a.name), common.assignments(a.set or []))
         except (SystemExit, InvalidDataError) as e:
             bad.append((page, line, str(e)))
     assert not bad

@@ -32,7 +32,9 @@ def bandwidth_smearing(radius_deg, beam_arcsec: float, chan_width_hz: float, fre
 
 
 def time_smearing(radius_deg, beam_arcsec: float, interval_s: float):
-    """Average peak response at ``radius_deg`` for a source near the pole; an upper limit to the loss elsewhere."""
+    """Average peak response at ``radius_deg`` for a source near the pole; an upper limit to the loss
+    elsewhere.
+    """
     x = np.asarray(radius_deg, float) * 3600 / beam_arcsec * _OMEGA_E * interval_s
     s = np.sqrt(np.log(2.0))
     with np.errstate(divide="ignore", invalid="ignore"):
@@ -43,7 +45,9 @@ def time_smearing(radius_deg, beam_arcsec: float, interval_s: float):
 def max_averaging(
     radius_deg: float, beam_arcsec: float, freq_hz: float, max_loss: float = 0.02
 ) -> tuple[float, float]:
-    """Largest ``(channel width in Hz, interval in s)`` that each lose no more than ``max_loss`` of the peak."""
+    """Largest ``(channel width in Hz, interval in s)`` that each lose no more than ``max_loss`` of the
+    peak.
+    """
     require_positive(radius_deg=radius_deg, beam_arcsec=beam_arcsec, freq_hz=freq_hz, max_loss=max_loss)
 
     def solve(f, hi):
@@ -74,8 +78,8 @@ class Averaged:
 def average_block(b: VisBlock, time_factor: int = 1, chan_factor: int = 1) -> Averaged:
     """Weighted average over ``time_factor`` consecutive time steps and ``chan_factor`` channels.
 
-    Output weights are the sums of the input weights, so ``1/σ²`` weights stay ``1/σ²``. UVW and time are plain
-    means over the interval, flagged or not, which keeps them equal for all correlations.
+    Output weights are the sums of the input weights, so ``1/σ²`` weights stay ``1/σ²``. UVW and time are
+    plain means over the interval, flagged or not, which keeps them equal for all correlations.
     """
     if time_factor < 1 or chan_factor < 1:
         raise ValueError("averaging factors must be at least 1")
@@ -113,7 +117,9 @@ def average_ms(
 ) -> msio.MSInfo:
     """Write an averaged copy of one spectral window and field, reading a few averaging intervals at a time.
 
-    The new set has DATA, FLAG, WEIGHT_SPECTRUM and the standard columns, and a copy of the subtables. For LOFAR data with Dysco compression, casacore needs the Dysco storage manager to read the input; DP3 is the faster tool there.
+    The new set has DATA, FLAG, WEIGHT_SPECTRUM and the standard columns, and a copy of the subtables. For
+    LOFAR data with Dysco compression, casacore needs the Dysco storage manager to read the input; DP3 is the
+    faster tool there.
     """
     T = msio._tables()
     src, dst = Path(src).resolve(), Path(dst).resolve()

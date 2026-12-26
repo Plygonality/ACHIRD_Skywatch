@@ -23,7 +23,9 @@ def poisson_interval(n: np.ndarray, confidence: float = 0.6827) -> tuple[np.ndar
 def visibility_area(
     rms: np.ndarray, pixel_area_arcsec2: float, threshold_sigma: float = 5.0
 ) -> Callable[[np.ndarray], np.ndarray]:
-    """Area (deg²) over which a point source of a given flux density (same unit as ``rms``) exceeds the detection threshold."""
+    """Area (deg²) over which a point source of a given flux density (same unit as ``rms``) exceeds the
+    detection threshold.
+    """
     r = np.sort(np.asarray(rms, float)[np.isfinite(rms)]) * threshold_sigma
 
     def area(s: np.ndarray) -> np.ndarray:
@@ -41,8 +43,10 @@ def source_counts(
 ) -> Table:
     """Euclidean-normalised differential counts ``S^2.5 dN/dS`` in Jy^1.5 sr⁻¹, with Poisson errors.
 
-    Every source gets the weight ``1/(area × completeness)`` at its own flux. Bins whose completeness is below ``min_completeness`` are NaN, because the correction then dominates. No correction is made for Eddington bias, for resolved sources that are missed
-    at a given total flux, or for sources that are split into several entries; together they can change the faint counts by tens of per cent.
+    Every source gets the weight ``1/(area × completeness)`` at its own flux. Bins whose completeness is below
+    ``min_completeness`` are NaN, because the correction then dominates. No correction is made for Eddington
+    bias, for resolved sources that are missed at a given total flux, or for sources that are split into
+    several entries; together they can change the faint counts by tens of per cent.
     """
     s, bins = np.asarray(flux_jy, float), np.asarray(bins, float)
     a = (lambda x: np.full(np.shape(x), float(area))) if np.isscalar(area) else area
@@ -87,7 +91,8 @@ def luminosity_function(
 ) -> Table:
     """Luminosity function per dex (Mpc⁻³ dex⁻¹) with the 1/Vmax method (Schmidt 1968) for a radio flux limit.
 
-    Assumes no evolution within ``z_range``; ``v_over_vmax`` tests that and should average 0.5. Any optical limit of the redshift survey is not included and would make Vmax too large.
+    Assumes no evolution within ``z_range``; ``v_over_vmax`` tests that and should average 0.5. Any optical
+    limit of the redshift survey is not included and would make Vmax too large.
     """
     from astropy.cosmology import Planck18
 
@@ -133,14 +138,18 @@ def luminosity_function(
 
 
 def kaplan_meier(value: np.ndarray, upper_limit: np.ndarray) -> Table:
-    """Cumulative distribution ``P(X ≤ x)`` of a sample with upper limits (Feigelson & Nelson 1985), with Greenwood errors.
+    """Cumulative distribution ``P(X ≤ x)`` of a sample with upper limits (Feigelson & Nelson 1985), with
+    Greenwood errors.
 
-    Valid when the limits are unrelated to the true values. In a flux-limited sample of luminosities they usually are related, so be careful there. The curve stops at the lowest detection; what lies below it is unknown.
+    Valid when the limits are unrelated to the true values. In a flux-limited sample of luminosities they
+    usually are related, so be careful there. The curve stops at the lowest detection; what lies below it is
+    unknown.
     """
     v, lim = np.asarray(value, float), np.asarray(upper_limit, bool)
     if (~lim).sum() < 2:
         raise InvalidDataError("At least two detections are needed.")
-    # Left-censored data become right-censored ones when the axis is reversed. A limit equal to a detection counts as still at risk.
+    # Left-censored data become right-censored ones when the axis is reversed. A limit equal to a detection
+    # counts as still at risk.
     d = np.unique(v[~lim])[::-1]
     s, var, rows = 1.0, 0.0, []
     for x in d:
@@ -155,7 +164,9 @@ def kaplan_meier(value: np.ndarray, upper_limit: np.ndarray) -> Table:
 
 
 def km_median(t: Table) -> float:
-    """Median of a Kaplan-Meier estimate; NaN when more than half of the sample lies below the lowest detection."""
+    """Median of a Kaplan-Meier estimate; NaN when more than half of the sample lies below the lowest
+    detection.
+    """
     c, x = np.asarray(t["cdf"]), np.asarray(t["x"])
     if t.meta["below_lowest_detection"] >= 0.5:
         return float("nan")

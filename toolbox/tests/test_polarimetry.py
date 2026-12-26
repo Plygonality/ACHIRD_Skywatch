@@ -21,9 +21,8 @@ def pol(freq, p, rm, chi0_deg):
 def test_setup_matches_theory():
     s = R.setup(HBA)
     span = np.ptp(lambda_squared(HBA))
-    assert s.fwhm == pytest.approx(
-        3.79 / span, rel=0.03
-    )  # Schnitzeler et al. 2009: 3.79/Δλ² for uniform λ² coverage
+    # Schnitzeler et al. 2009: 3.79/Δλ² for uniform λ² coverage
+    assert s.fwhm == pytest.approx(3.79 / span, rel=0.03)
     assert s.fwhm == pytest.approx(1.2, abs=0.1) and s.max_scale < s.fwhm and "not resolved" in s.describe
     assert R.setup(LBAND).max_scale == pytest.approx(np.pi / lambda_squared(1.43e9))
     r = R.rmsf(s, R.phi_axis(s, 50))
@@ -157,7 +156,9 @@ def test_qu_fit_selects_the_right_model():
 
 
 def test_smooth_leakage_does_not_copy_polarisation_to_other_sources():
-    """Seven of sixteen bright sources are polarised. With leakage per channel their signal appears in the unpolarised ones."""
+    """Seven of sixteen bright sources are polarised. With leakage per channel their signal appears in the
+    unpolarised ones.
+    """
     r = np.random.default_rng(0)
     f = 120e6 + 2e5 * np.arange(240)
     lam2 = lambda_squared(f)

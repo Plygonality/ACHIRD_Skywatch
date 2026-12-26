@@ -102,7 +102,9 @@ def eso_search(
 def heasarc_search(
     mission: str, target: Any, radius_deg: float = 0.25, *, tap: TapClient | None = None, **kw: Any
 ) -> Table:
-    """Observations of one high-energy mission. ``mission`` is a key of HEASARC_TABLES or a HEASARC table name."""
+    """Observations of one high-energy mission. ``mission`` is a key of HEASARC_TABLES or a HEASARC table
+    name.
+    """
     p = vo.resolve_target(target)
     return (tap or TapClient("heasarc")).cone(
         HEASARC_TABLES.get(mission, mission), p.ra.deg, p.dec.deg, radius_deg, **kw
@@ -119,7 +121,9 @@ def gaia_search(
     tap: TapClient | None = None,
     **kw: Any,
 ) -> Table:
-    """Gaia sources. Positions are at epoch J2016.0, so propagate the proper motions before matching to data from another epoch."""
+    """Gaia sources. Positions are at epoch J2016.0, so propagate the proper motions before matching to
+    data from another epoch.
+    """
     p = vo.resolve_target(target)
     cols = columns or [
         "source_id",
@@ -157,7 +161,9 @@ def esa_search(
     top: int = 5000,
     **kw: Any,
 ) -> Table:
-    """ObsCore search in the ESA Hubble (``esa_hst``) or JWST (``esa_jwst``) archive, or in the Chandra archive (``chandra``)."""
+    """ObsCore search in the ESA Hubble (``esa_hst``) or JWST (``esa_jwst``) archive, or in the Chandra
+    archive (``chandra``).
+    """
     p = vo.resolve_target(target)
     return (tap or TapClient(archive)).query(
         obscore_query(registry.get(archive), p.ra.deg, p.dec.deg, radius_deg, top=top),

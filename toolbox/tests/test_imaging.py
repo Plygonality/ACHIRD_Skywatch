@@ -1,4 +1,6 @@
-"""Imaging without external programs: orientation, flux scale, adjointness, primary beams, mosaics and configurations."""
+"""Imaging without external programs: orientation, flux scale, adjointness, primary beams, mosaics and
+configurations.
+"""
 
 from __future__ import annotations
 

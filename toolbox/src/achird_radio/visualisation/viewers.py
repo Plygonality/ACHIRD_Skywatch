@@ -14,7 +14,9 @@ from achird_radio.core.errors import ExternalToolError, InvalidDataError
 def carta_command(
     image: str | Path, port: int = 3002, container: bool | None = None, browser: bool = True
 ) -> list[str]:
-    """Command that starts CARTA with an image. Uses the installed program, or the ``cartavis/carta`` container when that is missing. The server listens on this machine only."""
+    """Command that starts CARTA with an image. Uses the installed program, or the ``cartavis/carta``
+    container when that is missing. The server listens on this machine only.
+    """
     p = Path(image).resolve()
     if not p.exists():
         raise InvalidDataError(f"{p} does not exist.")
@@ -73,7 +75,9 @@ def launch(command: list[str]) -> subprocess.Popen:
 
 
 def samp_send(path: str | Path, name: str = "") -> int:
-    """Send an image or table to every program connected through SAMP (DS9, Aladin, TOPCAT). Returns the number of programs reached."""
+    """Send an image or table to every program connected through SAMP (DS9, Aladin, TOPCAT). Returns the
+    number of programs reached.
+    """
     from astropy.samp import SAMPIntegratedClient
 
     p = Path(path).resolve()

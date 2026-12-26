@@ -1,8 +1,8 @@
 """Self-calibration: image, predict, solve, apply, repeat, until the image stops improving.
 
-Phase-only cycles come first and amplitudes only after that. Every cycle is compared with the best one so far, and the loop ends with
-the solutions of the best cycle, not of the last one. Direction-dependent self-calibration of LOFAR data at full resolution needs
-facet-based pipelines such as ddf-pipeline or Rapthor.
+Phase-only cycles come first and amplitudes only after that. Every cycle is compared with the best one so far,
+and the loop ends with the solutions of the best cycle, not of the last one. Direction-dependent
+self-calibration of LOFAR data at full resolution needs facet-based pipelines such as ddf-pipeline or Rapthor.
 """
 
 from __future__ import annotations
@@ -90,8 +90,10 @@ def selfcal(
 ) -> SelfCalResult:
     """Run self-calibration on ``column`` and leave the best result in CORRECTED_DATA.
 
-    Several Measurement Sets, such as frequency bands, are imaged together and solved one by one. Solutions are always derived from, and applied to, the original ``column``, so errors do not
-    build up over the cycles. The loop stops when the dynamic range grows by less than ``min_improvement`` (a fraction) while the cycle type stays the same, or falls.
+    Several Measurement Sets, such as frequency bands, are imaged together and solved one by one. Solutions
+    are always derived from, and applied to, the original ``column``, so errors do not build up over the
+    cycles. The loop stops when the dynamic range grows by less than ``min_improvement`` (a fraction) while
+    the cycle type stays the same, or falls.
     """
     sets, out = [Path(m) for m in ([ms] if isinstance(ms, (str, Path)) else ms)], Path(out_dir)
     if imaging.niter <= 0:
@@ -114,9 +116,8 @@ def selfcal(
                 solint_chan=c.solint_chan,
                 cfg=s,
             ).referenced(reference)
-            if (
-                c.mode == "complex"
-            ):  # self-calibration must not move the flux scale, so the mean gain amplitude is fixed at 1
+            # self-calibration must not move the flux scale, so the mean gain amplitude is fixed at 1
+            if c.mode == "complex":
                 with np.errstate(invalid="ignore"):
                     sol.gains = sol.gains / np.exp(np.nanmean(np.log(np.abs(sol.gains))))
             apply_solutions(m, sol, column, "CORRECTED_DATA", update_flags=False)

@@ -23,9 +23,8 @@ class Component:
     dec: float  # deg
     flux: float  # Jy at ref_freq
     ref_freq: float  # Hz
-    spectrum: tuple[float, ...] = (
-        -0.7,
-    )  # log-polynomial: log10 S = log10 S0 + c0 x + c1 x² ..., x = log10(ν/ν0)
+    # log-polynomial: log10 S = log10 S0 + c0 x + c1 x² ..., x = log10(ν/ν0)
+    spectrum: tuple[float, ...] = (-0.7,)
     log_si: bool = True  # False: S = S0 + c0 y + c1 y² ..., y = ν/ν0 - 1 (WSClean's -fit-spectral-pol)
     maj: float = 0.0  # arcsec, FWHM
     min: float = 0.0
@@ -65,7 +64,8 @@ class SkyModel:
         """Stokes I visibilities ``(row, chan)``, by direct Fourier transform.
 
         The cost grows as rows × channels × components, about 10⁸ component-visibilities per second per core.
-        For images with many components use WSClean's ``-predict``. No primary beam and no smearing are applied.
+        For images with many components use WSClean's ``-predict``. No primary beam and no smearing are
+        applied.
         """
         f = np.asarray(freq, float)
         c = self.components
@@ -102,8 +102,11 @@ class SkyModel:
         path = Path(path)
         ref = self.components[0].ref_freq if self.components else 150e6
         lines = [
-            f"FORMAT = Name, Type, Patch, Ra, Dec, I, SpectralIndex, LogarithmicSI, ReferenceFrequency='{ref}', "
-            "MajorAxis, MinorAxis, Orientation",
+            (
+                "FORMAT = Name, Type, Patch, Ra, Dec, I, SpectralIndex, LogarithmicSI, "
+                f"ReferenceFrequency='{ref}', "
+                "MajorAxis, MinorAxis, Orientation"
+            ),
             "",
         ]
         for p in self.patches:
@@ -111,13 +114,18 @@ class SkyModel:
             w = np.array([abs(c.flux) for c in cs]) + 1e-30
             x = (_unit([c.ra for c in cs], [c.dec for c in cs]) * w[:, None]).sum(0)
             lines.append(
-                f", , {p}, {_ra(np.degrees(np.arctan2(x[1], x[0])))}, {_dec(np.degrees(np.arctan2(x[2], np.hypot(*x[:2]))))}"
+                f", , {p}, {_ra(np.degrees(np.arctan2(x[1], x[0])))}, "
+                f"{_dec(np.degrees(np.arctan2(x[2], np.hypot(*x[:2]))))}"
             )
         for i, c in enumerate(self.components):
             gauss = c.maj > 0
             lines.append(
-                f"{c.name or f's{i:05d}'}, {'GAUSSIAN' if gauss else 'POINT'}, {c.patch}, {_ra(c.ra)}, {_dec(c.dec)}, "
-                f"{c.flux:.10g}, [{','.join(f'{x:.8g}' for x in c.spectrum)}], {str(c.log_si).lower()}, {c.ref_freq:.10g}, "
+                (
+                    f"{c.name or f's{i:05d}'}, {'GAUSSIAN' if gauss else 'POINT'}, {c.patch}, {_ra(c.ra)}, "
+                    f"{_dec(c.dec)}, "
+                    f"{c.flux:.10g}, [{','.join(f'{x:.8g}' for x in c.spectrum)}], "
+                    f"{str(c.log_si).lower()}, {c.ref_freq:.10g}, "
+                )
                 + (f"{c.maj:.6g}, {c.min:.6g}, {c.pa:.6g}" if gauss else ", , ")
             )
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -126,7 +134,9 @@ class SkyModel:
 
     @classmethod
     def read(cls, path: str | Path) -> SkyModel:
-        """Read a BBS sky model, including the component lists that WSClean writes with ``-save-source-list``."""
+        """Read a BBS sky model, including the component lists that WSClean writes with
+        ``-save-source-list``.
+        """
         cols, defaults, out = None, {}, []
         for raw in Path(path).read_text(encoding="utf-8").splitlines():
             line = raw.strip()

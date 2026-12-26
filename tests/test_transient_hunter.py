@@ -45,13 +45,10 @@ class FakeMast:
                             (10, 10, {0: 23.23, 1: 24.46, 2: 25.05}[e]),  # fades like T1-02
                             (-60, 40, {0: None, 1: None, 2: 23.8}[e]),  # appears
                             (50, -70 + 0.5 * d, 23.0 if e == 1 else None),  # moves between dithers
-                            (
-                                120,
-                                -30,
-                                22.0 if e == 2 and d != 1 else None,
-                            ),  # the catalogue misses it, also while it is bright
-                            (-120, 90, 21.5 if e == 1 else None),
-                        ]  # a piece of a diffraction spike
+                            # the catalogue misses it, also while it is bright
+                            (120, -30, 22.0 if e == 2 and d != 1 else None),
+                            (-120, 90, 21.5 if e == 1 else None),  # a piece of a diffraction spike
+                        ]
                         if d == 1 and e == 2:
                             add.append((90, 90, 22.0))  # single-exposure cosmic ray
                         for q in add:
@@ -78,9 +75,8 @@ class FakeMast:
                         DEC0,
                     )
                     b = filt.lower()
-                    col = (
-                        (lambda a: f"psf_{b}_{a}") if fi == 0 else (lambda a: f"psf_{a}")
-                    )  # both schema styles
+                    # both schema styles
+                    col = (lambda a: f"psf_{b}_{a}") if fi == 0 else (lambda a: f"psf_{a}")
                     t_ = pa.table(
                         {
                             "label": np.arange(s.sum()),
@@ -172,9 +168,8 @@ def test_candidates_go_to_the_shared_database(env, tmp_path, monkeypatch):
         rows["observatory"]
     ) == {"Nancy Grace Roman Space Telescope"}
     before = [db.get(c) for c in rows["candidate_id"]]
-    assert {e["kind"] for c in before for e in c["evidence"]} == {
-        "other"
-    }  # TNS was not checked, so this is no cross-match
+    # TNS was not checked, so this is no cross-match
+    assert {e["kind"] for c in before for e in c["evidence"]} == {"other"}
     cycle.share(store, cfg)
     assert [db.get(c) for c in rows["candidate_id"]] == before  # nothing new, nothing added
     store.x("UPDATE cands SET status='known' WHERE id=?", alerted[0]["id"])  # the TNS lists it now
@@ -227,9 +222,8 @@ def test_what_the_images_say(bright, faint, artefact, delta, note):
     assert r["artefact"] is artefact and r["note"].startswith(note)
     assert r["delta_mag"] == (None if delta is None else pytest.approx(delta, abs=0.12))
     if bright[0] == 5000:
-        assert images.measure(a)[0] == pytest.approx(
-            5000 * 0.96, rel=0.05
-        )  # the aperture holds 96% of this source
+        # the aperture holds 96% of this source
+        assert images.measure(a)[0] == pytest.approx(5000 * 0.96, rel=0.05)
 
 
 @pytest.mark.parametrize(
@@ -295,10 +289,11 @@ def test_a_known_star_stays_known(env, monkeypatch):
 def test_the_dates_that_are_compared():
     p = lambda t, mag, limit=25.0: dict(name=f"{t}", mjd=t, mag=mag, limit=limit)
     lc = [p(10.0, None, 25.1), p(10.1, None, 25.2), p(20.0, 21.0), p(20.1, None, 26.0), p(20.2, 20.9)]
+    # not 20.1: that is the date on which it is bright
     assert [q["name"] for q in images.pick({"lc": lc})] == [
         "20.2",
         "10.1",
-    ]  # not 20.1: that is the date on which it is bright
+    ]
     assert [q["name"] for q in images.pick({"lc": [p(1.0, 20.0), p(9.0, 22.0)]})] == ["1.0", "9.0"]
 
 
@@ -418,5 +413,8 @@ def test_missing_extra_is_explained(monkeypatch, tmp_path, capsys):
 
 
 def test_core_cli_does_not_load_the_component():
-    code = "import sys, achird.cli; sys.exit(any(m.startswith(('achird.transient_hunter', 'pyarrow')) for m in sys.modules))"
+    code = (
+        "import sys, achird.cli; sys.exit(any(m.startswith(('achird.transient_hunter', 'pyarrow')) for m "
+        "in sys.modules))"
+    )
     assert subprocess.run([sys.executable, "-c", code]).returncode == 0

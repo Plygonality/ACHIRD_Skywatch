@@ -2,7 +2,8 @@
 
     python benchmarks/memory.py STEP [CHANNELS] [PIXELS]
 
-Private memory is what a process really occupies. Pages of memory-mapped files are not counted, because the system can drop them at any time. Linux only.
+Private memory is what a process really occupies. Pages of memory-mapped files are not counted, because the
+system can drop them at any time. Linux only.
 """
 
 from __future__ import annotations
@@ -80,7 +81,8 @@ def main() -> None:
         w.join()
         size = (1 if step == "find_sources" else channels) * pixels**2 * 4 / 1e9
         print(
-            f"{step}: data {size:.2f} GB, peak {peak[0]:.2f} GB, {peak[0] - base:.2f} GB above the start, {time.perf_counter() - t0:.1f} s"
+            f"{step}: data {size:.2f} GB, peak {peak[0]:.2f} GB, {peak[0] - base:.2f} GB above the "
+            f"start, {time.perf_counter() - t0:.1f} s"
         )
 
 

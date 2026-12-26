@@ -105,7 +105,10 @@ def write_timeseries_report(ts: dict, out: Path) -> dict[str, Path]:
     d.kv(ts["cleaning"] | ts["normalisation"] | ts["detrending"])
     d.image(
         paths["plot"],
-        "Top: normalised flux and trend (events shaded). Middle: Lomb-Scargle periodogram. Bottom: detrended flux folded on the BLS period.",
+        (
+            "Top: normalised flux and trend (events shaded). Middle: Lomb-Scargle periodogram. Bottom: "
+            "detrended flux folded on the BLS period."
+        ),
     )
     d.h("Variability")
     d.kv(ts["variability"])

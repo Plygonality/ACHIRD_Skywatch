@@ -8,7 +8,9 @@ SPIKE = 0.55  # real Roman images: diffraction spikes 0.71 to 1.04, point source
 
 
 def pick(c, gap=0.5):
-    """The brightest detection, and the deepest exposure of a date without any. If every date has one: the faintest detection."""
+    """The brightest detection, and the deepest exposure of a date without any. If every date has one: the
+    faintest detection.
+    """
     lc = sorted(c["lc"], key=lambda p: p["mjd"])
     epoch = np.r_[0, np.cumsum(np.diff([p["mjd"] for p in lc]) > gap)]
     hi = min((p for p in lc if p["mag"] is not None), key=lambda p: p["mag"])
@@ -39,7 +41,9 @@ def stamp(model, ra, dec, half=30):
 
 
 def measure(s):
-    """Flux and error (nJy) of what is in the middle of a stamp, and how much it looks like a line: 0 for a point, 1 for a diffraction spike."""
+    """Flux and error (nJy) of what is in the middle of a stamp, and how much it looks like a line: 0 for a
+    point, 1 for a diffraction spike.
+    """
     from scipy.ndimage import map_coordinates
 
     h = s.shape[0] // 2
@@ -64,7 +68,9 @@ def measure(s):
 
 
 def compare(bright, faint, min_delta_mag):
-    """What two stamps say about a change: ``artefact``, ``note``, and ``delta_mag`` if the source is visible on both dates."""
+    """What two stamps say about a change: ``artefact``, ``note``, and ``delta_mag`` if the source is
+    visible on both dates.
+    """
     f1, e1, line = measure(bright)
     f0, e0, _ = measure(faint)
     text = f"{f1:.0f} +/- {e1:.0f} nJy and {f0:.0f} +/- {e0:.0f} nJy"

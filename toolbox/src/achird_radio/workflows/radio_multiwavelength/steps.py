@@ -97,7 +97,9 @@ def _live(cfg, dest: Path) -> dict[str, Any]:
 
 
 def simulate(dest: Path, f: dict[str, Any], seed: int) -> dict[str, Any]:
-    """400 radio sources, 80 % with a counterpart; 40 near-infrared objects per square arcminute; a small image of the centre; radio surveys at 54, 1400 and 3000 MHz."""
+    """400 radio sources, 80 % with a counterpart; 40 near-infrared objects per square arcminute; a small
+    image of the centre; radio surveys at 54, 1400 and 3000 MHz.
+    """
     r = np.random.default_rng(seed)
     ra0, dec0 = f["target"] if isinstance(f["target"], list) else (150.12, 2.21)
     n, half = 400, 20 / 60
@@ -210,7 +212,9 @@ def simulate(dest: Path, f: dict[str, Any], seed: int) -> dict[str, Any]:
 
 
 def identify(cfg: dict[str, Any], acquired: str | Path, out: str | Path) -> None:
-    """Remove the offset between the catalogues, then compute likelihood ratios for every candidate counterpart."""
+    """Remove the offset between the catalogues, then compute likelihood ratios for every candidate
+    counterpart.
+    """
     out, m = Path(out), cfg["matching"]
     syn, paths = cfg["mode"] == "synthetic", read_json(Path(acquired).parent / "input.json")
     with RunRecord("identify", out.parent, m, syn) as rec:
@@ -266,7 +270,9 @@ def identify(cfg: dict[str, Any], acquired: str | Path, out: str | Path) -> None
 
 
 def photometry(cfg: dict[str, Any], acquired: str | Path, matched: str | Path, out: str | Path) -> None:
-    """Aperture photometry on the image at the position of each counterpart, or at the registered radio position when there is none."""
+    """Aperture photometry on the image at the position of each counterpart, or at the registered radio
+    position when there is none.
+    """
     out, o = Path(out), cfg["optical"]
     syn, paths = cfg["mode"] == "synthetic", read_json(Path(acquired).parent / "input.json")
     with RunRecord("photometry", out.parent, o, syn) as rec:
@@ -304,7 +310,8 @@ def photometry(cfg: dict[str, Any], acquired: str | Path, matched: str | Path, o
                 "limit": lim["limit"],
             }
         )
-        # Calibration: a zero point in the header (AB magnitude of one unit), or surface brightness in MJy/sr as JWST images have it
+        # Calibration: a zero point in the header (AB magnitude of one unit), or surface brightness in MJy/sr
+        # as JWST images have it
         unit = str(hd.get("BUNIT", ""))
         zp = float(hd["PHOTZP"]) if "PHOTZP" in hd else None
         if zp is None and unit.replace(" ", "").lower() == "mjy/sr":
@@ -414,13 +421,19 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
     r = Report("Radio sources with optical and infrared counterparts", syn)
     r.add(
         "Offset, optical minus radio",
-        f"{i['offset_ra_arcsec']:+.3f} ± {i['e_offset_ra_arcsec']:.3f}″ in RA, {i['offset_dec_arcsec']:+.3f} ± {i['e_offset_dec_arcsec']:.3f}″ in Dec (removed)",
+        (
+            f"{i['offset_ra_arcsec']:+.3f} ± {i['e_offset_ra_arcsec']:.3f}″ in RA, "
+            f"{i['offset_dec_arcsec']:+.3f} ± {i['e_offset_dec_arcsec']:.3f}″ in Dec (removed)"
+        ),
         offset_ra_arcsec=i["offset_ra_arcsec"],
         offset_dec_arcsec=i["offset_dec_arcsec"],
     )
     r.add(
         "Identified",
-        f"{i['n_identified']} of {i['n_radio']}; estimated reliability {i['reliability']:.3f}, completeness {i['completeness']:.3f}",
+        (
+            f"{i['n_identified']} of {i['n_radio']}; estimated reliability {i['reliability']:.3f}, "
+            f"completeness {i['completeness']:.3f}"
+        ),
         n_identified=i["n_identified"],
         reliability=i["reliability"],
         completeness=i["completeness"],
@@ -472,7 +485,10 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
         i["false_fraction"],
         0,
         0.15,
-        "The same search at random positions, for the sources without a counterpart. It does not use the estimated reliability.",
+        (
+            "The same search at random positions, for the sources without a counterpart. It does not use "
+            "the estimated reliability."
+        ),
     )
     if not syn:
         r.check(
@@ -480,13 +496,19 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
             i["reliability"],
             0.85,
             1,
-            "Below this, use a smaller sigma_extra_arcsec, a deeper catalogue in another band, or visual inspection.",
+            (
+                "Below this, use a smaller sigma_extra_arcsec, a deeper catalogue in another band, or "
+                "visual inspection."
+            ),
         )
     r.figures.append(("spectra/sed.png", "Radio spectrum of the brightest source seen at every frequency"))
     r.limits += [
         "Likelihood ratios suit compact sources. Large double or complex sources need visual inspection.",
         "The radio surveys have different beams; extended sources and blends give wrong spectral indices.",
-        "Sources missing from a survey are left out of that point of the spectrum. The LoTSS catalogue workflow shows how to include limits.",
+        (
+            "Sources missing from a survey are left out of that point of the spectrum. The LoTSS catalogue "
+            "workflow shows how to include limits."
+        ),
         "Luminosities use the fitted spectral index for the K-correction.",
     ]
     r.write(work)

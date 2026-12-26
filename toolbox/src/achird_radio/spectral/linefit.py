@@ -34,9 +34,11 @@ def fit_spectrum(
     noise_correlation: float = 1.0,
     absorption: bool = False,
 ) -> dict:
-    """Fit 0 to ``max_components`` Gaussians. ``x`` in km/s. Returns parameters (amplitude, centre, sigma), their errors, BIC and χ².
+    """Fit 0 to ``max_components`` Gaussians. ``x`` in km/s. Returns parameters (amplitude, centre, sigma),
+    their errors, BIC and χ².
 
-    A component is added only when it lowers the BIC by more than 6 and its integrated S/N exceeds ``min_snr``. The widths include the instrumental resolution.
+    A component is added only when it lowers the BIC by more than 6 and its integrated S/N exceeds
+    ``min_snr``. The widths include the instrumental resolution.
     """
     from scipy.optimize import least_squares
 

@@ -172,7 +172,10 @@ def run_injection_recovery(
         injected = with_science(
             obs,
             science,
-            f"INJECTION TRIAL {trial}: {len(xy)} artificial point sources added by ACHIRD (seed {config.seed}).",
+            (
+                f"INJECTION TRIAL {trial}: {len(xy)} artificial point sources added by ACHIRD (seed "
+                f"{config.seed})."
+            ),
         )
         result = analyze(injected, analysis)
         cat = result.catalog
@@ -268,7 +271,10 @@ def summarise(
             "subset": "recovered injections with snr_proxy >= 10",
             "segment_flux_over_injected": stats("segment_flux"),
             "aperture_flux_corrected_over_injected": stats("aper_flux_corrected"),
-            "definition": "Both quantities in the image unit; aperture flux divided by the analytic Gaussian enclosed fraction.",
+            "definition": (
+                "Both quantities in the image unit; aperture flux divided by the analytic Gaussian "
+                "enclosed fraction."
+            ),
             "status": "DEFINED",
         }
     return {
@@ -308,7 +314,9 @@ def summarise(
         "photometric_accuracy": phot,
         "false_positives": {
             "per_trial": false_pos,
-            "assumption": "Baseline subtraction: detections matching neither an injection nor a baseline detection.",
+            "assumption": (
+                "Baseline subtraction: detections matching neither an injection nor a baseline detection."
+            ),
             "note": "Candidate false positives under that assumption, not proven spurious detections.",
         },
         "baseline_n_sources": int(len(baseline.catalog)),

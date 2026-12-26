@@ -99,7 +99,9 @@ def test_injected_pulses_are_recovered_with_the_right_values():
 
 
 def test_search_efficiency():
-    """Average fraction of the ideal S/N that the search recovers. Measured: 0.82 at 2 ms and 0.89 at 4-8 ms, lost to boxcars, sampling, DM steps and the zero-DM filter."""
+    """Average fraction of the ideal S/N that the search recovers. Measured: 0.82 at 2 ms and 0.89 at 4-8
+    ms, lost to boxcars, sampling, DM steps and the zero-DM filter.
+    """
     eff = []
     for seed in range(8):
         fb = S.simulate(n_time=4096, seed=seed)

@@ -17,9 +17,8 @@ def test_forced_photometry_is_unbiased_with_correct_errors():
     for seed in range(6):
         img = noise_image(seed=seed)
         ra, dec = grid_positions(img, 48, jitter=seed)
-        img.data = img.data + model_image(
-            table(ra, dec, np.full(len(ra), 5e-4)), img
-        )  # half a sigma each: far below detection
+        # half a sigma each: far below detection
+        img.data = img.data + model_image(table(ra, dec, np.full(len(ra), 5e-4)), img)
         f, e = forced.forced_peak(img, ra, dec, np.full(img.data.shape, 1e-3))
         pulls.append((f - 5e-4) / e)
     p = np.concatenate(pulls)
@@ -45,7 +44,9 @@ def test_aperture_photometry():
 
 
 def sky(n_radio=1500, q0=0.75, seed=0, density=30.0):
-    """Radio sources of which 75 % have a counterpart in a simulated optical catalogue with magnitude-dependent density (per square arcmin)."""
+    """Radio sources of which 75 % have a counterpart in a simulated optical catalogue with
+    magnitude-dependent density (per square arcmin).
+    """
     r = np.random.default_rng(seed)
     side = 1.0
     ra, dec = (
@@ -85,7 +86,8 @@ def test_likelihood_ratio_is_calibrated():
     ok = got >= 0
     assert np.mean(got[ok] == true[ok]) == pytest.approx(r.reliability, abs=0.03) and r.reliability > 0.9
     assert np.sum((got == true) & ok) / np.sum(true >= 0) == pytest.approx(r.completeness, abs=0.04)
-    # random positions predict the false identifications of sources without a counterpart, without using the likelihood ratios of the real ones
+    # random positions predict the false identifications of sources without a counterpart, without using the
+    # likelihood ratios of the real ones
     assert np.mean(ok[true < 0]) == pytest.approx(r.random_rate, abs=0.03) and r.random_rate > 0
     # the reliabilities themselves are probabilities
     c = r.candidates
@@ -142,9 +144,8 @@ def test_upper_limits_enter_the_likelihood():
 
     pl = sed.fit("power_law", nu, s, e, limit=[False, False, True, True])
     det = sed.fit("power_law", nu[:2], s[:2], e[:2])
-    assert (
-        pl.params[1] < det.params[1] and pl.minus2lnl > det.minus2lnl + 9
-    )  # the limits pull the slope down and show the model is wrong
+    # the limits pull the slope down and show the model is wrong
+    assert pl.params[1] < det.params[1] and pl.minus2lnl > det.minus2lnl + 9
     with pytest.raises(InvalidDataError, match="cannot constrain"):
         sed.fit("power_law", nu, s, e, limit=[False, True, True, True])
 

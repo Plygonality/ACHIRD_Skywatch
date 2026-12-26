@@ -1,8 +1,9 @@
 """Quick-look imaging in pure Python and C++, with ducc0's w-gridder (Arras et al. 2021, A&A 646, A58).
 
-For inspection, tests and machines without WSClean. It handles Stokes I, natural, uniform and Briggs weighting and Högbom
-CLEAN with major cycles. Memory use is one block of visibilities plus a few images. It has no multiscale CLEAN, no spectral
-fitting across the band and no primary beam: use :mod:`achird_radio.imaging.wsclean` for science images.
+For inspection, tests and machines without WSClean. It handles Stokes I, natural, uniform and Briggs weighting
+and Högbom CLEAN with major cycles. Memory use is one block of visibilities plus a few images. It has no
+multiscale CLEAN, no spectral fitting across the band and no primary beam: use
+:mod:`achird_radio.imaging.wsclean` for science images.
 """
 
 from __future__ import annotations
@@ -32,13 +33,16 @@ def grid_image(
     accuracy: float = 1e-6,
     threads: int | None = None,
 ) -> np.ndarray:
-    """Adjoint transform ``Σ w Re[V exp(-2πi(ul + vm + w(n-1)))]``, shape (y, x) with north up and east left; not normalised."""
+    """Adjoint transform ``Σ w Re[V exp(-2πi(ul + vm + w(n-1)))]``, shape (y, x) with north up and east
+    left; not normalised.
+    """
     from ducc0.wgridder import vis2dirty
 
     cell = cell_arcsec * U.ARCSEC
     v = np.asarray(vis, np.complex128 if accuracy < 2e-5 else np.complex64)
-    # ducc0 predicts with exp(-2πi(ul + vm - w(n-1))), so v changes sign to follow the Measurement Set. u keeps its sign,
-    # because the first image axis runs along -l: east is left. Flipping the image instead would misplace one column.
+    # ducc0 predicts with exp(-2πi(ul + vm - w(n-1))), so v changes sign to follow the Measurement Set. u
+    # keeps its sign, because the first image axis runs along -l: east is left. Flipping the image instead
+    # would misplace one column.
     img = vis2dirty(
         uvw=np.asarray(uvw, float) * [1, -1, 1],
         freq=np.asarray(freq, float),
@@ -106,9 +110,11 @@ class QuickImage:
 def fit_beam(psf: np.ndarray, cell_arcsec: float) -> Beam:
     """Fit a Gaussian to the main lobe of a PSF with north up and east left.
 
-    The fit uses the pixels above 35 % of the peak, so it follows the half-power contour. Other programs use other regions. WSClean's fit reaches
-    further out and gave a major axis 17 % larger for uniform and Briggs 0 weighting in the test array. For natural weighting, where the main lobe is
-    not Gaussian, no single beam describes the lobe and the fits differ by more. Integrated fluxes of extended emission inherit that difference.
+    The fit uses the pixels above 35 % of the peak, so it follows the half-power contour. Other programs use
+    other regions. WSClean's fit reaches further out and gave a major axis 17 % larger for uniform and Briggs
+    0 weighting in the test array. For natural weighting, where the main lobe is not Gaussian, no single beam
+    describes the lobe and the fits differ by more. Integrated fluxes of extended emission inherit that
+    difference.
     """
     from scipy.ndimage import label
     from scipy.optimize import least_squares
@@ -149,10 +155,13 @@ def image_ms(
     threads: int | None = None,
     major_cycles: int = 8,
 ) -> QuickImage:
-    """Image Stokes I from one or more Measurement Sets with the same phase centre, such as the bands of one observation.
+    """Image Stokes I from one or more Measurement Sets with the same phase centre, such as the bands of one
+    observation.
 
-    With ``niter > 0`` the image is cleaned in major cycles, as in WSClean: Högbom CLEAN finds components down to a fifth of the highest residual, and these are then subtracted from the visibilities. That matters in wide
-    fields, where the w-term changes the PSF with position, so that subtracting one PSF in the image leaves residuals of about 1 % of the source.
+    With ``niter > 0`` the image is cleaned in major cycles, as in WSClean: Högbom CLEAN finds components down
+    to a fifth of the highest residual, and these are then subtracted from the visibilities. That matters in
+    wide fields, where the w-term changes the PSF with position, so that subtracting one PSF in the image
+    leaves residuals of about 1 % of the source.
     """
     if npix < 64 or npix % 2:
         raise InvalidDataError("npix must be an even number of at least 64.")

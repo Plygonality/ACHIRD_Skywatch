@@ -1,4 +1,6 @@
-"""The commands of ``achird radio``, which also run as ``achird-radio``. Every subcommand is a thin layer over a public function, so scripts can do the same things."""
+"""The commands of ``achird radio``, which also run as ``achird-radio``. Every subcommand is a thin layer
+over a public function, so scripts can do the same things.
+"""
 
 from __future__ import annotations
 
@@ -166,13 +168,16 @@ def workflow(a) -> int:
 
 
 def _candidates(work: Path, db: str | None, everything: bool = False) -> int:
-    """Put the finds of a run in the candidate database, and say what happened. Returns how many there were."""
+    """Put the finds of a run in the candidate database, and say what happened. Returns how many there
+    were.
+    """
     from achird_radio.workflows import candidates as C
 
     done, db = C.register(work, db, everything)
     if done:
         print(
-            f"{len(done)} candidates in {db}, {sum(new for _, new in done)} of them new. To see them: achird candidates --db {db} list"
+            f"{len(done)} candidates in {db}, {sum(new for _, new in done)} of them new. To see them: "
+            f"achird candidates --db {db} list"
         )
     return len(done)
 
@@ -181,7 +186,8 @@ def candidates(a) -> int:
     for w in a.workdir:
         if not _candidates(Path(w), a.db, everything=a.all):
             print(
-                f"{w}: no candidates. Only the workflow transient_timedomain searches for them. To add rows of another table: achird candidates add TABLE --where CONDITION --reason TEXT"
+                f"{w}: no candidates. Only the workflow transient_timedomain searches for them. To add "
+                "rows of another table: achird candidates add TABLE --where CONDITION --reason TEXT"
             )
     return 0
 
@@ -243,7 +249,9 @@ def rmsynth(a) -> int:
 
 
 def container(a) -> int:
-    """Run any other ``achird-radio`` command in the container. It sees the current folder and every file or folder given with a full path."""
+    """Run any other ``achird-radio`` command in the container. It sees the current folder and every file
+    or folder given with a full path.
+    """
     import subprocess
 
     from achird_radio.core.external import ToolRunner, container_path
@@ -251,7 +259,8 @@ def container(a) -> int:
     r = ToolRunner.from_environment()
     if r.backend == "native":
         raise AchirdError(
-            f"Set ACHIRD_RADIO_CONTAINER first, for example to docker:achird-radio:{__version__}. The README explains how to build that image."
+            f"Set ACHIRD_RADIO_CONTAINER first, for example to docker:achird-radio:{__version__}. The "
+            "README explains how to build that image."
         )
     if not a.args:
         raise AchirdError(
@@ -262,10 +271,11 @@ def container(a) -> int:
         *(y for x, y in zip(a.args, a.args[1:]) if x == "--db"),
         *(x[5:] for x in a.args if x.startswith("--db=")),
     ]
+    # these write to the shared candidate database, which lies in another folder
     if a.args[0] in (
         "workflow",
         "candidates",
-    ):  # these write to the shared candidate database, which lies in another folder
+    ):
         from achird.candidates import default_db
 
         db = Path(default_db()).resolve()
@@ -294,7 +304,8 @@ def doctor(a) -> int:
 
     v = versions()
     print(
-        f"Achird Radio {__version__}, Python {v.get('python', sys.version.split()[0])}, {os.cpu_count()} processors"
+        f"Achird Radio {__version__}, Python {v.get('python', sys.version.split()[0])}, "
+        f"{os.cpu_count()} processors"
     )
     try:
         from achird_radio import _kernels  # noqa: F401
@@ -361,7 +372,10 @@ def parser(prog: str = "achird-radio") -> argparse.ArgumentParser:
     out = o("-o", "--out", help="output file; the extension sets the format (.ecsv, .fits, .csv)")
     where = o(
         "target",
-        help="name, or RA,Dec in degrees such as 150.1,2.2 (for a negative RA or a leading minus sign, write -- first)",
+        help=(
+            "name, or RA,Dec in degrees such as 150.1,2.2 (for a negative RA or a leading minus sign, "
+            "write -- first)"
+        ),
     )
     add(
         "archives",
@@ -432,7 +446,10 @@ def parser(prog: str = "achird-radio") -> argparse.ArgumentParser:
         o("-n", "--dry-run", action="store_true"),
         o(
             "--db",
-            help="candidate database for what the run finds; by default the one that all ACHIRD tools share, and for simulated data one in the folder of the run",
+            help=(
+                "candidate database for what the run finds; by default the one that all ACHIRD tools "
+                "share, and for simulated data one in the folder of the run"
+            ),
         ),
         o("--no-db", action="store_true", help="do not put candidates in a database"),
         o("--snakemake", nargs=argparse.REMAINDER, help="everything after this goes to Snakemake"),
@@ -444,7 +461,10 @@ def parser(prog: str = "achird-radio") -> argparse.ArgumentParser:
         o("workdir", nargs="+", help="folder of a run"),
         o(
             "--db",
-            help="by default the one that all ACHIRD tools share, and for simulated data one in the folder of the run",
+            help=(
+                "by default the one that all ACHIRD tools share, and for simulated data one in the folder "
+                "of the run"
+            ),
         ),
         o("--all", action="store_true", help="also when there are suspiciously many"),
     )
@@ -507,10 +527,11 @@ def parser(prog: str = "achird-radio") -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None, prog: str = "achird-radio") -> int:
+    # the default encoding on Windows lacks characters such as σ; print ? instead of stopping
     for s in (
         sys.stdout,
         sys.stderr,
-    ):  # the default encoding on Windows lacks characters such as σ; print ? instead of stopping
+    ):
         if hasattr(s, "reconfigure"):
             s.reconfigure(errors="replace")
     a = parser(prog).parse_args(argv)

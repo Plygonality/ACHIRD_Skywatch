@@ -107,7 +107,10 @@ class TESSAdapter(ObservatoryAdapter):
     )
     limitations = (
         "TPF light curves are a plain sum in the pipeline aperture, without ACHIRD background modelling.",
-        "21 arcsec pixels: blending with neighbours is common; check contamination (CROWDSAP) before interpreting.",
+        (
+            "21 arcsec pixels: blending with neighbours is common; check contamination (CROWDSAP) before "
+            "interpreting."
+        ),
         "Default quality mask removes pointing, momentum-dump, manual and bad-calibration cadences only.",
     )
 

@@ -315,6 +315,7 @@ def difference_image(
     arr, _ = reproject_interp((np.asarray(obs1.science, float), obs1.wcs), obs2.wcs, shape_out=obs2.shape)
     info["resampled"] = True
     info["method"] = (
-        "reproject_interp (bilinear); flux per pixel assumed (surface-brightness units preserve, counts do not)"
+        "reproject_interp (bilinear); flux per pixel assumed (surface-brightness units preserve, "
+        "counts do not)"
     )
     return np.asarray(obs2.science, float) - scale * arr, info

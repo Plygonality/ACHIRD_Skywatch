@@ -64,9 +64,8 @@ def test_fit_recovers_a_resolved_source_and_deconvolves_it():
     img.data = img.data + gaussfit.model_image(
         table([180.02], [45.03], [0.1], [true.maj], [true.min], [true.pa]), img
     )
-    t = gaussfit.find_sources(
-        img, gaussfit.FinderConfig(peak_sigma=6)
-    )  # this noise field has a 4.8 sigma peak
+    # this noise field has a 4.8 sigma peak
+    t = gaussfit.find_sources(img, gaussfit.FinderConfig(peak_sigma=6))
     assert len(t) == 1
     r = t[0]
     assert float(r["ra"]) == pytest.approx(180.02, abs=1e-5) and float(r["dec"]) == pytest.approx(
@@ -223,7 +222,9 @@ def test_pybdsf_without_sources(tmp_path):
 
 
 def test_pybdsf_handles_complex_sources(tmp_path):
-    """Bent and ring-shaped sources use a part of PyBDSF 1.14.1 that fails with NumPy 2.5. A real LoTSS image showed it."""
+    """Bent and ring-shaped sources use a part of PyBDSF 1.14.1 that fails with NumPy 2.5. A real LoTSS
+    image showed it.
+    """
     pytest.importorskip("bdsf")
     img = noise_image(256)
     a = np.linspace(0, 1.6 * np.pi, 40)
@@ -237,7 +238,9 @@ def test_pybdsf_handles_complex_sources(tmp_path):
 
 
 def test_resolved_sources_in_a_blurred_image():
-    """Calibration errors blur real survey images, so total/peak of point sources is above 1. A comparison with the restoring beam calls them all resolved."""
+    """Calibration errors blur real survey images, so total/peak of point sources is above 1. A comparison
+    with the restoring beam calls them all resolved.
+    """
     r = np.random.default_rng(1)
     n, blur = 4000, 1.21
     s = 5e-4 * r.random(n) ** (-1 / 1.1)

@@ -166,9 +166,10 @@ class JWSTAdapter(ObservatoryAdapter):
             raise UnsupportedProductError(f"{path.name} EXTRACT1D lacks WAVELENGTH/FLUX columns.")
         err = col("FLUX_ERROR")
         dq = col("DQ")
-        unit = lambda name: (
-            data.columns[data.columns.names[names.index(name)]].unit if name in names else None
-        )  # noqa: E731
+
+        def unit(name):
+            return data.columns[data.columns.names[names.index(name)]].unit if name in names else None
+
         primary = hdul[0].header
         acquisition = read_acquisition_record(path, sha)
         kind, note = classify_kind(acquisition, observatory="JWST")

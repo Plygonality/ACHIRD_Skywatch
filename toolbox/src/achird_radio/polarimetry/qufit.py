@@ -12,7 +12,9 @@ from achird_radio.polarimetry import rmsynth
 
 
 def model(params: np.ndarray, lam2: np.ndarray, kind: str) -> np.ndarray:
-    """Complex polarisation. Parameters per component: Re and Im of P at λ²=0, RM, and σ_RM for ``external`` (Burn's external dispersion, ``exp(−2σ²λ⁴)``)."""
+    """Complex polarisation. Parameters per component: Re and Im of P at λ²=0, RM, and σ_RM for
+    ``external`` (Burn's external dispersion, ``exp(−2σ²λ⁴)``).
+    """
     k = 4 if kind == "external" else 3
     out = np.zeros(len(lam2), complex)
     for c in np.reshape(params, (-1, k)):
@@ -52,10 +54,13 @@ def fit(
     kinds: tuple[str, ...] = ("screen", "external"),
     max_components: int = 2,
 ) -> list[QUFit]:
-    """Fit all models and return them with the best (lowest BIC) first. Start values come from RM synthesis with RM-CLEAN.
+    """Fit all models and return them with the best (lowest BIC) first. Start values come from RM synthesis
+    with RM-CLEAN.
 
-    The BIC gets an extra ``2 ln N`` per component, with N the number of independent Faraday depths searched. Without it, the highest of many noise peaks is
-    accepted as a second component. A difference in BIC under about 6 does not favour either model. Fit fractional q and u (divided by a Stokes I model) when the spectrum is steep.
+    The BIC gets an extra ``2 ln N`` per component, with N the number of independent Faraday depths searched.
+    Without it, the highest of many noise peaks is accepted as a second component. A difference in BIC under
+    about 6 does not favour either model. Fit fractional q and u (divided by a Stokes I model) when the
+    spectrum is steep.
     """
     from scipy.optimize import least_squares
 

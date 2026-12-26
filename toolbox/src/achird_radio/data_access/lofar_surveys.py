@@ -1,7 +1,8 @@
 """LOFAR Surveys releases (https://lofar-surveys.org): cutouts, catalogues and release pages.
 
-The cutout service covers LoTSS DR2 and DR3 at 6 and 20 arcsec. Catalogues come from the ASTRON VO. Large products, such as full
-mosaics, visibilities, deep-field and high-resolution images, are listed on the release pages in :data:`RELEASES`.
+The cutout service covers LoTSS DR2 and DR3 at 6 and 20 arcsec. Catalogues come from the ASTRON VO. Large
+products, such as full mosaics, visibilities, deep-field and high-resolution images, are listed on the release
+pages in :data:`RELEASES`.
 """
 
 from __future__ import annotations
@@ -154,16 +155,22 @@ def get(key: str) -> Release:
 def cutout_url(
     target: Any, size_arcmin: float, release: str = "lotss_dr3", low_resolution: bool = False
 ) -> str:
-    """Address of a FITS cutout. ``low_resolution`` selects the 20 arcsec images instead of the 6 arcsec ones."""
+    """Address of a FITS cutout. ``low_resolution`` selects the 20 arcsec images instead of the 6 arcsec
+    ones.
+    """
     r = get(release)
     if not r.cutouts:
         raise InvalidDataError(f"{r.title} has no cutout service. See {r.page}.")
     if not 0 < size_arcmin <= 60:
         raise InvalidDataError(
-            "Choose a cutout size of up to 60 arcmin. Larger fields run off the edge of a mosaic; download the mosaics instead."
+            "Choose a cutout size of up to 60 arcmin. Larger fields run off the edge of a mosaic; "
+            "download the mosaics instead."
         )
     p = vo.resolve_target(target)
-    pos = f"{p.ra.to_string(unit='hourangle', sep=':', precision=3, pad=True)} {p.dec.to_string(unit='deg', sep=':', precision=2, pad=True, alwayssign=True)}"
+    pos = (
+        f"{p.ra.to_string(unit='hourangle', sep=':', precision=3, pad=True)} "
+        f"{p.dec.to_string(unit='deg', sep=':', precision=2, pad=True, alwayssign=True)}"
+    )
     return f"{SITE}/{release.split('_')[1]}{'-low' if low_resolution else ''}-cutout.fits?" + urlencode(
         {"pos": pos, "size": f"{size_arcmin:g}"}, quote_via=quote
     )
@@ -177,11 +184,15 @@ def cutout(
     low_resolution: bool = False,
     session: Any = None,
 ) -> Path:
-    """Download a FITS cutout and check that it is one. The service reports positions without data as an error page."""
+    """Download a FITS cutout and check that it is one. The service reports positions without data as an
+    error page.
+    """
     from achird_radio.data_access.retrieve import fetch
 
     p = vo.resolve_target(target)
-    name = f"{release}{'_20asec' if low_resolution else '_6asec'}_{p.ra.deg:.4f}{p.dec.deg:+.4f}_{size_arcmin:g}arcmin.fits"
+    resolution = "20asec" if low_resolution else "6asec"
+    position = f"{p.ra.deg:.4f}{p.dec.deg:+.4f}"
+    name = f"{release}_{resolution}_{position}_{size_arcmin:g}arcmin.fits"
     url = cutout_url(p, size_arcmin, release, low_resolution)
     return Path(fetch(url, dest, archive="lofar_surveys", filename=name, session=session).path)
 

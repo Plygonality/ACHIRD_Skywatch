@@ -1,7 +1,8 @@
 """Search for single dispersed pulses: pulsars and fast radio bursts.
 
-Incoherent dedispersion runs in the C++ kernel. For large surveys on a GPU use AMBER (built for Apertif), Heimdall or astro-accelerate, and use this module to check their
-candidates or to measure the completeness of a search with injected pulses.
+Incoherent dedispersion runs in the C++ kernel. For large surveys on a GPU use AMBER (built for Apertif),
+Heimdall or astro-accelerate, and use this module to check their candidates or to measure the completeness of
+a search with injected pulses.
 """
 
 from __future__ import annotations
@@ -30,7 +31,9 @@ def smearing(dm, freq_mhz, width_mhz):
 
 
 def dm_plan(fb: Filterbank, dm_max: float, dm_min: float = 0.0, tolerance: float = 1.25) -> np.ndarray:
-    """Trial DMs. Between neighbouring trials the pulse broadens by at most ``tolerance``, for a pulse as narrow as the sampling and channel smearing allow (Levin 2012)."""
+    """Trial DMs. Between neighbouring trials the pulse broadens by at most ``tolerance``, for a pulse as
+    narrow as the sampling and channel smearing allow (Levin 2012).
+    """
     if not 0 <= dm_min < dm_max or tolerance <= 1:
         raise InvalidDataError("Need 0 <= dm_min < dm_max and a tolerance above 1.")
     f, df = float(np.mean(fb.freq)), fb.channel_width
@@ -38,9 +41,8 @@ def dm_plan(fb: Filterbank, dm_max: float, dm_min: float = 0.0, tolerance: float
     out = [dm_min]
     while out[-1] < dm_max:
         w = np.hypot(fb.tsamp, smearing(out[-1], f, df))
-        step = (
-            2 * np.sqrt(tolerance**2 - 1) * w / (2 * K_DM * band * f**-3.0)
-        )  # the largest error is half a step
+        # the largest error is half a step
+        step = 2 * np.sqrt(tolerance**2 - 1) * w / (2 * K_DM * band * f**-3.0)
         out.append(out[-1] + step)
     return np.array(out)
 
@@ -50,20 +52,22 @@ class SearchConfig:
     threshold: float = 7.0
     max_width_s: float = 0.1
     channel_clip: float = 5.0  # channels whose mean or variance deviates more than this are masked
-    zero_dm: bool = True  # subtract the mean over frequency: removes broadband interference, and weakens pulses with low DM
+    # subtract the mean over frequency: removes broadband interference, and weakens pulses with low DM
+    zero_dm: bool = True
     baseline_s: float = 1.0
     cluster_s: float = 0.05
 
 
 def clean(fb: Filterbank, cfg: SearchConfig) -> tuple[np.ndarray, np.ndarray]:
-    """Normalise channels to zero mean and unit variance, mask outlying ones, and remove the zero-DM signal. Returns data and the mask of good channels."""
+    """Normalise channels to zero mean and unit variance, mask outlying ones, and remove the zero-DM
+    signal. Returns data and the mask of good channels.
+    """
     d = np.array(fb.data, np.float32)
     mean, std = d.mean(1), d.std(1)
     good = std > 0
     d1 = np.zeros(len(d))
-    d1[good] = np.mean(np.diff(d[good], axis=1) ** 2, 1) / (
-        2 * std[good] ** 2
-    )  # below 1 when a channel has slow variations
+    # below 1 when a channel has slow variations
+    d1[good] = np.mean(np.diff(d[good], axis=1) ** 2, 1) / (2 * std[good] ** 2)
     for q in (np.log(np.where(good, std, 1)), d1):
         r = q - median_filter(q, min(31, len(q) // 2 * 2 - 1), mode="nearest")
         s = 1.4826 * np.median(np.abs(r[good] - np.median(r[good])))
@@ -79,10 +83,13 @@ def clean(fb: Filterbank, cfg: SearchConfig) -> tuple[np.ndarray, np.ndarray]:
 
 
 def search(fb: Filterbank, dms: np.ndarray, config: SearchConfig | None = None) -> Table:
-    """Find pulses above ``threshold`` σ. Returns one row per cluster of detections, at the trial with the highest S/N.
+    """Find pulses above ``threshold`` σ. Returns one row per cluster of detections, at the trial with the
+    highest S/N.
 
-    ``time_s`` is the arrival time at the highest frequency, relative to the start of the data. ``snr_dm0`` is the S/N at the same time without dedispersion; if it is comparable to ``snr``, the event is probably terrestrial.
-    The number of independent trials is in the metadata, with the number of false detections expected for Gaussian noise. Real data have more, because of interference.
+    ``time_s`` is the arrival time at the highest frequency, relative to the start of the data. ``snr_dm0`` is
+    the S/N at the same time without dedispersion; if it is comparable to ``snr``, the event is probably
+    terrestrial. The number of independent trials is in the metadata, with the number of false detections
+    expected for Gaussian noise. Real data have more, because of interference.
     """
     from scipy.stats import norm
 
@@ -93,7 +100,8 @@ def search(fb: Filterbank, dms: np.ndarray, config: SearchConfig | None = None) 
     delay = np.rint(dispersion_delay(dms[:, None], fb.freq[None, :], ftop) / fb.tsamp).astype(np.int64)
     if delay.max() >= fb.data.shape[1]:
         raise InvalidDataError(
-            f"A pulse at DM {dms.max():.0f} takes {delay.max() * fb.tsamp:.1f} s to cross the band, longer than the data ({fb.data.shape[1] * fb.tsamp:.1f} s)."
+            f"A pulse at DM {dms.max():.0f} takes {delay.max() * fb.tsamp:.1f} s to cross the band, "
+            f"longer than the data ({fb.data.shape[1] * fb.tsamp:.1f} s)."
         )
     raw = d if not cfg.zero_dm else clean(fb, SearchConfig(channel_clip=cfg.channel_clip, zero_dm=False))[0]
     widths = 2 ** np.arange(0, max(1, int(np.log2(max(1, cfg.max_width_s / fb.tsamp))) + 1))
@@ -137,7 +145,8 @@ def search(fb: Filterbank, dms: np.ndarray, config: SearchConfig | None = None) 
     r = r[np.argsort(-r[:, 3])]
     used = np.zeros(len(r), bool)
     out = []
-    # At a wrong DM a pulse shows up shifted in time by up to the change in band-averaged delay, so members of a cluster lie along a sloping line.
+    # At a wrong DM a pulse shows up shifted in time by up to the change in band-averaged delay, so members of
+    # a cluster lie along a sloping line.
     slope = float(np.mean(dispersion_delay(1.0, fb.freq, ftop)))
     for a in range(len(r)):
         if used[a]:
@@ -153,9 +162,11 @@ def search(fb: Filterbank, dms: np.ndarray, config: SearchConfig | None = None) 
 
 
 def _norm(x: np.ndarray, base: int, floor: float) -> np.ndarray:
-    """Remove a running mean and scale to unit noise. At the ends the mean is taken over the samples that exist.
+    """Remove a running mean and scale to unit noise. At the ends the mean is taken over the samples that
+    exist.
 
-    ``floor`` is the smallest noise to accept. The zero-DM filter cancels the sum over channels at DM 0, and dividing by the rounding noise that is left would turn it into detections.
+    ``floor`` is the smallest noise to accept. The zero-DM filter cancels the sum over channels at DM 0, and
+    dividing by the rounding noise that is left would turn it into detections.
     """
     x = np.asarray(x, float)
     b = min(base, len(x))
@@ -167,7 +178,9 @@ def _norm(x: np.ndarray, base: int, floor: float) -> np.ndarray:
 def inject_pulse(
     fb: Filterbank, dm: float, time_s: float, width_s: float, snr: float, spectral_index: float = 0.0
 ) -> Filterbank:
-    """Add a Gaussian pulse (FWHM ``width_s``) whose S/N after ideal dedispersion and matched filtering is ``snr``, given the noise of the data. Channel smearing is included."""
+    """Add a Gaussian pulse (FWHM ``width_s``) whose S/N after ideal dedispersion and matched filtering is
+    ``snr``, given the noise of the data. Channel smearing is included.
+    """
     d = np.array(fb.data, np.float32)
     std = d.std(1)
     t = np.arange(d.shape[1]) * fb.tsamp
@@ -210,7 +223,9 @@ def simulate(
 
 
 def dedispersed(fb: Filterbank, dm: float, ref_mhz: float | None = None) -> np.ndarray:
-    """Dynamic spectrum (channel, time) with the dispersion of ``dm`` removed, for plots. Samples shifted in from outside are NaN."""
+    """Dynamic spectrum (channel, time) with the dispersion of ``dm`` removed, for plots. Samples shifted
+    in from outside are NaN.
+    """
     k = np.rint(dispersion_delay(dm, fb.freq, ref_mhz or fb.freq.max()) / fb.tsamp).astype(int)
     out = np.full(fb.data.shape, np.nan, np.float32)
     n = fb.data.shape[1]

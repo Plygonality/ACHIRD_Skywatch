@@ -12,9 +12,11 @@ _H, _MH, _MSUN, _MPC = 6.62607015e-34, 1.6735575e-27, 1.98841e30, 3.085677581491
 
 
 def hi_mass(flux_jy_hz, d_l_mpc):
-    """HI mass in solar masses from ``∫S dν`` (Jy Hz, observed frame) and the luminosity distance: 49.7 D_L² S, for optically thin gas.
+    """HI mass in solar masses from ``∫S dν`` (Jy Hz, observed frame) and the luminosity distance: 49.7 D_L²
+    S, for optically thin gas.
 
-    With frequencies there is no redshift factor to forget (Meyer et al. 2017, PASA 34, 52). See :func:`hi_mass_velocity` for Jy km/s.
+    With frequencies there is no redshift factor to forget (Meyer et al. 2017, PASA 34, 52). See
+    :func:`hi_mass_velocity` for Jy km/s.
     """
     return (
         16
@@ -29,12 +31,16 @@ def hi_mass(flux_jy_hz, d_l_mpc):
 
 
 def hi_mass_velocity(flux_jy_kms, d_l_mpc, z=0.0):
-    """HI mass from ``∫S dv`` in Jy km/s with ``dv = c dν/ν_rest × (1+z)²``, i.e. optical-velocity widths c·Δz: ``2.36e5 D_L² S / (1+z)²``."""
+    """HI mass from ``∫S dv`` in Jy km/s with ``dv = c dν/ν_rest × (1+z)²``, i.e. optical-velocity widths
+    c·Δz: ``2.36e5 D_L² S / (1+z)²``.
+    """
     return hi_mass(np.asarray(flux_jy_kms) * 1e3 * U.HI_REST_HZ / U.C / (1 + np.asarray(z)) ** 2, d_l_mpc)
 
 
 def hi_column_density(m0_jybeam_kms, beam, z=0.0):
-    """Column density (cm⁻²) from a moment-0 map in Jy/beam km/s: ``1.10e24 (1+z)² S/(θmaj θmin)`` with widths c·Δz. Optically thin gas."""
+    """Column density (cm⁻²) from a moment-0 map in Jy/beam km/s: ``1.10e24 (1+z)² S/(θmaj θmin)`` with
+    widths c·Δz. Optically thin gas.
+    """
     t = U.jybeam_to_kelvin(1.0, U.HI_REST_HZ, beam.maj, beam.min)
     return 1.823e18 * t * np.asarray(m0_jybeam_kms) * (1 + z) ** 2
 
@@ -51,14 +57,18 @@ def line_luminosity(flux_jy_kms, nu_obs_ghz, d_l_mpc, z):
 
 
 def molecular_mass(l_co_prime, alpha_co: float = 4.3, r_j1: float = 1.0):
-    """Molecular gas mass. ``alpha_co`` in M☉/(K km/s pc²): 4.3 for the Milky Way including helium, about 0.8 in starbursts. This factor dominates the error."""
+    """Molecular gas mass. ``alpha_co`` in M☉/(K km/s pc²): 4.3 for the Milky Way including helium, about
+    0.8 in starbursts. This factor dominates the error.
+    """
     if r_j1 <= 0:
         raise InvalidDataError("r_j1 must be positive.")
     return alpha_co * np.asarray(l_co_prime) / r_j1
 
 
 def line_width(v: np.ndarray, s: np.ndarray, level: float = 0.5) -> tuple[float, float]:
-    """Width (km/s) at a fraction of the peak and the central velocity, by linear interpolation from the outside inwards."""
+    """Width (km/s) at a fraction of the peak and the central velocity, by linear interpolation from the
+    outside inwards.
+    """
     o = np.argsort(v)
     v, s = np.asarray(v, float)[o], np.nan_to_num(np.asarray(s, float)[o])
     cut = level * s.max()

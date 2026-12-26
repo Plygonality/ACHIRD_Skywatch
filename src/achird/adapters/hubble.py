@@ -61,7 +61,10 @@ class HubbleAdapter(ObservatoryAdapter):
     limitations = (
         "One chip per Observation; mosaic both chips with drizzled products instead.",
         "Drizzled WHT maps are not converted to uncertainty.",
-        "Distortion: _flt/_flc FITS WCS includes SIP where present; detector-to-image lookup tables (D2IMARR/WCSDVARR) are read by astropy when present.",
+        (
+            "Distortion: _flt/_flc FITS WCS includes SIP where present; detector-to-image lookup tables "
+            "(D2IMARR/WCSDVARR) are read by astropy when present."
+        ),
         "WFPC2, STIS, COS and NICMOS are not supported by this adapter.",
     )
 

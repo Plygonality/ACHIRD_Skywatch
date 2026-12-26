@@ -13,12 +13,9 @@ def push(cfg, title, body):
     if not a["ntfy_topic"]:
         return False
     try:
-        r = requests.post(
-            f"{a['ntfy_server'].rstrip('/')}/{a['ntfy_topic']}",
-            data=body.encode(),
-            headers={"Title": title},
-            timeout=30,
-        )
+        message = {"data": body.encode(), "headers": {"Title": title}, "timeout": 30}
+        # test_never_submits_to_tns compares the text of every request in this package, so the quotes stay
+        r = requests.post(f'{a["ntfy_server"].rstrip("/")}/{a["ntfy_topic"]}', **message)  # fmt: skip
         r.raise_for_status()
         return True
     except Exception as e:
@@ -31,7 +28,10 @@ def sync(store, mast, cfg):
     for r in mast.exposures(S["programs"]):
         if not S["filters"] or r["filter"] in [f.upper() for f in S["filters"]]:
             store.db.execute(
-                "INSERT OR IGNORE INTO cats(name,program,detector,filter,mjd,state) VALUES(?,?,?,?,?,'queued')",
+                (
+                    "INSERT OR IGNORE INTO cats(name,program,detector,filter,mjd,state) "
+                    "VALUES(?,?,?,?,?,'queued')"
+                ),
                 (r["name"], r["program"], r["detector"], r["filter"], r["mjd"]),
             )
     store.db.commit()
@@ -64,7 +64,10 @@ def sync(store, mast, cfg):
             fails += 1
             log.warning("%s: %s", r["name"], e)
             store.x(
-                "UPDATE cats SET tries=tries+1, state=CASE WHEN tries>=9 THEN 'missing' ELSE 'queued' END WHERE name=?",
+                (
+                    "UPDATE cats SET tries=tries+1, state=CASE WHEN tries>=9 THEN 'missing' ELSE 'queued' "
+                    "END WHERE name=?"
+                ),
                 r["name"],
             )
             if fails >= 10:
@@ -175,16 +178,14 @@ def vet(store, cfg, mast, touched):
                 except Exception as e:
                     log.warning("images of TH-%04d failed: %s", r["id"], e)
                     ck["_tries"] = ck.get("_tries", 0) + 1
-                    retry = ck["_tries"] < 3 and not isinstance(
-                        e, ImportError
-                    )  # the archive may be back next time, a missing package is not
+                    # the archive may be back next time, a missing package is not
+                    retry = ck["_tries"] < 3 and not isinstance(e, ImportError)
                     ck["Images"] = WAITING if retry else f"not checked ({type(e).__name__})"
             if ck.get("_images") == pair:
                 if ck["_artefact"]:
                     status = "artefact"
-                elif (
-                    ck["_delta"] is not None and best["lower_limit"]
-                ):  # the images show it on both dates, so the limit is not the change
+                elif ck["_delta"] is not None and best["lower_limit"]:
+                    # the images show it on both dates, so the limit is not the change
                     best.update(
                         delta_mag=round(ck["_delta"], 3),
                         lower_limit=False,
@@ -212,7 +213,9 @@ TOO_MANY = 200
 
 
 def share(store, cfg):
-    """Copy the candidates to the database that all ACHIRD tools share. One that turns out to be known gets that as evidence."""
+    """Copy the candidates to the database that all ACHIRD tools share. One that turns out to be known gets
+    that as evidence.
+    """
     from achird.candidates import CandidateStore, Find, shared_db
 
     db = CandidateStore(Path(cfg["candidates"]["db"] or shared_db()).expanduser())
@@ -231,7 +234,10 @@ def share(store, cfg):
             source_sha256="NO-CHECKSUM",
             source_file=b["lc"][-1]["name"],
             data_kind="UNVERIFIED",  # the catalogues come from MAST, but no checksum of them is kept
-            reason=f"Source {b['kind']}: {'at least ' if b['lower_limit'] else ''}{b['delta_mag']:.2f} mag in {b['filter']}, {b['sigma']:.1f} sigma. Achird Transient Hunter score {r['score']:.1f}",
+            reason=(
+                f"Source {b['kind']}: {'at least ' if b['lower_limit'] else ''}{b['delta_mag']:.2f} mag in "
+                f"{b['filter']}, {b['sigma']:.1f} sigma. Achird Transient Hunter score {r['score']:.1f}"
+            ),
             ra=r["ra"],
             dec=r["dec"],
             snr=b["sigma"],

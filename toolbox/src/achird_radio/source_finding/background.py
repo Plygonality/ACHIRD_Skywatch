@@ -17,8 +17,9 @@ def rms_map(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Background and rms in boxes of ``box`` pixels every ``step`` pixels, interpolated to every pixel.
 
-    Uses the median and standard deviation after sigma clipping. The deviation is corrected for the noise that the clipping
-    removes (a 3σ clip lowers it by 1.4 %). A box should be at least 20 beams wide, otherwise sources raise their own noise estimate.
+    Uses the median and standard deviation after sigma clipping. The deviation is corrected for the noise that
+    the clipping removes (a 3σ clip lowers it by 1.4 %). A box should be at least 20 beams wide, otherwise
+    sources raise their own noise estimate.
     """
     from scipy.ndimage import zoom
     from scipy.stats import norm

@@ -15,10 +15,13 @@ from achird_radio.core.image import RadioImage
 def forced_peak(
     img: RadioImage, ra: Sequence[float], dec: Sequence[float], rms: np.ndarray | None = None
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Brightness (Jy/beam) and noise at positions in a radio image, by cubic interpolation. For an unresolved source this is its flux density.
+    """Brightness (Jy/beam) and noise at positions in a radio image, by cubic interpolation. For an unresolved
+    source this is its flux density.
 
-    The noise in a radio image is correlated like the beam, and then the value at the position is already the best estimate for a point source; fitting a beam to the surrounding pixels adds noise. A position error of a tenth of the
-    beam FWHM lowers the flux by 3 %. Pixels outside the image or next to blanks give NaN. Negative values are real measurements and must be kept in averages.
+    The noise in a radio image is correlated like the beam, and then the value at the position is already the
+    best estimate for a point source; fitting a beam to the surrounding pixels adds noise. A position error of
+    a tenth of the beam FWHM lowers the flux by 3 %. Pixels outside the image or next to blanks give NaN.
+    Negative values are real measurements and must be kept in averages.
     """
     from scipy.ndimage import map_coordinates
 
@@ -52,8 +55,10 @@ def aperture(
 ) -> Table:
     """Aperture photometry in an optical, infrared or X-ray image, in the units of the data times pixels.
 
-    For HST and JWST images in MJy/sr multiply by the pixel area in steradians. The aperture correction depends on instrument, filter and radius, and is not looked up: the default of 1 means none was applied. Without ``error`` the uncertainty comes
-    from the scatter in the background annulus, which underestimates it for drizzled images with correlated pixels.
+    For HST and JWST images in MJy/sr multiply by the pixel area in steradians. The aperture correction
+    depends on instrument, filter and radius, and is not looked up: the default of 1 means none was applied.
+    Without ``error`` the uncertainty comes from the scatter in the background annulus, which underestimates
+    it for drizzled images with correlated pixels.
     """
     from photutils.aperture import ApertureStats, CircularAnnulus, CircularAperture, aperture_photometry
 
@@ -94,7 +99,10 @@ def aperture(
 def detections_and_limits(
     flux: np.ndarray, err: np.ndarray, detect_sigma: float = 3.0, limit_sigma: float = 3.0
 ) -> Table:
-    """Split measurements into detections and upper limits. The limit is ``max(flux, 0) + limit_sigma × err``. For fits use the fluxes and errors themselves: they hold more information than a limit."""
+    """Split measurements into detections and upper limits. The limit is
+    ``max(flux, 0) + limit_sigma × err``. For fits use the fluxes and errors themselves: they hold more
+    information than a limit.
+    """
     f, e = np.asarray(flux, float), np.asarray(err, float)
     with np.errstate(invalid="ignore"):
         det = f > detect_sigma * e

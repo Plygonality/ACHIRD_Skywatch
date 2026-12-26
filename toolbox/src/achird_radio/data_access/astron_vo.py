@@ -1,8 +1,9 @@
 """Collections in the ASTRON VO (https://vo.astron.nl), a GAVO DaCHS data centre.
 
-Table names that ASTRON documents are listed in :data:`COLLECTIONS`. For the others, :func:`find_tables` asks the service itself,
-so a renamed table gives a clear error with the names that do exist. Column names are looked up as well: catalogues are returned
-in the toolbox's standard schema, with units taken from the service.
+Table names that ASTRON documents are listed in :data:`COLLECTIONS`. For the others, :func:`find_tables` asks
+the service itself, so a renamed table gives a clear error with the names that do exist. Column names are
+looked up as well: catalogues are returned in the toolbox's standard schema, with units taken from the
+service.
 """
 
 from __future__ import annotations
@@ -38,9 +39,11 @@ class Collection:
     wrong_units: dict[str, tuple[str, str]] = field(default_factory=dict)
 
 
-# Units that the service states wrongly: column -> (stated, real). Seen in December 2026. In the Apertif catalogues, position errors and sizes "in degrees" have
-# medians of 1.6 and 5 to 9, for a beam of 12 arcsec: they are arcsec. In two mosaics the noise "in mJy/beam" would put every source at a signal-to-noise ratio of 0.01, and is a
-# factor 1000 above the errors of the peaks: it is µJy/beam. A correction applies only while the service states the wrong unit.
+# Units that the service states wrongly: column -> (stated, real). Seen in December 2026. In the Apertif
+# catalogues, position errors and sizes "in degrees" have medians of 1.6 and 5 to 9, for a beam of 12 arcsec:
+# they are arcsec. In two mosaics the noise "in mJy/beam" would put every source at a signal-to-noise ratio of
+# 0.01, and is a factor 1000 above the errors of the peaks: it is µJy/beam. A correction applies only while
+# the service states the wrong unit.
 _ARCSEC = {c: ("deg", "arcsec") for c in ("e_ra", "e_dec", "dc_maj", "e_dc_maj", "dc_min", "e_dc_min")}
 _ARCSEC_UJY = {**_ARCSEC, "isl_rms": ("mJy / beam", "uJy / beam")}
 
@@ -107,7 +110,10 @@ COLLECTIONS: dict[str, Collection] = {
             "mvf.main",
             images="mvf.msssvf_img_main",
             standard=False,
-            note="100 square degrees at 15h +69°. One row has fluxes in 16 bands, so there is no standard form: use standard=False",
+            note=(
+                "100 square degrees at 15h +69°. One row has fluxes in 16 bands, so there is no standard "
+                "form: use standard=False"
+            ),
         ),
         Collection(
             "lbcs",
@@ -128,7 +134,10 @@ COLLECTIONS: dict[str, Collection] = {
             "apertif_dr1.source_catalog",
             images="apertif_dr1.continuum_images",
             wrong_units=_ARCSEC,
-            note="Continuum images are not corrected for the primary beam; see achird_radio.data_access.apertif",
+            note=(
+                "Continuum images are not corrected for the primary beam; see "
+                "achird_radio.data_access.apertif"
+            ),
         ),
         Collection(
             "apertif_dr2",
@@ -243,7 +252,8 @@ def catalog(
         )
     else:
         raise ArchiveError(
-            f"{c.title} has no {kind} catalogue here. find_tables({c.key.split('_')[0]!r}) lists what the service has."
+            f"{c.title} has no {kind} catalogue here. find_tables({c.key.split('_')[0]!r}) lists what "
+            "the service has."
         )
     return to_standard(t, c) if standard else t
 
@@ -251,8 +261,9 @@ def catalog(
 def to_standard(t: Table, c: Collection) -> Table:
     """Rename and convert a PyBDSF-style catalogue to :data:`~achird_radio.core.contracts.SOURCE_SCHEMA`.
 
-    The Apertif catalogues have no fitted sizes (``maj``, ``min``, ``pa``). Those columns are then NaN, and ``meta["not_in_catalogue"]`` lists them.
-    ``meta["corrected_units"]`` lists columns whose stated unit is known to be wrong.
+    The Apertif catalogues have no fitted sizes (``maj``, ``min``, ``pa``). Those columns are then NaN, and
+    ``meta["not_in_catalogue"]`` lists them. ``meta["corrected_units"]`` lists columns whose stated unit is
+    known to be wrong.
     """
     low = {n.lower(): n for n in t.colnames}
     out = Table()
@@ -273,7 +284,8 @@ def to_standard(t: Table, c: Collection) -> Table:
             continue
         if t[src].unit is None:
             raise ArchiveError(
-                f"{c.title}: the service gives no unit for column {src}, so it cannot be converted safely. Use standard=False."
+                f"{c.title}: the service gives no unit for column {src}, so it cannot be converted "
+                "safely. Use standard=False."
             )
         unit = u.Unit(str(t[src].unit))
         stated, real = c.wrong_units.get(src.lower(), (None, None))
@@ -286,7 +298,8 @@ def to_standard(t: Table, c: Collection) -> Table:
         out[std].unit = unit
     if missing:
         raise ArchiveError(
-            f"{c.title}: no column found for {missing}. The service returned {t.colnames}. Use standard=False."
+            f"{c.title}: no column found for {missing}. The service returned {t.colnames}. Use "
+            "standard=False."
         )
     out["freq"] = np.full(len(t), c.freq_mhz)
     out["freq"].unit = u.MHz
@@ -304,7 +317,8 @@ def to_standard(t: Table, c: Collection) -> Table:
         np.nanmedian(out["peak_flux"] / out["rms"]) < 1 or np.nanmedian(out["e_ra"]) > 10 * c.beam_arcsec
     ):
         raise ArchiveError(
-            f"{c.title}: the values are impossible (sources far below the noise, or position errors much larger than the beam). The units that the service states "
+            f"{c.title}: the values are impossible (sources far below the noise, or position errors "
+            "much larger than the beam). The units that the service states "
             "are probably wrong. Use standard=False and check them."
         )
     return out

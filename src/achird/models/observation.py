@@ -315,7 +315,10 @@ def validate_observation(obs: Observation) -> list[ValidationIssue]:
             ValidationIssue(
                 "INFO",
                 "DQ-MISSING",
-                "No DQ plane. Missing DQ is not treated as all-good; artefact checks that need DQ are NOT_EVALUATED.",
+                (
+                    "No DQ plane. Missing DQ is not treated as all-good; artefact checks that need DQ are "
+                    "NOT_EVALUATED."
+                ),
             )
         )
     elif obs.dq_dictionary is None:

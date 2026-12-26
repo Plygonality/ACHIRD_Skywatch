@@ -1,4 +1,6 @@
-"""End-to-end runs on simulated data. Every workflow compares its results with the simulated truth and lists the comparisons as checks."""
+"""End-to-end runs on simulated data. Every workflow compares its results with the simulated truth and
+lists the comparisons as checks.
+"""
 
 from __future__ import annotations
 

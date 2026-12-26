@@ -6,7 +6,8 @@ Conventions, checked against WSClean's own prediction in ``tests/test_wsclean.py
   contributes ``exp(+2πi (u l + v m + w (n - 1)) ν / c)``. Many textbooks use the opposite sign; with
   Measurement Sets that puts every source at the point-mirrored position.
 * ``l`` increases to the east and ``m`` to the north of the phase centre.
-* :attr:`VisBlock.weight` is ``1/σ²``, where σ is the standard deviation of the real part and of the imaginary part.
+* :attr:`VisBlock.weight` is ``1/σ²``, where σ is the standard deviation of the real part and of the imaginary
+  part.
 """
 
 from __future__ import annotations
@@ -226,7 +227,9 @@ def iter_blocks(
 
 
 def write_column(path: str | Path, column: str, blocks: Iterator[tuple[np.ndarray, np.ndarray]]) -> None:
-    """Write ``(rows, values)`` blocks to a column. A data column that does not exist yet is created from ``DATA``."""
+    """Write ``(rows, values)`` blocks to a column. A data column that does not exist yet is created from
+    ``DATA``.
+    """
     T = _tables()
     with T.table(str(path), ack=False, readonly=False) as t:
         if column not in t.colnames():
@@ -317,8 +320,8 @@ def simulate_ms(
     """Write a synthetic Measurement Set with XX, XY, YX and YY.
 
     ``model`` holds visibilities of shape (row, chan) for Stokes I, or (row, chan, 4) for the correlations.
-    Its rows follow :func:`simulated_layout`. ``gains`` has shape (time, ant, chan, 2) and corrupts the data as
-    ``V_pq = g_p M conj(g_q)``. The set is marked as synthetic in OBSERVATION::PROJECT.
+    Its rows follow :func:`simulated_layout`. ``gains`` has shape (time, ant, chan, 2) and corrupts the data
+    as ``V_pq = g_p M conj(g_q)``. The set is marked as synthetic in OBSERVATION::PROJECT.
     """
     T = _tables()
     path = Path(path)
@@ -501,7 +504,9 @@ def simulate_ms(
 
 
 def simulated_layout(cfg: SimConfig):
-    """``(positions, times, ant1, ant2, time_index, uvw)`` for a simulation: cross-correlations only, time-ordered."""
+    """``(positions, times, ant1, ant2, time_index, uvw)`` for a simulation: cross-correlations only,
+    time-ordered.
+    """
     pos = spiral_array(cfg.n_ant, cfg.max_radius_m, seed=cfg.seed)
     times = cfg.start_mjd * 86400.0 + cfg.interval_s * (np.arange(cfg.n_time) + 0.5)
     i, j = np.triu_indices(cfg.n_ant, 1)

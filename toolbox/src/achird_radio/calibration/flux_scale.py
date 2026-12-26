@@ -1,12 +1,14 @@
 """Flux-density scales of standard calibrators.
 
-* ``SH12``: Scaife & Heald 2012, MNRAS 423, L30, valid 30-300 MHz, ``S = A0 · 10^(Σ_{i≥1} A_i log10(ν/150 MHz)^i)``.
-  This is the usual scale for LOFAR.
+* ``SH12``: Scaife & Heald 2012, MNRAS 423, L30, valid 30-300 MHz,
+  ``S = A0 · 10^(Σ_{i≥1} A_i log10(ν/150 MHz)^i)``. This is the usual scale for LOFAR.
 * ``PB17``: Perley & Butler 2017, ApJS 230, 7, valid 50 MHz-50 GHz for the sources here,
   ``log10 S = Σ_{i≥0} a_i log10(ν/1 GHz)^i``.
 
-All coefficients were compared with the papers: Table 3 of SH12 (the fits that the authors selected, arXiv:1203.0977) and Table 5 of PB17 (arXiv:1609.05940). The amplitudes of SH12 have errors of 1.5 to 4 %,
-and the authors advise against 3C 147 and 3C 295 below 70 MHz. At 150 MHz the two scales agree within 10 % (3C 286: SH12 is 8.5 % lower, 3C 295: 9.7 % higher; the rest within 5 %).
+All coefficients were compared with the papers: Table 3 of SH12 (the fits that the authors selected,
+arXiv:1203.0977) and Table 5 of PB17 (arXiv:1609.05940). The amplitudes of SH12 have errors of 1.5 to 4 %, and
+the authors advise against 3C 147 and 3C 295 below 70 MHz. At 150 MHz the two scales agree within 10 % (3C
+286: SH12 is 8.5 % lower, 3C 295: 9.7 % higher; the rest within 5 %).
 """
 
 from __future__ import annotations
@@ -43,7 +45,9 @@ POSITIONS = {
 
 
 def calibrator_flux(name: str, freq_hz, scale: str = "SH12", extrapolate: bool = False) -> np.ndarray:
-    """Flux density in Jy. Frequencies outside the fitted range raise an error unless ``extrapolate`` is set."""
+    """Flux density in Jy. Frequencies outside the fitted range raise an error unless ``extrapolate`` is
+    set.
+    """
     key = name.upper().replace(" ", "")
     tab = {"SH12": SH12, "PB17": PB17}.get(scale)
     if tab is None:

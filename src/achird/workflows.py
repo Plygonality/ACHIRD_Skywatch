@@ -85,8 +85,9 @@ def discover(
 ) -> dict[str, Any]:
     """Analyse → inspect → register candidates → (optional) cross-match → reports.
 
-    ``db`` is the candidate database, or ``"default"`` for the one that all ACHIRD tools share. With ``"default"``,
-    candidates in simulated data go in a database in ``out`` instead. Without ``db`` nothing is registered.
+    ``db`` is the candidate database, or ``"default"`` for the one that all ACHIRD tools share. With
+    ``"default"``, candidates in simulated data go in a database in ``out`` instead. Without ``db`` nothing is
+    registered.
     """
     from achird.candidates import CandidateStore, record_crossmatch, record_inspection, run_db
     from achird.pipeline import analyze

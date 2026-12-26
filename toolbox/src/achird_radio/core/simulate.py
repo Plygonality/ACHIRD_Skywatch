@@ -1,4 +1,6 @@
-"""Synthetic images and cubes with beam-correlated noise, for tests, examples and the synthetic mode of the workflows. Everything made here is marked as synthetic."""
+"""Synthetic images and cubes with beam-correlated noise, for tests, examples and the synthetic mode of the
+workflows. Everything made here is marked as synthetic.
+"""
 
 from __future__ import annotations
 
@@ -19,14 +21,15 @@ def noise_image(
     seed: int = 0,
     projection: str = "SIN",
 ) -> RadioImage:
-    """Gaussian noise with rms ``sigma`` (Jy/beam) and the correlation of the beam. A frequency array gives a cube with independent channels."""
+    """Gaussian noise with rms ``sigma`` (Jy/beam) and the correlation of the beam. A frequency array gives
+    a cube with independent channels.
+    """
     from scipy.signal import fftconvolve
 
     freq = np.atleast_1d(np.asarray(freq_hz, float))
     w = make_wcs(ra, dec, npix, cell_arcsec, projection)
-    k = gaussian_kernel(
-        beam.covariance() / 2, w
-    )  # noise of an ideal map: the kernel's autocorrelation is the beam
+    # noise of an ideal map: the kernel's autocorrelation is the beam
+    k = gaussian_kernel(beam.covariance() / 2, w)
     k = k / np.sqrt((k**2).sum()) * sigma
     pad = k.shape[0] // 2
     rng = np.random.default_rng(seed)
@@ -41,7 +44,9 @@ def noise_image(
 
 
 def convolve(model_jy_pixel: np.ndarray, img: RadioImage) -> np.ndarray:
-    """Convolve a model in Jy/pixel (2-D or channel by channel) with the beam of an image; the result is in Jy/beam."""
+    """Convolve a model in Jy/pixel (2-D or channel by channel) with the beam of an image; the result is in
+    Jy/beam.
+    """
     from scipy.signal import fftconvolve
 
     k = gaussian_kernel(img.require_beam().covariance(), img.wcs)
@@ -62,7 +67,9 @@ def rotating_disc(
     dispersion_kms: float = 10.0,
     turnover_arcsec: float = 10.0,
 ) -> np.ndarray:
-    """Line cube (Jy/beam) of a thin exponential disc with a rotation curve ``v_rot·(2/π)·atan(r/turnover)``. ``pa_deg`` is the position angle of the receding side."""
+    """Line cube (Jy/beam) of a thin exponential disc with a rotation curve
+    ``v_rot·(2/π)·atan(r/turnover)``. ``pa_deg`` is the position angle of the receding side.
+    """
     ny, nx = img.data.shape[-2:]
     cell = img.pixel_scale[0]
     y, x = (np.mgrid[:ny, :nx] - np.array([(ny - 1) / 2, (nx - 1) / 2])[:, None, None]) * cell

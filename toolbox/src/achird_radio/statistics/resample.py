@@ -16,7 +16,9 @@ def bootstrap(
     confidence: float = 0.95,
     seed: int = 0,
 ) -> dict[str, np.ndarray]:
-    """Statistic with its standard error and percentile interval. Resamples rows, so pass related columns together. Unreliable for extremes and for fewer than about 20 rows."""
+    """Statistic with its standard error and percentile interval. Resamples rows, so pass related columns
+    together. Unreliable for extremes and for fewer than about 20 rows.
+    """
     d = np.asarray(data)
     if len(d) < 3:
         raise InvalidDataError("A bootstrap needs at least 3 rows.")
@@ -38,7 +40,9 @@ def permutation_test(
     n: int = 9999,
     seed: int = 0,
 ) -> float:
-    """Two-sided p-value that two samples come from the same distribution. Never returns 0: the smallest value is 1/(n+1)."""
+    """Two-sided p-value that two samples come from the same distribution. Never returns 0: the smallest
+    value is 1/(n+1).
+    """
     f = statistic or (lambda x, y: float(np.mean(x) - np.mean(y)))
     r = np.random.default_rng(seed)
     z, k = np.concatenate([a, b]), len(a)
@@ -51,7 +55,9 @@ def permutation_test(
 
 
 def benjamini_hochberg(p: np.ndarray, rate: float = 0.05) -> np.ndarray:
-    """Which tests to accept so that the expected fraction of false ones is at most ``rate`` (Benjamini & Hochberg 1995). NaN is never accepted."""
+    """Which tests to accept so that the expected fraction of false ones is at most ``rate`` (Benjamini &
+    Hochberg 1995). NaN is never accepted.
+    """
     p = np.asarray(p, float)
     ok = np.isfinite(p)
     m = int(ok.sum())

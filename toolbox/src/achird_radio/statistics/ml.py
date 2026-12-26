@@ -1,6 +1,7 @@
 """Classification with the checks that make its probabilities usable.
 
-A classifier here is always validated on groups it has not seen (for example other fields), calibrated, compared with a trivial baseline, and refuses to give a label for objects unlike the training data.
+A classifier here is always validated on groups it has not seen (for example other fields), calibrated,
+compared with a trivial baseline, and refuses to give a label for objects unlike the training data.
 """
 
 from __future__ import annotations
@@ -16,10 +17,13 @@ from achird_radio.core.errors import InvalidDataError, need
 
 @dataclass
 class Validation:
-    """Scores from grouped cross-validation. ``skill`` compares the Brier score with always predicting the class frequencies: 0 is useless, 1 perfect."""
+    """Scores from grouped cross-validation. ``skill`` compares the Brier score with always predicting the
+    class frequencies: 0 is useless, 1 perfect.
+    """
 
     balanced_accuracy: float
-    balanced_accuracy_error: float  # scatter between folds divided by √folds; folds overlap in training data, so this is a lower bound
+    # scatter between folds divided by √folds; folds overlap in training data, so this is a lower bound
+    balanced_accuracy_error: float
     brier: float
     skill: float
     calibration_error: float  # mean absolute difference between predicted probability and observed frequency
@@ -40,7 +44,9 @@ class TrainedClassifier:
     _limit: float
 
     def predict(self, x: np.ndarray, min_probability: float = 0.0) -> dict[str, np.ndarray]:
-        """Class, probability, and whether the object resembles the training set. Objects that do not, or with a lower probability than asked, get the class ``"unknown"``."""
+        """Class, probability, and whether the object resembles the training set. Objects that do not, or
+        with a lower probability than asked, get the class ``"unknown"``.
+        """
         x = np.atleast_2d(np.asarray(x, float))
         if x.shape[1] != len(self.features):
             raise InvalidDataError(f"The model needs {len(self.features)} features: {self.features}.")
@@ -77,7 +83,9 @@ def train(
 ) -> TrainedClassifier:
     """Train a calibrated random forest and validate it on unseen groups.
 
-    ``groups`` marks rows that belong together, such as the field, the observation or the source. Rows of one group in both training and test data make scores look better than they are. Labels are only as good as the training catalogue, and probabilities hold for its mix of classes.
+    ``groups`` marks rows that belong together, such as the field, the observation or the source. Rows of one
+    group in both training and test data make scores look better than they are. Labels are only as good as the
+    training catalogue, and probabilities hold for its mix of classes.
     """
     need("sklearn", "stats", "machine learning")
     from sklearn.calibration import CalibratedClassifierCV
@@ -89,13 +97,15 @@ def train(
     x, y, g = np.asarray(x, float), np.asarray(y), np.asarray(groups)
     if not np.isfinite(x).all():
         raise InvalidDataError(
-            "The features contain missing values. Decide how to treat them before training; filling them in silently hides a selection effect."
+            "The features contain missing values. Decide how to treat them before training; filling "
+            "them in silently hides a selection effect."
         )
     cls, cnt = np.unique(y, return_counts=True)
     ng = len(np.unique(g))
     if len(cls) < 2 or cnt.min() < 10 * n_splits:
         raise InvalidDataError(
-            f"Every class needs at least {10 * n_splits} examples; found {dict(zip(cls.tolist(), cnt.tolist()))}."
+            f"Every class needs at least {10 * n_splits} examples; found "
+            f"{dict(zip(cls.tolist(), cnt.tolist()))}."
         )
     if ng < n_splits:
         raise InvalidDataError(f"{ng} groups are too few for {n_splits} folds.")

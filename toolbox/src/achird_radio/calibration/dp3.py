@@ -1,7 +1,8 @@
 """Parset builder and runner for DP3, ASTRON's streaming pre-processing and calibration pipeline.
 
-DP3 is not on PyPI, conda-forge or in Ubuntu. Use a container that has it, such as the images published by LINC, through
-``ACHIRD_RADIO_CONTAINER``. The helpers write parsets for the steps a LOFAR reduction needs; any other step can be added with
+DP3 is not on PyPI, conda-forge or in Ubuntu. Use a container that has it, such as the images published by
+LINC, through ``ACHIRD_RADIO_CONTAINER``. The helpers write parsets for the steps a LOFAR reduction needs; any
+other step can be added with
 :meth:`Parset.step`. Parameter names follow the DP3 documentation, https://dp3.readthedocs.io.
 """
 
@@ -55,7 +56,9 @@ class Parset:
         return self.step(name, "preflagger", baseline=baseline)
 
     def demix(self, sources: Sequence[str], skymodel: str, time_step: int, freq_step: int) -> Parset:
-        """Remove bright off-axis sources (CygA, CasA, TauA, VirA) from data that still have high resolution."""
+        """Remove bright off-axis sources (CygA, CasA, TauA, VirA) from data that still have high
+        resolution.
+        """
         return self.step(
             "demix",
             "demixer",

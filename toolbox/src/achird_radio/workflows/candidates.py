@@ -1,7 +1,8 @@
 """Put the finds of a workflow run in ACHIRD's candidate database, next to those from other telescopes.
 
-Only the time-domain workflow searches for unusual things: sources in a single epoch, sources that vary, and single pulses. The other
-workflows measure and make catalogues. Select rows of those yourself with ``achird candidates add TABLE --where ... --reason ...``.
+Only the time-domain workflow searches for unusual things: sources in a single epoch, sources that vary, and
+single pulses. The other workflows measure and make catalogues. Select rows of those yourself with
+``achird candidates add TABLE --where ... --reason ...``.
 """
 
 from __future__ import annotations
@@ -21,7 +22,9 @@ from astropy.table import Table
 from achird_radio.core.errors import AchirdError, InvalidDataError
 from achird_radio.workflows.common import read_json
 
-TOO_MANY = 200  # more finds than this in one run point to interference or bad images, and nothing can be deleted from the database
+# more finds than this in one run point to interference or bad images, and nothing can be deleted from the
+# database
+TOO_MANY = 200
 _PULSE_CHECKS = {
     "candidates in time-reversed data",
     "pulse candidates",
@@ -58,13 +61,15 @@ def collect(work: str | Path) -> list[Find]:
 def register(
     work: str | Path, db: str | Path | None = None, everything: bool = False
 ) -> tuple[list[tuple[str, bool]], str]:
-    """Add the finds of a run to the database: by default the one that all ACHIRD tools share, and for simulated data one in the folder of the run.
-    Returns ``(ID, True if new)`` for each, and the database."""
+    """Add the finds of a run to the database: by default the one that all ACHIRD tools share, and for
+    simulated data one in the folder of the run. Returns ``(ID, True if new)`` for each, and the database.
+    """
     finds = collect(work)
     db = str(db or run_db(work, read_json(Path(work) / "summary.json")["data_kind"] == "SYNTHETIC"))
     if len(finds) > TOO_MANY and not everything:
         raise InvalidDataError(
-            f"{len(finds)} candidates in one run are probably interference or bad images, so they were not added: nothing can be deleted from the database. "
+            f"{len(finds)} candidates in one run are probably interference or bad images, so they were "
+            "not added: nothing can be deleted from the database. "
             f"To add them anyway: achird radio candidates {work} --all"
         )
     if not finds:
@@ -147,7 +152,10 @@ def _checks(summary: dict[str, Any], pulses: bool) -> tuple[str, tuple[str, str,
         [x["name"] for x in c if x["ran"] and not x["passed"]],
         [x["name"] for x in c if not x["ran"]],
     )
-    text = f"Checks of the workflow run: {len(c) - len(failed) - len(missing)} passed, {len(failed)} failed, {len(missing)} could not run"
+    text = (
+        f"Checks of the workflow run: {len(c) - len(failed) - len(missing)} passed, {len(failed)} failed, "
+        f"{len(missing)} could not run"
+    )
     return "; ".join(
         [*(f"failed check: {n}" for n in failed), *(f"check could not run: {n}" for n in missing)]
     ), ("other", text, {"checks": c, "workflow_status": summary["status"]})
@@ -170,7 +178,11 @@ def _transients(work: Path, images: list[_File], summary: dict[str, Any]) -> lis
                 observatory=f.telescope,
                 instrument=f.instrument,
                 filter=f.band,
-                reason=f"Not in the reference catalogue, seen in {int(r['n_epochs_detected'])} of {len(images)} epochs: {r['snr']:.1f} sigma, {r['peak_flux'] * 1e3:.2f} mJy/beam at MJD {r['mjd']:.3f}",
+                reason=(
+                    f"Not in the reference catalogue, seen in {int(r['n_epochs_detected'])} of "
+                    f"{len(images)} epochs: {r['snr']:.1f} sigma, {r['peak_flux'] * 1e3:.2f} mJy/beam at "
+                    f"MJD {r['mjd']:.3f}"
+                ),
                 flags="; ".join(
                     x for x in (flags, f"source fit flag {int(r['flag'])}" if r["flag"] else "") if x
                 ),
@@ -210,7 +222,10 @@ def _variables(work: Path, images: list[_File], summary: dict[str, Any]) -> list
                 filter=first.band,
                 flags=flags,
                 row=r,
-                reason=f"Brightness varies by {100 * r['m_debiased']:.0f} percent (modulation index) over {int(r['n_epoch'])} epochs, reduced chi-squared {r['eta']:.1f}",
+                reason=(
+                    f"Brightness varies by {100 * r['m_debiased']:.0f} percent (modulation index) over "
+                    f"{int(r['n_epoch'])} epochs, reduced chi-squared {r['eta']:.1f}"
+                ),
                 evidence=[evidence, ("time_domain", f"Light curve of {len(lc)} epochs", {"light_curve": lc})],
             )
         )
@@ -224,7 +239,8 @@ def _pulses(work: Path, recordings: list[_File], summary: dict[str, Any]) -> lis
         same = [f for f in recordings if f.name == r["file"]]
         if len(same) != 1:
             raise InvalidDataError(
-                f"{len(same)} of the recordings are called {r['file']}, so it is not clear in which one the pulse is. Give them different names."
+                f"{len(same)} of the recordings are called {r['file']}, so it is not clear in which "
+                "one the pulse is. Give them different names."
             )
         f = same[0]
         row = {
@@ -245,7 +261,10 @@ def _pulses(work: Path, recordings: list[_File], summary: dict[str, Any]) -> lis
                 flags=flags,
                 row=row,
                 evidence=[evidence],
-                reason=f"Short radio pulse {r['time_s']:.3f} s into the recording: {r['snr']:.1f} sigma, dispersion measure {r['dm']:.1f} pc/cm3, {r['width_s'] * 1e3:.1f} ms wide",
+                reason=(
+                    f"Short radio pulse {r['time_s']:.3f} s into the recording: {r['snr']:.1f} sigma, "
+                    f"dispersion measure {r['dm']:.1f} pc/cm3, {r['width_s'] * 1e3:.1f} ms wide"
+                ),
             )
         )
     return out

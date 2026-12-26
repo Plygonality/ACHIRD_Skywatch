@@ -76,7 +76,9 @@ def test_the_command_says_what_happened(tmp_path, monkeypatch, capsys, checks, c
 
 
 def _edge_noise(path):
-    """The simulated cube with noise that grows towards the edge, like an image that was corrected for the primary beam."""
+    """The simulated cube with noise that grows towards the edge, like an image that was corrected for the
+    primary beam.
+    """
     from achird_radio.core.image import read_image
 
     c = read_image(path)
@@ -144,9 +146,8 @@ def test_a_mask_without_free_channels_cannot_pass(tmp_path, monkeypatch):
 
     cfg = _cube_run(tmp_path, monkeypatch, uniform=False)[0]
     m = read_image(tmp_path / "moments/mask.fits")
-    full = m.replace(data=np.ones(m.data.shape, np.float32)).write(
-        tmp_path / "moments/full.fits"
-    )  # a new file: Windows does not replace one that is still open
+    # a new file: Windows does not replace one that is still open
+    full = m.replace(data=np.ones(m.data.shape, np.float32)).write(tmp_path / "moments/full.fits")
     S.measure(cfg, tmp_path / "line/line.fits", full, tmp_path / "measure/measure.run.json")
     S.report({**cfg, "mode": "live"}, tmp_path)
     s = common.read_json(tmp_path / "summary.json")
@@ -156,7 +157,9 @@ def test_a_mask_without_free_channels_cannot_pass(tmp_path, monkeypatch):
 
 
 def _artefacts(path):
-    """Rings around the galaxy in the channels with the line, as sidelobes or missing short spacings make them."""
+    """Rings around the galaxy in the channels with the line, as sidelobes or missing short spacings make
+    them.
+    """
     from achird_radio.core.image import read_image
 
     c = read_image(path)

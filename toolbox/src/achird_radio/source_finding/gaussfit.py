@@ -1,9 +1,10 @@
 """Island detection with elliptical Gaussian fits.
 
-Errors are propagated through the least-squares fit with noise that is correlated like the synthesised beam (:func:`propagate_errors`), over the pixels
-that were really fitted. The usual formulas of Condon (1997, PASP 109, 166), which NVSS, FIRST and PyBDSF use, are in :func:`condon_errors`. In simulated
-beam-correlated noise they came out up to 30 % too small for positions, because least squares with equal weights is not the optimal estimator there.
-Neither includes calibration, clean bias or the flux scale.
+Errors are propagated through the least-squares fit with noise that is correlated like the synthesised beam
+(:func:`propagate_errors`), over the pixels that were really fitted. The usual formulas of Condon (1997, PASP
+109, 166), which NVSS, FIRST and PyBDSF use, are in :func:`condon_errors`. In simulated beam-correlated noise
+they came out up to 30 % too small for positions, because least squares with equal weights is not the optimal
+estimator there. Neither includes calibration, clean bias or the flux scale.
 """
 
 from __future__ import annotations
@@ -38,7 +39,9 @@ class FinderConfig:
 
 
 def condon_errors(peak: float, maj: float, mnr: float, pa: float, rms: float, beam: Beam) -> dict[str, float]:
-    """1σ errors of a fitted Gaussian. Sizes are fitted (convolved) FWHM in arcsec; ``peak`` and ``rms`` have the same unit."""
+    """1σ errors of a fitted Gaussian. Sizes are fitted (convolved) FWHM in arcsec; ``peak`` and ``rms``
+    have the same unit.
+    """
     tn2 = beam.maj * beam.min  # the noise correlation area is that of the beam
     base = maj * mnr / (4 * tn2) * (abs(peak) / rms) ** 2
 
@@ -82,8 +85,9 @@ def propagate_errors(
 ) -> np.ndarray:
     """1σ errors of (peak, east, north, maj, min, pa, total) per component of an unweighted least-squares fit.
 
-    With J the Jacobian and C the noise covariance, the parameter covariance is ``J⁺ C J⁺ᵀ``. The autocorrelation of the noise in an interferometer image is the dirty
-    beam, which is approximated by the Gaussian beam. Blended components are treated together, so their errors include the blending.
+    With J the Jacobian and C the noise covariance, the parameter covariance is ``J⁺ C J⁺ᵀ``. The
+    autocorrelation of the noise in an interferometer image is the dirty beam, which is approximated by the
+    Gaussian beam. Blended components are treated together, so their errors include the blending.
     """
     free = np.tile([True, True, True] + [not fix_shape] * 3, len(p) // 6)
     step = np.where(np.abs(p) > 1e-9, np.abs(p), 1.0) * 1e-5
@@ -107,7 +111,9 @@ def propagate_errors(
 
 
 def _model(p: np.ndarray, e: np.ndarray, n: np.ndarray) -> np.ndarray:
-    """Sum of Gaussians. Per component: amplitude, east, north, and the lower triangle of the Cholesky factor of the inverse covariance."""
+    """Sum of Gaussians. Per component: amplitude, east, north, and the lower triangle of the Cholesky
+    factor of the inverse covariance.
+    """
     out = np.zeros(e.shape)
     for a, e0, n0, l11, l21, l22 in p.reshape(-1, 6):
         x, y = e - e0, n - n0
@@ -130,7 +136,9 @@ def fit_island(
     fix_shape: bool,
     ppb: float,
 ) -> tuple[np.ndarray, float, bool]:
-    """Fit 1 to ``max_gauss`` Gaussians, adding one while that improves the BIC. Returns parameters, reduced χ² and convergence."""
+    """Fit 1 to ``max_gauss`` Gaussians, adding one while that improves the BIC. Returns parameters,
+    reduced χ² and convergence.
+    """
     from scipy.optimize import least_squares
 
     lb = _chol(beam)
@@ -189,7 +197,8 @@ def find_sources(
     ppb = img.pixels_per_beam
     if ppb < cfg.min_pixels_per_beam:
         raise InvalidDataError(
-            f"The beam covers only {ppb:.1f} pixels, too few for a reliable fit. Image again with a smaller cell."
+            f"The beam covers only {ppb:.1f} pixels, too few for a reliable fit. Image again with a "
+            "smaller cell."
         )
     data = np.asarray(img.data, float)
     if rms is None:
@@ -213,7 +222,8 @@ def find_sources(
             continue
         yy, xx = np.nonzero(core)
         yy, xx = yy + sl[0].start, xx + sl[1].start
-        # The fit also uses the pixels within half a beam around the island. Without them the model could grow outside it.
+        # The fit also uses the pixels within half a beam around the island. Without them the model could grow
+        # outside it.
         pad = int(np.ceil(0.6 * beam.maj / np.sqrt(img.pixel_area)))
         ys, xs = (
             slice(max(0, yy.min() - pad), min(ny, yy.max() + pad + 1)),

@@ -259,7 +259,10 @@ def obscore_search(
         if not isinstance(value, (int, float)):
             raise ArchiveError(f"{name} must be a number.")
     where = [
-        f"CONTAINS(POINT('ICRS', s_ra, s_dec), CIRCLE('ICRS', {float(ra)}, {float(dec)}, {float(radius_deg)})) = 1"
+        (
+            f"CONTAINS(POINT('ICRS', s_ra, s_dec), CIRCLE('ICRS', {float(ra)}, {float(dec)}, "
+            f"{float(radius_deg)})) = 1"
+        )
     ]
     if dataproduct_type:
         if not dataproduct_type.isalnum():

@@ -35,7 +35,9 @@ _EXTRA = (
 
 
 def digest(path: str | Path, *, full: bool = True) -> dict[str, Any]:
-    """Identify a file or directory. ``full=False`` hashes names, sizes and times only, for very large Measurement Sets."""
+    """Identify a file or directory. ``full=False`` hashes names, sizes and times only, for very large
+    Measurement Sets.
+    """
     p = Path(path)
     if p.is_file() and full:
         sha, n = sha256_file(p)

@@ -80,10 +80,12 @@ def test_image_flux_position_and_quicklook_agreement(runner, tmp_path):
         assert im.data[y - 2 : y + 3, x - 2 : x + 3].max() == pytest.approx(c.flux, rel=0.05)
     dirty = read_image(r.products["dirty"]).data
     q = quicklook.image_ms(tmp_path / "s.ms", 512, 10.0, weighting="natural")
-    # Interior only: WSClean computes a slightly smaller grid and resamples it, which changes the outermost pixels.
+    # Interior only: WSClean computes a slightly smaller grid and resamples it, which changes the outermost
+    # pixels.
     inner = np.s_[32:-32, 32:-32]
     assert np.abs(q.dirty.data[inner] - dirty[inner]).max() < 1e-3 * dirty.max()
-    # The two programs fit different parts of the main lobe, so the beam is checked against the measured half-power contour instead.
+    # The two programs fit different parts of the main lobe, so the beam is checked against the measured
+    # half-power contour instead.
     psf = quicklook.image_ms(tmp_path / "s.ms", 512, 10.0, weighting="uniform")
     lab, _ = label(psf.psf > 0.5 * psf.psf.max())
     y, x = np.nonzero(lab == lab[256, 256])

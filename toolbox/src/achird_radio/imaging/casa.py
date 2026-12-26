@@ -1,7 +1,8 @@
-"""CASA ``tclean`` as a fallback for WSClean, driven by the same :class:`~achird_radio.imaging.wsclean.WSCleanConfig`.
+"""CASA ``tclean`` as a fallback for WSClean, driven by the same
+:class:`~achird_radio.imaging.wsclean.WSCleanConfig`.
 
-``casatasks`` supports a limited set of Python versions and downloads its measures data on first use. The options map as
-closely as the two programs allow; differences are listed in :func:`tclean_arguments`.
+``casatasks`` supports a limited set of Python versions and downloads its measures data on first use. The
+options map as closely as the two programs allow; differences are listed in :func:`tclean_arguments`.
 """
 
 from __future__ import annotations
@@ -18,13 +19,14 @@ def tclean_arguments(
 ) -> dict[str, Any]:
     """Translate a configuration to ``tclean`` keywords.
 
-    Differences: ``auto_mask``/``auto_threshold`` become ``nsigma`` with the automatic multi-threshold mask off; joined-channel
-    deconvolution becomes ``mtmfs`` Taylor terms; WSClean's gridders become ``wproject``.
+    Differences: ``auto_mask``/``auto_threshold`` become ``nsigma`` with the automatic multi-threshold mask
+    off; joined-channel deconvolution becomes ``mtmfs`` Taylor terms; WSClean's gridders become ``wproject``.
     """
     cfg.check()
     if cfg.primary_beam:
         raise InvalidDataError(
-            "EveryBeam primary beams exist only in WSClean; correct the tclean image with achird_radio.imaging.primary_beam."
+            "EveryBeam primary beams exist only in WSClean; correct the tclean image with "
+            "achird_radio.imaging.primary_beam."
         )
     w = cfg.weight.split()
     mtmfs = cfg.join_channels and specmode == "mfs"

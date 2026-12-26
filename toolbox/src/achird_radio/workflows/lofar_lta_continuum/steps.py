@@ -1,8 +1,11 @@
 """Steps of the LOFAR continuum workflow.
 
-Order: acquire, preprocess (flag, average), calibrate (bandpass from the calibrator, then phases against a sky model), image (with self-calibration), find sources, validate, report.
+Order: acquire, preprocess (flag, average), calibrate (bandpass from the calibrator, then phases against a sky
+model), image (with self-calibration), find sources, validate, report.
 
-This is direction-independent calibration. It gives good images within the central part of the field. Images at LoTSS depth and 6″ need direction-dependent calibration with ddf-pipeline, LINC and Rapthor or facetselfcal.
+This is direction-independent calibration. It gives good images within the central part of the field. Images
+at LoTSS depth and 6″ need direction-dependent calibration with ddf-pipeline, LINC and Rapthor or
+facetselfcal.
 """
 
 from __future__ import annotations
@@ -74,9 +77,8 @@ def _from_archive(cfg, dest: Path, rec: RunRecord) -> dict[str, Any]:
         "target": lta.read_surls(d["target_surls"]),
         "calibrator": lta.read_surls(d["calibrator_surls"]) if d["calibrator_surls"] else [],
     }
-    state = (
-        dest / "stage_request.json"
-    )  # kept outside the rule output, so a restart continues the same request
+    # kept outside the rule output, so a restart continues the same request
+    state = dest / "stage_request.json"
     service = lta.StageIT()
     if state.exists():
         request = read_json(state)["request_id"]
@@ -87,7 +89,9 @@ def _from_archive(cfg, dest: Path, rec: RunRecord) -> dict[str, Any]:
     rec.metric(stage_request=request, stage_state=status["state"])
     if not (d["webdav_list"] and d["macaroon_file"]):
         raise InvalidDataError(
-            f"Staging request {request} is complete ({status['state']}). Save the download list and the macaroon from the LTA message, set data.webdav_list and data.macaroon_file, and run again."
+            f"Staging request {request} is complete ({status['state']}). Save the download list and "
+            "the macaroon from the LTA message, set data.webdav_list and data.macaroon_file, and run "
+            "again."
         )
     got = lta.download_staged(d["webdav_list"], d["macaroon_file"], dest / "archive")
     got.raise_on_failure()
@@ -113,7 +117,9 @@ def _from_archive(cfg, dest: Path, rec: RunRecord) -> dict[str, Any]:
 
 
 def simulate(dest: Path, seed: int = 1) -> dict[str, Any]:
-    """Two bands of a 24-antenna array at 144 MHz: 30 point sources, a bandpass per antenna, a drifting ionosphere, interference and noise. Also a calibrator (3C196)."""
+    """Two bands of a 24-antenna array at 144 MHz: 30 point sources, a bandpass per antenna, a drifting
+    ionosphere, interference and noise. Also a calibrator (3C196).
+    """
     r = np.random.default_rng(seed)
     n_ant, n_time, n_chan = 24, 120, 16
     ra0, dec0 = SYNTH_FIELD
@@ -121,9 +127,8 @@ def simulate(dest: Path, seed: int = 1) -> dict[str, Any]:
     flux = 0.08 * (1 - r.random(30)) ** (-1 / 1.0)
     flux = np.sort(np.clip(flux, None, 4.0))[::-1]
     pos: list[tuple[float, float]] = []
-    while len(pos) < len(
-        flux
-    ):  # keep the sources three beams apart, so that the comparison with the truth is unambiguous
+    # keep the sources three beams apart, so that the comparison with the truth is unambiguous
+    while len(pos) < len(flux):
         x, y = r.uniform(-1.2, 1.2, 2)
         if all(np.hypot(x - a, y - b) > 0.08 for a, b in pos):
             pos.append((x, y))
@@ -218,7 +223,9 @@ def _interference(path: Path, r: np.random.Generator) -> None:
 
 
 def preprocess(cfg: dict[str, Any], acquired: str | Path, out: str | Path) -> None:
-    """Flag interference at full resolution, then average. The input sets are not changed, apart from their FLAG column with the built-in engine and AOFlagger."""
+    """Flag interference at full resolution, then average. The input sets are not changed, apart from their
+    FLAG column with the built-in engine and AOFlagger.
+    """
     out, c = Path(out), cfg["preprocess"]
     src = read_json(Path(acquired).parent / "inputs.json")
     with RunRecord("preprocess", out.parent, c, _synthetic(cfg)) as rec:
@@ -295,7 +302,8 @@ def _sky(cfg, src: dict[str, Any], out: Path) -> SkyModel:
     sky = SkyModel.from_catalog(t, c["alpha"], c["min_flux_jy"])
     if not sky.components:
         raise InvalidDataError(
-            f"{c['collection']} has no source above {c['min_flux_jy']} Jy within {c['radius_deg']}° of the field."
+            f"{c['collection']} has no source above {c['min_flux_jy']} Jy within {c['radius_deg']}° of "
+            "the field."
         )
     sky.write(out / "initial.skymodel")
     return sky
@@ -304,7 +312,9 @@ def _sky(cfg, src: dict[str, Any], out: Path) -> SkyModel:
 def calibrate(cfg: dict[str, Any], prepared: str | Path, out: str | Path) -> None:
     """Bandpass and flux scale from the calibrator, then phases of the target against a sky model.
 
-    The model has no station beam. With LOFAR data that is good enough to start self-calibration when the brightest sources are well inside the station beam; otherwise use ``preprocess.engine: dp3`` and DP3's beam-aware ``gaincal``.
+    The model has no station beam. With LOFAR data that is good enough to start self-calibration when the
+    brightest sources are well inside the station beam; otherwise use ``preprocess.engine: dp3`` and DP3's
+    beam-aware ``gaincal``.
     """
     out, c = Path(out), cfg["calibration"]
     src = read_json(Path(prepared).parent / "inputs.json")
@@ -430,10 +440,11 @@ def image(cfg: dict[str, Any], calibrated: str | Path, out: str | Path) -> None:
         from achird_radio.imaging.mosaic import robust_rms
 
         meta = msio.info(src["target"][0])
+        # 70 % of the way from the centre to the edge
         f, edge = (
             float(meta.freq[0].mean()),
             0.35 * c["size"] * c["scale_arcsec"] / 3600,
-        )  # 70 % of the way from the centre to the edge
+        )
         width = float(np.abs(np.diff(meta.freq[0])).min()) if len(meta.freq[0]) > 1 else 0.0
         loss = 1 - float(
             averaging.time_smearing(edge, im.beam.min, meta.interval)
@@ -441,7 +452,10 @@ def image(cfg: dict[str, Any], calibrated: str | Path, out: str | Path) -> None:
         )
         if loss > 0.1:
             logger.warning(
-                "Averaging lowers peaks by up to %.0f %% at %.2f degrees from the centre. Average less in time or frequency.",
+                (
+                    "Averaging lowers peaks by up to %.0f %% at %.2f degrees from the centre. Average less "
+                    "in time or frequency."
+                ),
                 100 * loss,
                 edge,
             )
@@ -491,7 +505,9 @@ def find(cfg: dict[str, Any], img: str | Path, out: str | Path) -> None:
 def validate(
     cfg: dict[str, Any], img: str | Path, cat: str | Path, acquired: str | Path, out: str | Path
 ) -> None:
-    """Compare fluxes and positions with the truth or with a published catalogue, and measure completeness by injecting sources."""
+    """Compare fluxes and positions with the truth or with a published catalogue, and measure completeness
+    by injecting sources.
+    """
     out, c = Path(out), cfg["validation"]
     with RunRecord("validate", out.parent, c, _synthetic(cfg)) as rec:
         im, t = read_image(img), cats.read_catalog(cat)
@@ -515,7 +531,8 @@ def validate(
         m = cats.match(t, ref, c["match_arcsec"], max(120.0, 3 * c["match_arcsec"]))
         if len(m) < 3:
             raise InvalidDataError(
-                f"Only {len(m)} sources match {name}; the image or its position is wrong, or match_arcsec is too small."
+                f"Only {len(m)} sources match {name}; the image or its position is wrong, or "
+                "match_arcsec is too small."
             )
         a, b = t[np.asarray(m["index_a"])], ref[np.asarray(m["index_b"])]
         s, e, r = (
@@ -685,7 +702,10 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
     r.limits += [
         "Calibration is direction-independent. Sources far from the centre keep ionospheric errors.",
         "Flux errors in the catalogue are fit errors. Add the flux-scale error with with_systematics().",
-        "Completeness and false detections are measured with the built-in finder, also when PyBDSF made the catalogue.",
+        (
+            "Completeness and false detections are measured with the built-in finder, also when PyBDSF "
+            "made the catalogue."
+        ),
     ]
     if not syn and not cfg["imaging"]["primary_beam"]:
         r.limits.append(

@@ -45,19 +45,23 @@ def stack_spectra(
 ) -> Stack:
     """Weighted mean of spectra after shifting each by its systemic velocity (km/s).
 
-    The default weights are ``1/rms²``. To stack luminosities or HI masses, scale ``flux`` and ``rms`` by the distance squared first. Redshift errors smear the line; compare the width of the stack with them. Each spectrum is
-    averaged into the new channels, never interpolated to finer ones, so the noise stays as independent as it was.
+    The default weights are ``1/rms²``. To stack luminosities or HI masses, scale ``flux`` and ``rms`` by the
+    distance squared first. Redshift errors smear the line; compare the width of the stack with them. Each
+    spectrum is averaged into the new channels, never interpolated to finer ones, so the noise stays as
+    independent as it was.
     """
     n = len(flux)
     if not (len(velocity) == len(rms) == len(v_sys) == n) or n < 2:
         raise InvalidDataError(
-            "Stacking needs two or more spectra with matching velocities, noise values and systemic velocities."
+            "Stacking needs two or more spectra with matching velocities, noise values and systemic "
+            "velocities."
         )
     native = max(float(np.median(np.abs(np.diff(v)))) for v in velocity)
     dv = dv or native
     if dv < 0.999 * native:
         raise InvalidDataError(
-            f"The channel width of the stack ({dv:g} km/s) is smaller than that of a spectrum ({native:g} km/s)."
+            f"The channel width of the stack ({dv:g} km/s) is smaller than that of a spectrum "
+            f"({native:g} km/s)."
         )
     m = int(half_width // dv)
     x = np.arange(-m, m + 1) * dv
@@ -81,7 +85,8 @@ def stack_spectra(
     d, w, s2 = shift(np.zeros(n))
     with np.errstate(invalid="ignore", divide="ignore"):
         mean, noise = (w * d).sum(0) / w.sum(0), np.sqrt((w**2 * s2).sum(0)) / w.sum(0)
-        # the control uses offsets of at least a quarter of the window, so the real line is moved away from zero
+        # the control uses offsets of at least a quarter of the window, so the real line is moved away from
+        # zero
         off = rng.uniform(0.25, 0.75, n) * 2 * half_width * rng.choice([-1, 1], n)
         dc, wc, _ = shift(off)
         control = (wc * dc).sum(0) / wc.sum(0)
@@ -98,10 +103,12 @@ def stack_images(
     n_boot: int = 200,
     seed: int = 0,
 ) -> Stack:
-    """Stack cutouts at given positions, with bootstrap errors and a control stack at positions shifted by a few cutout widths.
+    """Stack cutouts at given positions, with bootstrap errors and a control stack at positions shifted by a
+    few cutout widths.
 
-    The median resists bright neighbours. For sources below the noise it approaches the mean of the population, not its median (White et al. 2007). Cutouts are centred to the
-    nearest pixel, which lowers the peak by up to a few per cent when the beam covers only a few pixels.
+    The median resists bright neighbours. For sources below the noise it approaches the mean of the
+    population, not its median (White et al. 2007). Cutouts are centred to the nearest pixel, which lowers the
+    peak by up to a few per cent when the beam covers only a few pixels.
     """
     if method not in ("median", "mean"):
         raise InvalidDataError("method must be median or mean.")

@@ -262,7 +262,10 @@ def analyze_lightcurve(lc: LightCurve, config: TimeSeriesConfig | None = None) -
         "detrending": {
             "method": "running median",
             "window_d": cfg.detrend_window_d,
-            "note": "Signals longer than the window are removed from the detrended curve (not from the LS search).",
+            "note": (
+                "Signals longer than the window are removed from the detrended curve (not from the LS "
+                "search)."
+            ),
         },
         "variability": variability_metrics(t, fn, en),
         "detrended_robust_std": sigma,

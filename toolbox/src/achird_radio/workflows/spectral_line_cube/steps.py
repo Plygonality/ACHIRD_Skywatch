@@ -43,7 +43,9 @@ def acquire(cfg: dict[str, Any], out: str | Path) -> None:
                 files = files[single]
             if single.sum() > 1:
                 raise InvalidDataError(
-                    f"data.alma_pattern matches {single.sum()} files. Make it more specific, for example with a spectral window: {[str(x).rsplit('/', 1)[-1] for x in files['access_url']][:10]}"
+                    f"data.alma_pattern matches {single.sum()} files. Make it more specific, for "
+                    "example with a spectral window: "
+                    f"{[str(x).rsplit('/', 1)[-1] for x in files['access_url']][:10]}"
                 )
             got = radio.alma_download(files, out.parent / "archive")
             got.raise_on_failure()
@@ -57,7 +59,9 @@ def acquire(cfg: dict[str, Any], out: str | Path) -> None:
             hits = sorted(p for p in paths if re.search(d["alma_pattern"], p.name))
             if len(hits) != 1:
                 raise InvalidDataError(
-                    f"data.alma_pattern matches {len(hits)} files: {[p.name for p in hits][:10]}. Make it more specific. FITS files here: {[p.name for p in paths if 'fits' in p.name][:20]}"
+                    f"data.alma_pattern matches {len(hits)} files: {[p.name for p in hits][:10]}. Make "
+                    "it more specific. FITS files here: "
+                    f"{[p.name for p in paths if 'fits' in p.name][:20]}"
                 )
             path = hits[0]
         elif d["apertif_target"]:
@@ -65,7 +69,8 @@ def acquire(cfg: dict[str, Any], out: str | Path) -> None:
 
             if d["apertif_velocity_km_s"] is None:
                 raise InvalidDataError(
-                    "Set data.apertif_velocity_km_s: every Apertif beam has four cubes, and the velocity decides which one has the line."
+                    "Set data.apertif_velocity_km_s: every Apertif beam has four cubes, and the "
+                    "velocity decides which one has the line."
                 )
             row = apertif.hi_cube(
                 tuple(d["apertif_target"]) if isinstance(d["apertif_target"], list) else d["apertif_target"],
@@ -160,7 +165,8 @@ def subtract_continuum(cfg: dict[str, Any], acquired: str | Path, out: str | Pat
         elif ch is not None:
             if ch.mean() > 0.8:
                 raise InvalidDataError(
-                    "Less than 20 % of the channels are free of line emission; the continuum cannot be fitted reliably."
+                    "Less than 20 % of the channels are free of line emission; the continuum cannot be "
+                    "fitted reliably."
                 )
             line, cont = C.contsub(c, ch, p["continuum_order"])
         else:
@@ -227,10 +233,12 @@ def moments(cfg: dict[str, Any], cube: str | Path, out: str | Path) -> None:
 
 
 def kinematic_axis(m1, m0: np.ndarray, e0: np.ndarray, min_snr: float = 5.0) -> tuple[SkyCoord, float]:
-    """Flux-weighted centre, and position angle of the receding side, of the brightest connected region in the map.
+    """Flux-weighted centre, and position angle of the receding side, of the brightest connected region in the
+    map.
 
-    Fits the velocity field of a disc with a flat rotation curve, ``v = v0 + A cos(angle - PA)``, rounded off within half a beam of the centre. Outer clouds are left out, because their long
-    lever arm would dominate the fit. Beam smearing and motion along a bar can still turn the result by about ten degrees.
+    Fits the velocity field of a disc with a flat rotation curve, ``v = v0 + A cos(angle - PA)``, rounded off
+    within half a beam of the centre. Outer clouds are left out, because their long lever arm would dominate
+    the fit. Beam smearing and motion along a bar can still turn the result by about ten degrees.
     """
     from scipy.ndimage import label
 
@@ -287,7 +295,9 @@ def _outside(c, region: np.ndarray) -> np.ndarray:
 def measure(cfg: dict[str, Any], cube: str | Path, mask: str | Path, out: str | Path) -> None:
     """Global profile, line width, mass, and a position-velocity slice.
 
-    The profile sums all pixels where the mask has emission in any channel, over the same area in every channel. This leaves out no faint emission within the area and has no bias from the mask's edge in velocity.
+    The profile sums all pixels where the mask has emission in any channel, over the same area in every
+    channel. This leaves out no faint emission within the area and has no bias from the mask's edge in
+    velocity.
     """
     out, p, ln = Path(out), cfg["processing"], cfg["line"]
     syn = cfg["mode"] == "synthetic"
@@ -326,9 +336,11 @@ def measure(cfg: dict[str, Any], cube: str | Path, mask: str | Path, out: str | 
                 )
                 if len(miss) < max(5, 0.8 * cfg["flux"]["injections"]):
                     raise InvalidDataError(
-                        f"Only {len(miss)} of {cfg['flux']['injections']} copies of the emission were found again."
+                        f"Only {len(miss)} of {cfg['flux']['injections']} copies of the emission were "
+                        "found again."
                     )
-                # The larger error: the formula misses that the area was chosen from the same data, and the copies miss noise that the continuum fit has removed when few channels are free
+                # The larger error: the formula misses that the area was chosen from the same data, and the
+                # copies miss noise that the continuum fit has removed when few channels are free
                 scatter = float(np.std(miss, ddof=1) * np.sqrt(1 + 1 / len(miss)))
                 flux, e_flux = flux - float(miss.mean()), max(formal, scatter)
                 rec.metric(
@@ -369,9 +381,8 @@ def measure(cfg: dict[str, Any], cube: str | Path, mask: str | Path, out: str | 
             w50, vsys = physical.line_width(v[ch], s[ch], 0.5)
             w20, _ = physical.line_width(v[ch], s[ch], 0.2)
             rng, sim = np.random.default_rng(cfg["seed"]), []
-            for _ in range(
-                300
-            ):  # noise added to the observed profile once more: a slightly generous estimate of the errors
+            # noise added to the observed profile once more: a slightly generous estimate of the errors
+            for _ in range(300):
                 try:
                     y = s[ch] + e[ch] * rng.normal(size=int(ch.sum()))
                     sim.append((*physical.line_width(v[ch], y, 0.5), physical.line_width(v[ch], y, 0.2)[0]))
@@ -476,7 +487,10 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
         "Channel noise",
         f"{c['median_channel_rms_jy'] * 1e3:.2f} mJy/beam in {c['channel_width_kms']:.2f} km/s"
         + (
-            f"; {c['noise_edge_to_center']:.1f} times more in the noisiest part of the field than in the quietest"
+            (
+                f"; {c['noise_edge_to_center']:.1f} times more in the noisiest part of the field than in "
+                "the quietest"
+            )
             if c["noise_edge_to_center"] > 1.3
             else ""
         ),
@@ -513,7 +527,10 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
     if "hi_mass_msun" in m:
         r.add(
             "HI mass",
-            f"({m['hi_mass_msun'] / 1e9:.2f} ± {m['e_hi_mass_msun'] / 1e9:.2f}) × 10⁹ solar masses at {ln['distance_mpc']} Mpc{warn}",
+            (
+                f"({m['hi_mass_msun'] / 1e9:.2f} ± {m['e_hi_mass_msun'] / 1e9:.2f}) × 10⁹ solar masses at "
+                f"{ln['distance_mpc']} Mpc{warn}"
+            ),
             hi_mass_msun=m["hi_mass_msun"],
         )
     if "molecular_mass_msun" in m:
@@ -550,11 +567,17 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
             0,
             5,
         )
-    few = "Fewer than 10 channels are free of emission. Look at the mask: noise may have been taken for emission."
+    few = (
+        "Fewer than 10 channels are free of emission. Look at the mask: noise may have been taken for "
+        "emission."
+    )
     if "single_dish_ratio" in m:
         r.add(
             "Flux in the beam of the single dish",
-            f"{100 * m['single_dish_ratio']:.0f} % of the {m['single_dish_jy_beam_kms']:.0f} Jy km/s that the single dish measures",
+            (
+                f"{100 * m['single_dish_ratio']:.0f} % of the {m['single_dish_jy_beam_kms']:.0f} Jy km/s "
+                "that the single dish measures"
+            ),
             single_dish_ratio=m["single_dish_ratio"],
         )
     name = "noise in the outer third of the field over the inner third, in units of the noise model"
@@ -564,7 +587,11 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
             mo["noise_outer_over_inner"],
             0.87,
             1.3,
-            "From the negative values in line-free channels. In simulations, an error of the noise model within this range changes the flux by 1 % or less; at 2 and above, noise at the edge is taken for emission.",
+            (
+                "From the negative values in line-free channels. In simulations, an error of the noise "
+                "model within this range changes the flux by 1 % or less; at 2 and above, noise at the "
+                "edge is taken for emission."
+            ),
         )
     else:
         r.not_run(name, few)
@@ -575,14 +602,19 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
             m["noise_line_over_free"],
             0.9,
             1.15,
-            "A larger value means artefacts around the emission: sidelobes, or structure too large for the interferometer. The flux then has an error that is not in the ±.",
+            (
+                "A larger value means artefacts around the emission: sidelobes, or structure too large for "
+                "the interferometer. The flux then has an error that is not in the ±."
+            ),
         )
     else:
         r.not_run(
             name,
             few
             if m["outside_beams"] >= 10
-            else f"Only {m['outside_beams']:.0f} beams of the field have no emission; at least 10 are needed.",
+            else (
+                f"Only {m['outside_beams']:.0f} beams of the field have no emission; at least 10 are needed."
+            ),
         )
     name = "flux that the baseline outside the line would add, over the flux error"
     if "baseline_sigma" in m:
@@ -592,7 +624,10 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
             m["baseline_sigma"],
             -x,
             x,
-            f"Within the flux error, or three times what chance gives ({m['baseline_chance']:.2f}). Outside this range, noise or continuum was taken for emission.",
+            (
+                f"Within the flux error, or three times what chance gives ({m['baseline_chance']:.2f}). "
+                "Outside this range, noise or continuum was taken for emission."
+            ),
         )
     else:
         r.not_run(name, few)
@@ -604,7 +639,11 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
             m["flux_outside_jy_kms"] / m["flux_jy_kms"],
             -x,
             x,
-            "Within 10 %, about the accuracy of flux scales, or three times the noise. A negative value is a bowl: the interferometer misses smooth emission, and the flux is too low by an unknown amount.",
+            (
+                "Within 10 %, about the accuracy of flux scales, or three times the noise. A negative "
+                "value is a bowl: the interferometer misses smooth emission, and the flux is too low by an "
+                "unknown amount."
+            ),
         )
     else:
         r.not_run(
@@ -618,7 +657,10 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
             m["flux_bias_jy_kms"] / m["flux_jy_kms"],
             -0.1,
             0.1,
-            "From copies of the emission in the noise of this cube, measured in the same way. The flux is corrected for it.",
+            (
+                "From copies of the emission in the noise of this cube, measured in the same way. The flux "
+                "is corrected for it."
+            ),
         )
     else:
         r.not_run(name, m["injection_note"])
@@ -628,7 +670,10 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
             m["single_dish_ratio"],
             0.85,
             1.15,
-            "Two flux scales that are each right to 5-10 %. A lower value means that the interferometer misses smooth emission.",
+            (
+                "Two flux scales that are each right to 5-10 %. A lower value means that the "
+                "interferometer misses smooth emission."
+            ),
         )
     if "width_note" in m:
         r.not_run("line width and systemic velocity", m["width_note"])
@@ -645,9 +690,15 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
         + (
             ""
             if "single_dish_ratio" in m
-            else " So is structure larger than the shortest baselines can see. The checks find only strong cases of that; a single-dish cube in flux.single_dish measures it."
+            else (
+                " So is structure larger than the shortest baselines can see. The checks find only strong "
+                "cases of that; a single-dish cube in flux.single_dish measures it."
+            )
         ),
         "HI masses assume optically thin gas.",
-        "The kinematic position angle has no error estimate. Beam smearing and motion along a bar can turn it by about ten degrees.",
+        (
+            "The kinematic position angle has no error estimate. Beam smearing and motion along a bar can "
+            "turn it by about ten degrees."
+        ),
     ]
     r.write(work)

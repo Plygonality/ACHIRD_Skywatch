@@ -29,7 +29,9 @@ def clock_phase(delay_s, freq_hz):
 
 
 def ionospheric_rm(stec_tecu, b_parallel_gauss):
-    """Rotation measure in rad m⁻² from slant TEC and the line-of-sight field: ``RM = 2.631e-13 ∫ n_e B dl`` (SI)."""
+    """Rotation measure in rad m⁻² from slant TEC and the line-of-sight field:
+    ``RM = 2.631e-13 ∫ n_e B dl`` (SI).
+    """
     return 2.631e-13 * np.asarray(stec_tecu) * 1e16 * np.asarray(b_parallel_gauss) * 1e-4
 
 
@@ -40,9 +42,8 @@ class ClockTEC:
     e_clock_s: np.ndarray
     e_dtec: np.ndarray
     rms_rad: np.ndarray
-    ambiguity_sigma: (
-        np.ndarray
-    )  # sqrt(Δχ²) to the best solution on another 2π branch; below about 5 the branch is uncertain
+    # sqrt(Δχ²) to the best solution on another 2π branch; below about 5 the branch is uncertain
+    ambiguity_sigma: np.ndarray
 
 
 def fit_clock_tec(
@@ -57,13 +58,14 @@ def fit_clock_tec(
 
     ``weight`` is 1/σ² of the phase in rad⁻². Without it the noise is estimated from the residuals.
 
-    A grid search maximises ``Re Σ w exp(i(φ - model))``, which does not depend on phase wraps. Gauss-Newton on the wrapped
-    residuals then refines the best grid point.
+    A grid search maximises ``Re Σ w exp(i(φ - model))``, which does not depend on phase wraps. Gauss-Newton
+    on the wrapped residuals then refines the best grid point.
 
-    Clock and TEC are partly degenerate. The combination dTEC = πν/K, τ = 1/(2ν) shifts the phase by almost exactly 2π over a
-    narrow band, so other branches fit nearly as well: at 144 MHz the branches are 0.054 TECU and 3.5 ns apart. All nearby
-    branches are therefore refined, the one with the lowest χ² is returned, and ``ambiguity_sigma`` says how clearly it won. When
-    that is low, use more bandwidth or require continuity in time.
+    Clock and TEC are partly degenerate. The combination dTEC = πν/K, τ = 1/(2ν) shifts the phase by almost
+    exactly 2π over a narrow band, so other branches fit nearly as well: at 144 MHz the branches are 0.054
+    TECU and 3.5 ns apart. All nearby branches are therefore refined, the one with the lowest χ² is returned,
+    and ``ambiguity_sigma`` says how clearly it won. When that is low, use more bandwidth or require
+    continuity in time.
     """
     f = require_array("freq_hz", freq_hz, ndim=1, finite=True).astype(float)
     p = np.asarray(phase, float)
@@ -125,9 +127,8 @@ def fit_clock_tec(
         else np.array([0.0, 2 * np.pi * fc / K_TEC])
     )
     n = np.arange(len(p))
-    for _ in range(
-        20
-    ):  # the grid may land several branches away, so move until the centre branch wins everywhere
+    # the grid may land several branches away, so move until the centre branch wins everywhere
+    for _ in range(20):
         cand = [refine(x + k * branch) for k in range(-3, 4)]
         X, chi = np.stack([c[0] for c in cand]), np.stack([c[1] for c in cand])
         best = np.argmin(chi - 1e-9 * (np.arange(7) == 3)[:, None], 0)
@@ -148,7 +149,9 @@ def fit_clock_tec(
 
 
 def clock_tec_from_solutions(sol: Solutions, reference: int = 0, direction: int = 0, **kw) -> ClockTEC:
-    """Clock and dTEC with shape (time, ant), from gain solutions averaged over polarisations after referencing."""
+    """Clock and dTEC with shape (time, ant), from gain solutions averaged over polarisations after
+    referencing.
+    """
     g = sol.referenced(reference).gains[:, :, :, direction]
     with np.errstate(invalid="ignore", divide="ignore"):
         ph = np.angle(np.nansum(g / np.abs(g), axis=-1))
@@ -164,7 +167,8 @@ def fit_tec_screen(
     beta: float = 5 / 3,
     noise_tecu: float = 1e-3,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Interpolate TEC to other pierce points by Gaussian-process regression with a Kolmogorov structure function.
+    """Interpolate TEC to other pierce points by Gaussian-process regression with a Kolmogorov structure
+    function.
 
     The structure function is ``D(r) = (r/r_diff)^β`` in units of (1 mTECU)². The offset is a free parameter,
     as only TEC differences are measured. Returns the prediction and its 1σ uncertainty.

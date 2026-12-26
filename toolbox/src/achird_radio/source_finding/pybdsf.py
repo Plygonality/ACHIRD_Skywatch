@@ -85,7 +85,9 @@ _COLUMNS = {
 
 
 def to_standard(raw: Table, freq_hz: float, beam, flux_name: str = "Source_id") -> Table:
-    """Convert a PyBDSF catalogue. RA errors in PyBDSF are in degrees on the sky, so they are RA·cos(Dec) already."""
+    """Convert a PyBDSF catalogue. RA errors in PyBDSF are in degrees on the sky, so they are RA·cos(Dec)
+    already.
+    """
     t = Table()
     for std, src in {**_COLUMNS, "source_id": flux_name}.items():
         if src not in raw.colnames:
@@ -125,8 +127,8 @@ def run(
 ) -> PyBDSFResult:
     """Run PyBDSF on an image and collect its catalogues and maps.
 
-    Give the primary-beam corrected image as ``image`` and the uncorrected one as ``detection_image``: the noise is uniform in the latter, so thresholds
-    keep their meaning, while the fluxes come from the former.
+    Give the primary-beam corrected image as ``image`` and the uncorrected one as ``detection_image``: the
+    noise is uniform in the latter, so thresholds keep their meaning, while the fluxes come from the former.
     """
     bdsf = need("bdsf", "finding", "source finding with PyBDSF")
     cfg = config or PyBDSFConfig()

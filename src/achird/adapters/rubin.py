@@ -34,7 +34,10 @@ class RubinAdapter(ObservatoryAdapter):
     name = "rubin"
     observatory = "Vera C. Rubin Observatory"
     status = ImplementationStatus.PARTIALLY_IMPLEMENTED
-    supported_products = "LSST Science Pipelines Exposure FITS (IMAGE/MASK/VARIANCE): calexp, visit_image, coadds, difference images."
+    supported_products = (
+        "LSST Science Pipelines Exposure FITS (IMAGE/MASK/VARIANCE): calexp, visit_image, coadds, "
+        "difference images."
+    )
     limitations = (
         "No Butler or RSP access; files must be downloaded by the user under Rubin data rights.",
         "Alert packets (Avro) are not parsed.",

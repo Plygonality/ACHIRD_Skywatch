@@ -106,8 +106,11 @@ def test_skymodel_round_trip_and_wsclean_component_list(tmp_path):
         )
         assert b.spectrum == pytest.approx(a.spectrum)
     (tmp_path / "w.txt").write_text(
-        "Format = Name, Type, Ra, Dec, I, SpectralIndex, LogarithmicSI, ReferenceFrequency='147000000', MajorAxis, MinorAxis, Orientation\n"
-        "s0c0,POINT,-12:00:00.0,-00.30.00.0,1.5,[-0.1,0.2],false,147000000.0,,,\n",
+        (
+            "Format = Name, Type, Ra, Dec, I, SpectralIndex, LogarithmicSI, "
+            "ReferenceFrequency='147000000', MajorAxis, MinorAxis, Orientation\n"
+            "s0c0,POINT,-12:00:00.0,-00.30.00.0,1.5,[-0.1,0.2],false,147000000.0,,,\n"
+        ),
         encoding="utf-8",
     )
     c = SkyModel.read(tmp_path / "w.txt").components[0]
@@ -232,7 +235,8 @@ def test_clock_and_tec_are_separated_and_ambiguity_is_reported():
         pull = (got - want) / err
         assert np.abs(pull).max() < 5 and 0.7 < pull.std() < 1.3
     assert fit.ambiguity_sigma.min() > 5
-    # With 30 times the noise some solutions land on the wrong 2 pi branch. None of those may claim to be certain.
+    # With 30 times the noise some solutions land on the wrong 2 pi branch. None of those may claim to be
+    # certain.
     noisy = ionosphere.fit_clock_tec(
         np.angle(np.exp(1j * (ph + r.normal(0, 0.6, ph.shape)))), f, weight=np.full(60, 0.6**-2)
     )
@@ -360,9 +364,8 @@ def test_flagger_accepts_a_gap_in_frequency(tmp_path):
     f = np.r_[139e6 + 2e5 * np.arange(16), 146e6 + 2e5 * np.arange(16)]
     c = msio.SimConfig(n_ant=6, n_time=20, sefd_noise_jy=0.5, freq_hz=tuple(f))
     n = 15 * 20
-    model = np.broadcast_to(np.where(f < 145e6, 80.0, 72.0), (n, 32)).astype(
-        complex
-    )  # a step at the gap, far above the noise
+    # a step at the gap, far above the noise
+    model = np.broadcast_to(np.where(f < 145e6, 80.0, 72.0), (n, 32)).astype(complex)
     msio.simulate_ms(tmp_path / "a.ms", c, model)
     assert flagging.flag_ms(tmp_path / "a.ms", dry_run=True)["flagged_after"] < 0.02
     assert (

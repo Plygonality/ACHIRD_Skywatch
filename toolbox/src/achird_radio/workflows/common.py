@@ -65,7 +65,9 @@ _SCIENTIFIC = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)[eE][+-]?\d+")
 
 
 def _numbers(v: Any) -> Any:
-    """YAML reads ``230.538e9`` as text, because it wants a sign in the exponent. Turn such values into numbers."""
+    """YAML reads ``230.538e9`` as text, because it wants a sign in the exponent. Turn such values into
+    numbers.
+    """
     if isinstance(v, dict):
         return {k: _numbers(x) for k, x in v.items()}
     if isinstance(v, list):
@@ -74,7 +76,9 @@ def _numbers(v: Any) -> Any:
 
 
 def merge(base: dict[str, Any], new: dict[str, Any], where: str = "") -> dict[str, Any]:
-    """Update a configuration. A key that the defaults do not have is an error, so a typing mistake cannot pass unnoticed."""
+    """Update a configuration. A key that the defaults do not have is an error, so a typing mistake cannot
+    pass unnoticed.
+    """
     out = dict(base)
     for k, v in new.items():
         if k not in base and where.rstrip(".") not in _FREE:
@@ -103,7 +107,9 @@ def assignments(items: list[str]) -> dict[str, Any]:
 
 
 def _absolute(cfg: dict[str, Any], base: Path) -> dict[str, Any]:
-    """Make paths of existing files absolute. The steps run in the work folder, where a path relative to the user's folder would not be found."""
+    """Make paths of existing files absolute. The steps run in the work folder, where a path relative to
+    the user's folder would not be found.
+    """
 
     def one(v):
         return str((base / v).resolve()) if isinstance(v, str) and v and (base / v).exists() else v
@@ -128,9 +134,11 @@ def prepare(
     config: str | Path | dict[str, Any] | None = None,
     settings: dict[str, Any] | None = None,
 ) -> Path:
-    """Write the complete configuration of a run to ``workdir/config.yaml`` and return its path. A configuration that is already there is the starting point.
+    """Write the complete configuration of a run to ``workdir/config.yaml`` and return its path. A
+    configuration that is already there is the starting point.
 
-    Paths in ``settings`` are relative to the current folder, and paths in a configuration file are relative to that file.
+    Paths in ``settings`` are relative to the current folder, and paths in a configuration file are relative
+    to that file.
     """
     work = Path(workdir)
     work.mkdir(parents=True, exist_ok=True)
@@ -168,7 +176,8 @@ def run(
     dry_run: bool = False,
     extra: list[str] | None = None,
 ) -> Path:
-    """Run a workflow, or continue one that stopped. Steps that are complete are skipped. Returns the path of the report.
+    """Run a workflow, or continue one that stopped. Steps that are complete are skipped. Returns the path of
+    the report.
 
     ``extra`` passes options to Snakemake, such as ``["--executor", "slurm"]``.
     """
@@ -201,17 +210,19 @@ def run(
         *(["--dry-run"] if dry_run else []),
         *(extra or []),
     ]
+    # UTF-8: the logs contain units and Greek letters, which the default on Windows cannot write
     env = {
         **os.environ,
         "MPLBACKEND": "Agg",
         "PYTHONUTF8": "1",
-    }  # UTF-8: the logs contain units and Greek letters, which the default on Windows cannot write
+    }
+    # a container that runs with a user number without a name; Snakemake asks for one
     try:
         getpass.getuser()
     except (
         OSError,
         KeyError,
-    ):  # a container that runs with a user number without a name; Snakemake asks for one
+    ):
         env["USER"] = "user"
     done = subprocess.run(
         cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace"
@@ -220,14 +231,17 @@ def run(
     (work / "logs" / "snakemake.log").write_text(done.stdout, encoding="utf-8")
     if done.returncode:
         raise ExternalToolError(
-            f"Workflow {name} stopped with status {done.returncode}. Full log: {work / 'logs' / 'snakemake.log'}\n{done.stdout[-3000:]}"
+            f"Workflow {name} stopped with status {done.returncode}. Full log: "
+            f"{work / 'logs' / 'snakemake.log'}\n{done.stdout[-3000:]}"
         )
     return work / "report.md"
 
 
 @dataclass
 class Check:
-    """One number with the range in which it is acceptable. ``value`` is None when the check could not run; ``note`` then gives the reason."""
+    """One number with the range in which it is acceptable. ``value`` is None when the check could not run;
+    ``note`` then gives the reason.
+    """
 
     name: str
     value: float | None
@@ -282,7 +296,9 @@ class Report:
 
     @property
     def status(self) -> str:
-        """``failed`` when a check failed, ``incomplete`` when one could not run or there are none, otherwise ``passed``."""
+        """``failed`` when a check failed, ``incomplete`` when one could not run or there are none,
+        otherwise ``passed``.
+        """
         if any(c.ran and not c.passed for c in self.checks):
             return "failed"
         return "passed" if self.checks and all(c.ran for c in self.checks) else "incomplete"
@@ -292,7 +308,10 @@ class Report:
         L = [f"# {self.title}", ""]
         if self.synthetic:
             L += [
-                "**SYNTHETIC DATA. Nothing in this report describes a real object.** The input was simulated, so the results can be compared with the truth.",
+                (
+                    "**SYNTHETIC DATA. Nothing in this report describes a real object.** The input was "
+                    "simulated, so the results can be compared with the truth."
+                ),
                 "",
             ]
         L += ["| Result | Value |", "|---|---|", *[f"| {a} | {b} |" for a, b in self.results], ""]
@@ -309,13 +328,19 @@ class Report:
             ]
         if not self.synthetic:
             L += [
-                "The true values are unknown for real data. The checks look for known problems, and cannot show that a result is right.",
+                (
+                    "The true values are unknown for real data. The checks look for known problems, and "
+                    "cannot show that a result is right."
+                ),
                 "",
             ]
         if self.checks:
             L += ["| Check | Value | Accepted range | Result |", "|---|---|---|---|"]
             L += [
-                f"| {c.name} | {c.value:.4g} | {c.low:.3g} to {c.high:.3g} | {'pass' if c.passed else '**FAIL**'} |"
+                (
+                    f"| {c.name} | {c.value:.4g} | {c.low:.3g} to {c.high:.3g} | "
+                    f"{'pass' if c.passed else '**FAIL**'} |"
+                )
                 if c.value is not None
                 else f"| {c.name} | | | **NOT RUN** |"
                 for c in self.checks

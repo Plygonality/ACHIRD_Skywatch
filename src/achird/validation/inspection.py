@@ -293,7 +293,10 @@ def inspect_position(
                     Evidence(
                         "AST-AXIS-ALIGNED-ELONGATION",
                         MODERATE,
-                        "Strongly elongated along a detector axis (bad column/row, bleed trail, diffraction spike).",
+                        (
+                            "Strongly elongated along a detector axis (bad column/row, bleed trail, "
+                            "diffraction spike)."
+                        ),
                         {"elongation": elong, "orientation_deg": float(theta)},
                         3,
                     )
@@ -309,7 +312,10 @@ def inspect_position(
             Evidence(
                 "AST-DQ-REFERENCE-COINCIDENT",
                 MODERATE,
-                f"Detector-reference flag(s) {', '.join(centre_ref)} at the centre of a sharper-than-PSF source.",
+                (
+                    f"Detector-reference flag(s) {', '.join(centre_ref)} at the centre of a "
+                    "sharper-than-PSF source."
+                ),
                 centre_ref,
             )
         )
@@ -340,7 +346,10 @@ def inspect_position(
             Evidence(
                 "AST-PSF-RESIDUAL",
                 INFO,
-                "Large residual after a fixed-width PSF fit: resolved, blended, or non-stellar (not artefact evidence by itself).",
+                (
+                    "Large residual after a fixed-width PSF fit: resolved, blended, or non-stellar (not "
+                    "artefact evidence by itself)."
+                ),
                 resid,
                 0.6,
             )

@@ -177,7 +177,10 @@ def match_candidate(
         row.update(
             status=MatchStatus.NOT_COVERED.value,
             n_within=0,
-            note=f"{spec.name} covers Dec {spec.dec_min:+.0f}..{spec.dec_max:+.0f} deg; no statement about this position.",
+            note=(
+                f"{spec.name} covers Dec {spec.dec_min:+.0f}..{spec.dec_max:+.0f} deg; no statement about "
+                "this position."
+            ),
         )
         return row, pd.DataFrame()
     src_err = (

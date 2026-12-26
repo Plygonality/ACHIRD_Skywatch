@@ -34,6 +34,7 @@ jobs:
           python-version: "3.12"
       - run: pip install "ruff>=0.6"
       - run: ruff check src tests docs benchmarks
+      - run: ruff format --check src tests docs benchmarks
 
   test:
     name: test (${{ matrix.os }}, py${{ matrix.python }})

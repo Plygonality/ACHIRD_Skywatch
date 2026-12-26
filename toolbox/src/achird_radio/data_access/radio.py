@@ -30,8 +30,9 @@ def nrao_search(
 ) -> Table:
     """Observations in the NRAO archive. ``instrument`` is VLA, VLBA, GBT or ALMA.
 
-    ``access_url`` leads to the portal; raw data are requested there and delivered by e-mail. VLA data come as SDM-BDF
-    (:func:`achird_radio.core.convert.asdm_to_ms`). VLBA data come as FITS-IDI (:func:`achird_radio.core.convert.fitsidi_to_ms`), not as a Measurement Set.
+    ``access_url`` leads to the portal; raw data are requested there and delivered by e-mail. VLA data come as
+    SDM-BDF (:func:`achird_radio.core.convert.asdm_to_ms`). VLBA data come as FITS-IDI
+    (:func:`achird_radio.core.convert.fitsidi_to_ms`), not as a Measurement Set.
     """
     p = vo.resolve_target(target)
     a = registry.get("nrao")
@@ -104,13 +105,16 @@ def alma_mous(table: Table) -> Table:
         raise InvalidDataError(
             f"This is not an ALMA search result; missing {sorted(need_cols - set(table.colnames))}."
         )
+
+    def best(rows_of_mous: Table, column: str) -> float:
+        if column not in rows_of_mous.colnames:
+            return np.nan
+        return float(np.nanmin(np.ma.filled(np.ma.asarray(rows_of_mous[column], float), np.nan)))
+
     rows = []
     for uid in dict.fromkeys(str(x) for x in table["member_ous_uid"]):
         s = table[np.array([str(x) == uid for x in table["member_ous_uid"]])]
         ebs = {str(x) for x in s["asdm_uid"]} if "asdm_uid" in s.colnames else set()
-        get = lambda c, f: (
-            float(f(np.ma.filled(np.ma.asarray(s[c], float), np.nan))) if c in s.colnames else np.nan
-        )  # noqa: B023, E731
         rows.append(
             (
                 uid,
@@ -118,8 +122,8 @@ def alma_mous(table: Table) -> Table:
                 ",".join(sorted({str(x) for x in s["band_list"]})),
                 len(ebs),
                 len(s),
-                get("spatial_resolution", np.nanmin),
-                get("sensitivity_10kms", np.nanmin),
+                best(s, "spatial_resolution"),
+                best(s, "sensitivity_10kms"),
             )
         )
     return Table(
@@ -138,10 +142,12 @@ def alma_mous(table: Table) -> Table:
 
 
 def alma_files(mous: str, kind: str = "product", client: Any = None) -> Table:
-    """Files of a MOUS from DataLink. ``kind``: product (FITS images), raw (ASDMs), auxiliary (scripts, calibration tables) or all.
+    """Files of a MOUS from DataLink. ``kind``: product (FITS images), raw (ASDMs), auxiliary (scripts,
+    calibration tables) or all.
 
-    Products are single FITS files, including images of the calibrators. The archive also offers them together in a tar file; ``product`` leaves that out unless the archive lists no
-    single files, as for some old projects. ``all`` lists both.
+    Products are single FITS files, including images of the calibrators. The archive also offers them together
+    in a tar file; ``product`` leaves that out unless the archive lists no single files, as for some old
+    projects. ``all`` lists both.
     """
     if client is None:
         client = need("astroquery.alma", purpose="ALMA data links").Alma()
@@ -227,7 +233,9 @@ def casda_search(
 def casda_download(
     table: Table, dest: str | Path, username: str | None = None, client: Any = None
 ) -> list[str]:
-    """Stage and download CASDA files with an OPAL account. The password is asked for by astroquery and not stored here."""
+    """Stage and download CASDA files with an OPAL account. The password is asked for by astroquery and not
+    stored here.
+    """
     c = client or need("astroquery.casda", purpose="CASDA downloads").Casda()
     if client is None:
         if not username:
@@ -243,7 +251,9 @@ def casda_download(
 def atoa_search(
     target: Any, radius_deg: float = 0.2, *, tap: TapClient | None = None, top: int = 5000, **kw: Any
 ) -> Table:
-    """ATCA, Parkes and Mopra observations. The archive is moving to CASDA; if this service is gone, use :func:`casda_search`."""
+    """ATCA, Parkes and Mopra observations. The archive is moving to CASDA; if this service is gone, use
+    :func:`casda_search`.
+    """
     p = vo.resolve_target(target)
     return (tap or TapClient("atoa")).query(
         obscore_query(registry.get("atoa"), p.ra.deg, p.dec.deg, radius_deg, top=top),
@@ -256,9 +266,11 @@ def atoa_search(
 
 
 def meerkat_open(rdb_url: str, **kw: Any):
-    """Open a MeerKAT observation with katdal, from the tokenised link that the archive portal copies to the clipboard.
+    """Open a MeerKAT observation with katdal, from the tokenised link that the archive portal copies to the
+    clipboard.
 
-    Without a fast connection to South Africa, have the archive convert the observation to a Measurement Set instead, as SARAO advises.
+    Without a fast connection to South Africa, have the archive convert the observation to a Measurement Set
+    instead, as SARAO advises.
     """
     u = urlparse(rdb_url)
     if (
@@ -271,7 +283,8 @@ def meerkat_open(rdb_url: str, **kw: Any):
         )
     if "token" not in parse_qs(u.query):
         raise AuthenticationRequired(
-            "The link has no token. Log in at https://archive.sarao.ac.za and copy the link of the observation again."
+            "The link has no token. Log in at https://archive.sarao.ac.za and copy the link of the "
+            "observation again."
         )
     return need("katdal", purpose="MeerKAT data (pip install katdal)").open(rdb_url, **kw)
 
@@ -296,5 +309,6 @@ def visibilities_to_ms(files: Iterable[str | Path], ms: str | Path) -> Path:
     if len(fs) == 1 and fs[0].name.lower().endswith((".uvfits", ".uvf", ".fits")):
         return convert.uvfits_to_ms(fs[0], ms)
     raise InvalidDataError(
-        f"Cannot tell how to convert {[f.name for f in fs]}. Expected an ASDM directory, FITS-IDI files or one UVFITS file."
+        f"Cannot tell how to convert {[f.name for f in fs]}. Expected an ASDM directory, FITS-IDI "
+        "files or one UVFITS file."
     )

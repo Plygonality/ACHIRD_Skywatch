@@ -37,9 +37,8 @@ _LAST_CALL: dict[str, float] = {}
 
 
 def cache_dir() -> Path:
-    base = os.environ.get("ACHIRD_CACHE_DIR") or os.environ.get(
-        "ASTRON_CACHE_DIR"
-    )  # the second is its name before the software was renamed
+    # the second is its name before the software was renamed
+    base = os.environ.get("ACHIRD_CACHE_DIR") or os.environ.get("ASTRON_CACHE_DIR")
     root = Path(base) if base else Path.home() / ".achird" / "cache"
     path = root / "catalogs"
     path.mkdir(parents=True, exist_ok=True)

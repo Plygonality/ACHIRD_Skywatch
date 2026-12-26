@@ -1,4 +1,6 @@
-"""Make :class:`~achird.candidates.store.Find` objects from files, so that results of any tool can go in the catalogue."""
+"""Make :class:`~achird.candidates.store.Find` objects from files, so that results of any tool can go in
+the catalogue.
+"""
 
 from __future__ import annotations
 
@@ -15,7 +17,9 @@ from achird.core.vocabulary import DataKind
 
 
 def source(path: str | Path, synthetic: bool = False) -> tuple[str, DataKind]:
-    """Checksum and data kind of a file. It counts as an observation only when ACHIRD's own download record belongs to it."""
+    """Checksum and data kind of a file. It counts as an observation only when ACHIRD's own download record
+    belongs to it.
+    """
     path = Path(path)
     sha, _ = sha256_file(path)
     return sha, classify_kind(read_acquisition_record(path, sha), synthetic=synthetic, observatory="given")[0]
@@ -33,9 +37,11 @@ def from_table(
     instrument: str = "",
     filter: str = "",
 ) -> list[Find]:
-    """The rows of a catalogue (CSV, ECSV, FITS or VOTable) that ``where`` selects, such as ``"alpha < -1.3"``.
+    """The rows of a catalogue (CSV, ECSV, FITS or VOTable) that ``where`` selects, such as
+    ``"alpha < -1.3"``.
 
-    A table that says it is synthetic, or that lies next to the run record of a synthetic run, gives synthetic finds.
+    A table that says it is synthetic, or that lies next to the run record of a synthetic run, gives synthetic
+    finds.
     """
     path = Path(path)
     df, synthetic = _read(path)
@@ -46,13 +52,15 @@ def from_table(
             Exception
         ) as exc:  # pandas raises many types here; all of them mean that the condition does not fit the table
             raise InvalidDataError(
-                f"The condition {where!r} does not work for {path.name}: {exc}. Its columns: {', '.join(map(str, df.columns))}."
+                f"The condition {where!r} does not work for {path.name}: {exc}. Its columns: "
+                f"{', '.join(map(str, df.columns))}."
             ) from exc
     names = {str(c).lower(): c for c in df.columns}
     cols = [names.get(c.lower()) for c in (ra, dec)]
     if None in cols:
         raise InvalidDataError(
-            f"{path.name} has no columns {ra!r} and {dec!r}. Name the columns with the position in degrees; it has {', '.join(map(str, df.columns))}."
+            f"{path.name} has no columns {ra!r} and {dec!r}. Name the columns with the position in "
+            f"degrees; it has {', '.join(map(str, df.columns))}."
         )
     pos = df[cols].apply(pd.to_numeric, errors="coerce")
     if pos.isna().any(axis=None):

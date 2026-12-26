@@ -21,7 +21,8 @@ from achird_radio.visualisation import plots
 from achird_radio.workflows.common import Report, read_json
 
 TRUE_ALPHA, TRUE_SCATTER, TRUE_OFFSET = -0.73, 0.22, 0.30
-TRUE_PSF = 6.6  # arcsec; the restoring beam is 6. Phase errors that remain after calibration blur real survey images like this
+# The restoring beam is 6 arcsec. Phase errors that remain after calibration blur real survey images like this
+TRUE_PSF = 6.6  # arcsec
 COUNT_NORM, COUNT_SLOPE = 40.0, 2.1
 
 
@@ -52,7 +53,8 @@ def acquire(cfg: dict[str, Any], out: str | Path) -> None:
             a.meta.update(ra=p.ra.deg, dec=p.dec.deg)
         if len(a) < 20:
             raise InvalidDataError(
-                f"Only {len(a)} sources in {f['release']} at this position; the field is probably outside the survey."
+                f"Only {len(a)} sources in {f['release']} at this position; the field is probably "
+                "outside the survey."
             )
         cats.write_catalog(a, out.parent / "lofar.ecsv")
         b.write(out.parent / "comparison.ecsv", overwrite=True)
@@ -62,7 +64,9 @@ def acquire(cfg: dict[str, Any], out: str | Path) -> None:
 
 
 def _draw(r: np.random.Generator, area: float, lo: float = 2e-4, hi: float = 5.0) -> np.ndarray:
-    """Fluxes from a power law with ``dN/dS`` proportional to ``S^-COUNT_SLOPE``, with ``COUNT_NORM`` sources per square degree above 5 mJy."""
+    """Fluxes from a power law with ``dN/dS`` proportional to ``S^-COUNT_SLOPE``, with ``COUNT_NORM``
+    sources per square degree above 5 mJy.
+    """
     g = COUNT_SLOPE - 1
     n = r.poisson(COUNT_NORM * area * (lo / 5e-3) ** -g)
     return (lo**-g - r.random(n) * (lo**-g - hi**-g)) ** (-1 / g)
@@ -166,9 +170,11 @@ def simulate(f: dict[str, Any], seed: int) -> tuple[Table, Table]:
 def noise_distribution(
     t: Table, ra0: float, dec0: float, radius_deg: float, n: int = 60000
 ) -> tuple[np.ndarray, float]:
-    """Local noise at points spread evenly over the field, each taken from the nearest source, and the area per point (arcsec²).
+    """Local noise at points spread evenly over the field, each taken from the nearest source, and the area
+    per point (arcsec²).
 
-    Catalogue noise at the sources alone would favour the deep parts of the field, where more sources are found.
+    Catalogue noise at the sources alone would favour the deep parts of the field, where more sources are
+    found.
     """
     k = np.arange(n) + 0.5
     c = SkyCoord(ra0, dec0, unit="deg").directional_offset_by(
@@ -189,7 +195,8 @@ def counts(cfg: dict[str, Any], cat: str | Path, out: str | Path) -> None:
         rms, px = noise_distribution(t, t.meta["ra"], t.meta["dec"], rad)
         bright = np.asarray(t["peak_flux"], float) > 20 * np.asarray(t["rms"], float)
         size = cats.resolved_sources(t) if bright.sum() >= 50 else None
-        # Sources are detected by their peak. Blurring lowers it, so a point source needs this much more total flux to be found
+        # Sources are detected by their peak. Blurring lowers it, so a point source needs this much more total
+        # flux to be found
         blur = max(1.0, size.point_ratio) if size else 1.0
         lo = a["count_min_sigma"] * float(np.median(rms)) * blur
         s = np.asarray(t["total_flux"], float)
@@ -234,7 +241,9 @@ def counts(cfg: dict[str, Any], cat: str | Path, out: str | Path) -> None:
 
 
 def spectra(cfg: dict[str, Any], cat: str | Path, other: str | Path, out: str | Path) -> None:
-    """Spectral indices of a flux-limited LOFAR sample. Sources without a counterpart give an upper limit on α and stay in the sample; without them the average would be too flat."""
+    """Spectral indices of a flux-limited LOFAR sample. Sources without a counterpart give an upper limit
+    on α and stay in the sample; without them the average would be too flat.
+    """
     out, a, f = Path(out), cfg["analysis"], cfg["field"]
     syn = cfg["mode"] == "synthetic"
     with RunRecord("spectra", out.parent, a, syn) as rec:
@@ -373,7 +382,11 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
         )
     r.add(
         "Median spectral index",
-        f"{s['median_alpha']:.3f} (95 % interval {s['median_alpha_low']:.3f} to {s['median_alpha_high']:.3f}, plus {s['median_alpha_systematic']:.3f} from the flux scales); {s['n_detected']} detections, {s['n_limits']} upper limits",
+        (
+            f"{s['median_alpha']:.3f} (95 % interval {s['median_alpha_low']:.3f} to "
+            f"{s['median_alpha_high']:.3f}, plus {s['median_alpha_systematic']:.3f} from the flux scales); "
+            f"{s['n_detected']} detections, {s['n_limits']} upper limits"
+        ),
         median_alpha=s["median_alpha"],
     )
     r.add(
@@ -383,7 +396,10 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
     )
     r.add(
         "Offset, comparison minus LOFAR",
-        f"{s['offset_ra_arcsec']:+.2f} ± {s['e_offset_ra_arcsec']:.2f}″ in RA, {s['offset_dec_arcsec']:+.2f} ± {s['e_offset_dec_arcsec']:.2f}″ in Dec",
+        (
+            f"{s['offset_ra_arcsec']:+.2f} ± {s['e_offset_ra_arcsec']:.2f}″ in RA, "
+            f"{s['offset_dec_arcsec']:+.2f} ± {s['e_offset_dec_arcsec']:.2f}″ in Dec"
+        ),
         offset_ra_arcsec=s["offset_ra_arcsec"],
         offset_dec_arcsec=s["offset_dec_arcsec"],
     )
@@ -431,7 +447,10 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
         if c["point_ratio"] is None:
             r.not_run(
                 "blurring of unresolved sources",
-                "It takes 50 bright sources to measure. The source counts and the resolved fraction are not corrected for it.",
+                (
+                    "It takes 50 bright sources to measure. The source counts and the resolved fraction "
+                    "are not corrected for it."
+                ),
             )
     r.check("chance matches (fraction)", s["expected_false_matches"] / max(1, s["n_detected"]), 0, 0.05)
     r.figures += [
@@ -439,8 +458,17 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
         ("spectra/alpha.png", "Cumulative distribution of the spectral index"),
     ]
     r.limits += [
-        "The counts are not corrected for Eddington bias, for resolved sources below the peak-flux limit, or for sources that the catalogue splits into components.",
-        "The two surveys have different beams. Only isolated sources are used, but flux that the smaller beam resolves out still makes spectra look flatter or steeper.",
-        "The noise map is made from the noise at the catalogued sources. Use the survey's own rms images for precise counts.",
+        (
+            "The counts are not corrected for Eddington bias, for resolved sources below the peak-flux "
+            "limit, or for sources that the catalogue splits into components."
+        ),
+        (
+            "The two surveys have different beams. Only isolated sources are used, but flux that the "
+            "smaller beam resolves out still makes spectra look flatter or steeper."
+        ),
+        (
+            "The noise map is made from the noise at the catalogued sources. Use the survey's own rms "
+            "images for precise counts."
+        ),
     ]
     r.write(work)

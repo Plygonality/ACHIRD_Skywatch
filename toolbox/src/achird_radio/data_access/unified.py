@@ -117,15 +117,17 @@ def search(
 ) -> Table:
     """Search many archives at once and return one table with the columns in :data:`COLUMNS`.
 
-    Archives that fail do not stop the others. They are listed with the reason in ``table.meta["failed"]``; an empty result from an archive
-    that answered is listed in ``table.meta["searched"]`` with 0 rows. Check both before concluding that no data exist.
+    Archives that fail do not stop the others. They are listed with the reason in ``table.meta["failed"]``; an
+    empty result from an archive that answered is listed in ``table.meta["searched"]`` with 0 rows. Check both
+    before concluding that no data exist.
     """
     names = list(archives) if archives else [*registry.obscore_archives(), "mast"]
     for n in names:
         registry.get(n)
         if n != "mast" and n not in registry.obscore_archives():
             raise InvalidDataError(
-                f"{n} cannot be searched by position here. {registry.get(n).note} See achird_radio.data_access.{registry.get(n).client}."
+                f"{n} cannot be searched by position here. {registry.get(n).note} See "
+                f"achird_radio.data_access.{registry.get(n).client}."
             )
     p = vo.resolve_target(target)
     clients = clients or {}
@@ -189,7 +191,9 @@ def search(
 def check(
     archives: Sequence[str] | None = None, timeout: float = 20.0, get: Callable[..., Any] | None = None
 ) -> Table:
-    """Contact each service once and report whether it answers. TAP services must return a capabilities document."""
+    """Contact each service once and report whether it answers. TAP services must return a capabilities
+    document.
+    """
     if get is None:
         import requests
 

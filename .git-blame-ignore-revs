@@ -1,0 +1,6 @@
+# Commits that only change formatting. To skip them in git blame, run once:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+# GitHub skips them by itself.
+
+# ruff format on the core and Achird Radio
+7b1b1b257e0276c2fe525fa3c6d9954528cab3a2

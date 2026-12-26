@@ -212,9 +212,8 @@ def download(
         sidecar = sidecar_path(final)
         if sidecar.exists():
             rec = json.loads(sidecar.read_text())
-            rec.setdefault(
-                "achird_version", rec.get("astron_version")
-            )  # name of the field before the software was renamed
+            # name of the field before the software was renamed
+            rec.setdefault("achird_version", rec.get("astron_version"))
             sha, _ = _hash(final)
             if sha == rec.get("sha256"):
                 logger.info("Already downloaded and verified: %s", final)
@@ -252,7 +251,8 @@ def download(
             if code in (401, 403):
                 raise ArchiveError(
                     f"Access denied ({code}) for {url}. The product may be proprietary; "
-                    f"set {env or 'the archive token'} if you are entitled to it. ACHIRD does not bypass access controls."
+                    f"set {env or 'the archive token'} if you are entitled to it. ACHIRD does not "
+                    "bypass access controls."
                 )
             if code == 404:
                 raise ArchiveError(f"Not found (404): {url}")

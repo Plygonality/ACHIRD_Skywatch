@@ -1,4 +1,6 @@
-"""The figures must be made without errors, carry the synthetic label, and leave nothing open. Looks were checked by eye."""
+"""The figures must be made without errors, carry the synthetic label, and leave nothing open. Looks were
+checked by eye.
+"""
 
 from __future__ import annotations
 
@@ -156,7 +158,9 @@ def test_viewer_commands(tmp_path, monkeypatch):
 
 
 def test_figures_after_the_first_are_shown_in_notebooks(tmp_path):
-    """The notebook backend switches interactive mode on while it loads. If it loads inside style(), leaving style() must not undo that."""
+    """The notebook backend switches interactive mode on while it loads. If it loads inside style(),
+    leaving style() must not undo that.
+    """
     import os
     import subprocess
     import sys
@@ -165,7 +169,10 @@ def test_figures_after_the_first_are_shown_in_notebooks(tmp_path):
         "import matplotlib\nfrom matplotlib.backends.backend_agg import *\nmatplotlib.interactive(True)\n",
         encoding="utf-8",
     )
-    code = "import numpy as np; from achird_radio.visualisation import plots; import matplotlib.pyplot as plt; plots.spectrum(np.arange(9.0), np.arange(9.0)); print(plt.isinteractive())"
+    code = (
+        "import numpy as np; from achird_radio.visualisation import plots; import matplotlib.pyplot as "
+        "plt; plots.spectrum(np.arange(9.0), np.arange(9.0)); print(plt.isinteractive())"
+    )
     env = {**os.environ, "MPLBACKEND": "module://fake_backend", "PYTHONPATH": str(tmp_path)}
     assert (
         subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env).stdout.strip()

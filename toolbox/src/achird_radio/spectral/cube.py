@@ -1,8 +1,8 @@
 """Operations on spectral cubes that may be larger than memory.
 
-A cube is a :class:`~achird_radio.core.image.RadioImage` with shape (channel, y, x), memory-mapped from its file. Functions work on blocks of rows, so
-memory use is set by the block size and not by the cube. For interactive work, :func:`to_spectral_cube` and :func:`to_dask` open the same file in
-those packages.
+A cube is a :class:`~achird_radio.core.image.RadioImage` with shape (channel, y, x), memory-mapped from its
+file. Functions work on blocks of rows, so memory use is set by the block size and not by the cube. For
+interactive work, :func:`to_spectral_cube` and :func:`to_dask` open the same file in those packages.
 """
 
 from __future__ import annotations
@@ -30,7 +30,9 @@ def _cube(c: RadioImage) -> RadioImage:
 
 
 def velocity(cube: RadioImage, rest_hz: float = U.HI_REST_HZ, convention: str = "radio") -> np.ndarray:
-    """Channel velocities in km/s, in the spectral frame of the file (header SPECSYS). No frame conversion is done."""
+    """Channel velocities in km/s, in the spectral frame of the file (header SPECSYS). No frame conversion
+    is done.
+    """
     if cube.freq is None:
         raise InvalidDataError("The cube has no spectral axis.")
     return U.freq_to_velocity(cube.freq, rest_hz, convention) / 1e3
@@ -44,7 +46,9 @@ def channel_widths(x: np.ndarray) -> np.ndarray:
 
 
 def channel_rms(cube: RadioImage, workers: int | None = None) -> np.ndarray:
-    """Noise per channel, insensitive to emission that fills less than about a third of the field. NaN for blank channels."""
+    """Noise per channel, insensitive to emission that fills less than about a third of the field. NaN for
+    blank channels.
+    """
     c = _cube(cube)
 
     def one(i: int) -> float:
@@ -58,7 +62,8 @@ def channel_rms(cube: RadioImage, workers: int | None = None) -> np.ndarray:
 class NoiseModel:
     """Noise of a cube as the product of a level per channel and a pattern on the sky.
 
-    A cube that was corrected for the primary beam is several times noisier at its edge than in the middle. With one noise value per channel, that noise looks like emission.
+    A cube that was corrected for the primary beam is several times noisier at its edge than in the middle.
+    With one noise value per channel, that noise looks like emission.
     """
 
     channel: np.ndarray  # level per channel, in the unit of the cube
@@ -80,10 +85,11 @@ def noise_model(
 ) -> NoiseModel:
     """Measure the noise of a cube.
 
-    The pattern comes from the differences between neighbouring channels, in which emission mostly cancels, smoothed over ``smooth_beams`` beams. By default this
-    width is just large enough to measure the pattern to about 2 %, and at least one beam. Pixels that are blank in more than half
-    of the channels are left out. The level per channel is the robust rms of the cube divided by the pattern. With fewer than ``min_channels`` channels the pattern cannot be measured and
-    is taken as uniform.
+    The pattern comes from the differences between neighbouring channels, in which emission mostly cancels,
+    smoothed over ``smooth_beams`` beams. By default this width is just large enough to measure the pattern to
+    about 2 %, and at least one beam. Pixels that are blank in more than half of the channels are left out.
+    The level per channel is the robust rms of the cube divided by the pattern. With fewer than
+    ``min_channels`` channels the pattern cannot be measured and is taken as uniform.
     """
     from scipy.ndimage import gaussian_filter
 
@@ -108,19 +114,18 @@ def noise_model(
     ok = np.isfinite(raw) & (raw > 0)
     if ok.sum() < 10:
         return NoiseModel(channel_rms(c))
-    beams = (
-        max(1.0, 35 / np.sqrt(nc)) if smooth_beams is None else smooth_beams
-    )  # scatter of the pattern: 0.7 / (beams × √channels)
+    # scatter of the pattern: 0.7 / (beams × √channels)
+    beams = max(1.0, 35 / np.sqrt(nc)) if smooth_beams is None else smooth_beams
     width = beams * c.require_beam().maj * U.FWHM_TO_SIGMA / np.sqrt(c.pixel_area)
     with np.errstate(divide="ignore", invalid="ignore"):
-        # The logarithm, because the noise after correction for a Gaussian primary beam is exp(r^2): smoothing the noise itself would raise it most at the edge
+        # The logarithm, because the noise after correction for a Gaussian primary beam is exp(r^2): smoothing
+        # the noise itself would raise it most at the edge
         logs, weight = np.log(np.where(ok, raw, 1.0)), gaussian_filter(ok.astype(float), width)
-        fit = _trend(
-            logs, ok, 4 if ok.sum() > 30 * c.pixels_per_beam else 2
-        )  # without it the smoothing flattens the steep rise at the edge, by 7 to 11 % in a small ALMA field
-        for _ in range(
-            3
-        ):  # smoothing the residuals again removes the bias at the edge, where the kernel sees only the quieter side
+        # without it the smoothing flattens the steep rise at the edge, by 7 to 11 % in a small ALMA field
+        fit = _trend(logs, ok, 4 if ok.sum() > 30 * c.pixels_per_beam else 2)
+        # smoothing the residuals again removes the bias at the edge, where the kernel sees only the quieter
+        # side
+        for _ in range(3):
             fit += np.where(ok, gaussian_filter(np.where(ok, logs - fit, 0.0), width) / weight, 0.0)
         pattern = np.where(ok, np.exp(fit), np.nan)
     pattern /= np.nanmedian(pattern)
@@ -148,9 +153,11 @@ def _trend(z: np.ndarray, ok: np.ndarray, degree: int) -> np.ndarray:
 
 
 def noise_balance(cube: RadioImage, noise: NoiseModel, channels: np.ndarray | None = None) -> float:
-    """Noise in the outer third of the field over that in the inner third, both in units of ``noise``. It is 1 when the noise model is right.
+    """Noise in the outer third of the field over that in the inner third, both in units of ``noise``. It is 1
+    when the noise model is right.
 
-    Only negative values are used. Emission is positive, so this also works when a mask is wrong. ``channels`` selects channels without emission: artefacts around strong emission are negative as well.
+    Only negative values are used. Emission is positive, so this also works when a mask is wrong. ``channels``
+    selects channels without emission: artefacts around strong emission are negative as well.
     """
     c = _cube(cube)
     seen = np.zeros(c.data.shape[1:], bool)
@@ -181,7 +188,9 @@ def _noise(
 
 
 def to_common_beam(cube: RadioImage, target: Beam | None = None, workers: int | None = None) -> RadioImage:
-    """Convolve all channels to one beam. Fluxes and moments of a cube whose beam changes with frequency are wrong without this."""
+    """Convolve all channels to one beam. Fluxes and moments of a cube whose beam changes with frequency
+    are wrong without this.
+    """
     c = _cube(cube)
     n = c.data.shape[0]
     beams = c.beams or [c.require_beam()] * n
@@ -211,13 +220,17 @@ def contsub(
     line_mask: np.ndarray | None = None,
     path: str | Path | None = None,
 ) -> tuple[RadioImage, RadioImage]:
-    """Fit a polynomial to the line-free channels of every spectrum and subtract it. Returns the line cube and the continuum at the band centre.
+    """Fit a polynomial to the line-free channels of every spectrum and subtract it. Returns the line cube and
+    the continuum at the band centre.
 
-    ``line_channels`` marks channels with line emission or absorption, which are left out of the fit; leaving them in removes part of the line. ``line_mask`` does the same per voxel, so that a
-    pixel of a rotating galaxy loses only its own line channels; :func:`contsub_auto` makes such a mask. Subtraction in the
-    visibilities (CASA ``uvcontsub``) is better for bright off-axis continuum, which the image-plane fit cannot follow. Blank channels are skipped per pixel.
+    ``line_channels`` marks channels with line emission or absorption, which are left out of the fit; leaving
+    them in removes part of the line. ``line_mask`` does the same per voxel, so that a pixel of a rotating
+    galaxy loses only its own line channels; :func:`contsub_auto` makes such a mask. Subtraction in the
+    visibilities (CASA ``uvcontsub``) is better for bright off-axis continuum, which the image-plane fit
+    cannot follow. Blank channels are skipped per pixel.
 
-    With ``path`` the line cube goes to that FITS file while it is computed, so that cubes larger than memory work; without it the result is held in memory.
+    With ``path`` the line cube goes to that FITS file while it is computed, so that cubes larger than memory
+    work; without it the result is held in memory.
     """
     c = _cube(cube)
     nc = c.data.shape[0]
@@ -287,11 +300,15 @@ def contsub(
 def contsub_auto(
     cube: RadioImage, order: int = 1, threshold: float = 5.0, n_iter: int = 4, sample: int = 2_000_000
 ) -> tuple[RadioImage, RadioImage, np.ndarray]:
-    """Continuum subtraction that finds the line itself. Returns the line cube, the continuum and the voxels that were left out of the fit.
+    """Continuum subtraction that finds the line itself. Returns the line cube, the continuum and the voxels
+    that were left out of the fit.
 
-    Starts from the median of every spectrum, which a line in less than half of the channels hardly moves, then alternates between :func:`source_mask` and a fit without the masked voxels, until the mask changes by less
-    than 1 %. The mask is widened by two channels and half a beam, because faint line wings in the fit would lower the line. Growing the mask
-    down to 2.5σ instead would remove positive noise from the fit, which lowers the continuum, which makes the mask larger again: in a test the line flux rose to 1.14 times the truth that way. Works in memory.
+    Starts from the median of every spectrum, which a line in less than half of the channels hardly moves,
+    then alternates between :func:`source_mask` and a fit without the masked voxels, until the mask changes by
+    less than 1 %. The mask is widened by two channels and half a beam, because faint line wings in the fit
+    would lower the line. Growing the mask down to 2.5σ instead would remove positive noise from the fit,
+    which lowers the continuum, which makes the mask larger again: in a test the line flux rose to 1.14 times
+    the truth that way. Works in memory.
     """
     from scipy.ndimage import binary_dilation
 
@@ -320,7 +337,8 @@ def contsub_auto(
         if old is not None and np.logical_xor(m, old).sum() <= 0.01 * max(1, m.sum()):
             break
         old = m
-    # Bright emission has negative artefacts around it that no mask catches. In the fit they shift the continuum, so leave out whole channels when enough others remain on both sides
+    # Bright emission has negative artefacts around it that no mask catches. In the fit they shift the
+    # continuum, so leave out whole channels when enough others remain on both sides
     line_channels = m.any((1, 2))
     k = np.nonzero(~line_channels)[0]
     if (
@@ -347,10 +365,14 @@ def source_mask(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Mask emission by smoothing at several scales and clipping, the approach of SoFiA (Serra et al. 2015).
 
-    ``spatial`` holds Gaussian kernels in units of the beam and ``spectral`` boxcar widths in channels. Regions above ``threshold`` σ at any scale are kept, grown down to
-    ``grow`` σ, and dropped when smaller than ``min_voxels`` (default: one beam area times two channels). With ``reliability`` above zero, regions whose peak S/N does not exceed that
-    of the strongest region found in the negative cube, scaled by this factor, are dropped as well. Returns the labels (0 = no source) and a
-    mask that can be used for moments. ``rms`` is a :class:`NoiseModel` or one value per channel; by default :func:`noise_model` measures it. ``sample`` is the number of voxels that set the noise at each scale. Works in memory; cut out sub-cubes first when the cube is large.
+    ``spatial`` holds Gaussian kernels in units of the beam and ``spectral`` boxcar widths in channels.
+    Regions above ``threshold`` σ at any scale are kept, grown down to ``grow`` σ, and dropped when smaller
+    than ``min_voxels`` (default: one beam area times two channels). With ``reliability`` above zero, regions
+    whose peak S/N does not exceed that of the strongest region found in the negative cube, scaled by this
+    factor, are dropped as well. Returns the labels (0 = no source) and a mask that can be used for moments.
+    ``rms`` is a :class:`NoiseModel` or one value per channel; by default :func:`noise_model` measures it.
+    ``sample`` is the number of voxels that set the noise at each scale. Works in memory; cut out sub-cubes
+    first when the cube is large.
     """
     from scipy.ndimage import gaussian_filter, label, uniform_filter1d
 
@@ -416,9 +438,8 @@ def source_mask(
     lab, peak = regions(best, threshold)
     del best
     if worst is not None and len(peak):
-        neg = regions(np.negative(worst, out=worst), min(grow, threshold))[
-            1
-        ]  # also below the threshold, or a cube without strong negative peaks would not be filtered
+        # also below the threshold, or a cube without strong negative peaks would not be filtered
+        neg = regions(np.negative(worst, out=worst), min(grow, threshold))[1]
         if len(neg):
             keep = np.r_[False, peak > reliability * neg.max()]
             lab = np.where(keep, np.cumsum(keep), 0).astype(np.int32)[lab]
@@ -458,9 +479,11 @@ def moments(
 ) -> Moments:
     """Moments 0, 1 and 2 with 1σ errors, from the channels selected by ``mask``.
 
-    ``noise_correlation`` is the number of neighbouring channels that share noise: 1 when they are independent, about 2 after Hanning smoothing without dropping channels. Moment 1 and 2 are given
-    where moment 0 exceeds ``min_snr`` σ. The errors are for noise only. A mask made from the same data favours positive noise peaks and biases moment 0 upwards by an
-    amount that these errors do not contain. Without a mask, moment 2 is dominated by noise in empty channels.
+    ``noise_correlation`` is the number of neighbouring channels that share noise: 1 when they are
+    independent, about 2 after Hanning smoothing without dropping channels. Moment 1 and 2 are given where
+    moment 0 exceeds ``min_snr`` σ. The errors are for noise only. A mask made from the same data favours
+    positive noise peaks and biases moment 0 upwards by an amount that these errors do not contain. Without a
+    mask, moment 2 is dominated by noise in empty channels.
     """
     c = _cube(cube)
     v = velocity(c, rest_hz, convention)
@@ -506,7 +529,9 @@ def moments(
 def spectrum(
     cube: RadioImage, region: np.ndarray, rms: np.ndarray | NoiseModel | None = None
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Flux density (Jy) per channel in a 2-D or 3-D mask, and its error. The error uses the number of beams in the region."""
+    """Flux density (Jy) per channel in a 2-D or 3-D mask, and its error. The error uses the number of
+    beams in the region.
+    """
     c = _cube(cube)
     ppb = c.pixels_per_beam
     if "beam" not in c.unit.lower():
@@ -536,10 +561,15 @@ def injection_test(
 ) -> np.ndarray:
     """Error of a flux measurement, from repeating it on copies of the emission in the cube's own noise.
 
-    The area to sum is chosen from the same data as the flux, so it contains more positive than negative noise, and formulas give no value for this bias. Each copy has the masked emission, scaled to ``flux`` (Jy km/s), and noise from the ``free``
-    channels: runs of neighbouring channels in random order and with random sign, so that noise which neighbouring channels share stays shared. ``measure`` must do everything that was done to the data, and returns the flux or None when it
-    finds nothing. Returns measured minus injected flux for each copy that was measured: the mean is the bias, the scatter the error. When a continuum was fitted with few free channels, the noise in them has lost its slow part, and the
-    scatter is about 20 % too small; use the larger of this and the formal error. Emission that is too faint for the mask is not in the copies either, so its loss stays unknown.
+    The area to sum is chosen from the same data as the flux, so it contains more positive than negative
+    noise, and formulas give no value for this bias. Each copy has the masked emission, scaled to ``flux`` (Jy
+    km/s), and noise from the ``free`` channels: runs of neighbouring channels in random order and with random
+    sign, so that noise which neighbouring channels share stays shared. ``measure`` must do everything that
+    was done to the data, and returns the flux or None when it finds nothing. Returns measured minus injected
+    flux for each copy that was measured: the mean is the bias, the scatter the error. When a continuum was
+    fitted with few free channels, the noise in them has lost its slow part, and the scatter is about 20 % too
+    small; use the larger of this and the formal error. Emission that is too faint for the mask is not in the
+    copies either, so its loss stays unknown.
     """
     c = _cube(line)
     seen = np.nonzero(mask.any(0))
@@ -595,10 +625,12 @@ def single_dish_ratio(
     velocity_range: tuple[float, float],
     position: Any,
 ) -> tuple[float, float, float]:
-    """Compare an integrated map (Jy/beam km/s) with a single-dish cube, which also sees smooth emission that an interferometer misses.
+    """Compare an integrated map (Jy/beam km/s) with a single-dish cube, which also sees smooth emission that
+    an interferometer misses.
 
-    The map is convolved to the single-dish beam, and both are read at ``position``. Returns the ratio map / single dish, the single-dish value (Jy/beam km/s) and its noise. The single-dish baseline is a line through the channels
-    next to ``velocity_range`` (km/s), on each side as wide as half that range.
+    The map is convolved to the single-dish beam, and both are read at ``position``. Returns the ratio map /
+    single dish, the single-dish value (Jy/beam km/s) and its noise. The single-dish baseline is a line
+    through the channels next to ``velocity_range`` (km/s), on each side as wide as half that range.
     """
     from scipy.ndimage import map_coordinates
 
@@ -611,7 +643,8 @@ def single_dish_ratio(
     off = ((v >= lo - 1.1 * half) & (v < lo - 0.1 * half)) | ((v > hi + 0.1 * half) & (v <= hi + 1.1 * half))
     if v.min() > lo or v.max() < hi or off.sum() < 10:
         raise InvalidDataError(
-            f"The single-dish cube covers {v.min():.0f} to {v.max():.0f} km/s, too little for a line from {lo:.0f} to {hi:.0f} km/s and a baseline."
+            f"The single-dish cube covers {v.min():.0f} to {v.max():.0f} km/s, too little for a line "
+            f"from {lo:.0f} to {hi:.0f} km/s and a baseline."
         )
     px, py = (float(a) for a in s.wcs.world_to_pixel(position))
     if not (0 <= px <= s.data.shape[2] - 1 and 0 <= py <= s.data.shape[1] - 1):

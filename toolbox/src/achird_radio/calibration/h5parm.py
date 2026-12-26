@@ -1,7 +1,7 @@
 """Calibration solutions in H5parm files, the HDF5 layout shared by DP3, LoSoTo, LINC and WSClean.
 
-A file holds solution sets (``sol000``) with solution tables (``amplitude000``, ``phase000``). Each table has the
-arrays ``val`` and ``weight``, whose ``AXES`` attribute names their dimensions, and one array per axis.
+A file holds solution sets (``sol000``) with solution tables (``amplitude000``, ``phase000``). Each table has
+the arrays ``val`` and ``weight``, whose ``AXES`` attribute names their dimensions, and one array per axis.
 """
 
 from __future__ import annotations
@@ -69,7 +69,9 @@ def write_h5parm(
 def read_h5parm(
     path: str | Path, solset: str = "sol000", tables: tuple[str, ...] = ("amplitude000", "phase000")
 ) -> Solutions:
-    """Read amplitude and phase tables as complex gains. Axes may come in any order, and missing ones are added."""
+    """Read amplitude and phase tables as complex gains. Axes may come in any order, and missing ones are
+    added.
+    """
     amp = phase = meta = None
     with h5py.File(path, "r") as f:
         if solset not in f:

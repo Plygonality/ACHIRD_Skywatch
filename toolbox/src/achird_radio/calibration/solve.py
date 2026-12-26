@@ -1,8 +1,8 @@
 """Gain calibration, direction-independent and direction-dependent.
 
-The measurement equation is ``V_pq = Σ_d g_pd M_pq,d conj(g_qd)`` for each diagonal correlation (XX, YY or RR, LL).
-Cross-hand correlations are not used in the solve. Full-Jones solving and beam-aware prediction are left to DP3
-(:mod:`achird_radio.calibration.dp3`).
+The measurement equation is ``V_pq = Σ_d g_pd M_pq,d conj(g_qd)`` for each diagonal correlation (XX, YY or RR,
+LL). Cross-hand correlations are not used in the solve. Full-Jones solving and beam-aware prediction are left
+to DP3 (:mod:`achird_radio.calibration.dp3`).
 """
 
 from __future__ import annotations
@@ -107,7 +107,8 @@ def solve_arrays(
         cfg.mode,
         cfg.min_baselines,
     )
-    # Two real data values per visibility. Free parameters: two per antenna and direction (one if phase- or amplitude-only).
+    # Two real data values per visibility. Free parameters: two per antenna and direction (one if phase- or
+    # amplitude-only).
     n_par = (2 if cfg.mode == "complex" else 1) * np.isfinite(g).sum(axis=(2, 3))
     dof = 2 * n - n_par
     with np.errstate(invalid="ignore", divide="ignore"):
@@ -214,7 +215,8 @@ def calibrate_ms(
     )
     if sol.converged_fraction < require_converged:
         raise ConvergenceError(
-            f"Only {100 * sol.converged_fraction:.1f} % of the solutions converged; {100 * require_converged:.0f} % required."
+            f"Only {100 * sol.converged_fraction:.1f} % of the solutions converged; "
+            f"{100 * require_converged:.0f} % required."
         )
     return sol
 
@@ -264,7 +266,9 @@ def _nearest(grid: np.ndarray, x: np.ndarray) -> np.ndarray:
 def block_gains(
     sol: Solutions, b: msio.VisBlock, corr: list[str], direction: int = 0
 ) -> tuple[np.ndarray, np.ndarray]:
-    """``(g_p, g_q)`` with shape (row, chan, corr) for each row of a block, from the nearest solution in time and frequency."""
+    """``(g_p, g_q)`` with shape (row, chan, corr) for each row of a block, from the nearest solution in
+    time and frequency.
+    """
     ti, fi = _nearest(sol.time, b.time), _nearest(sol.freq, b.freq)
     pols = {p[0]: i for i, p in enumerate(sol.pols)}  # "X" -> index of XX
     pi, qi = [pols[c[0]] for c in corr], [pols[c[1]] for c in corr]
@@ -286,7 +290,9 @@ def apply_solutions(
     field: int = 0,
     max_bytes: float | None = None,
 ) -> dict[str, float]:
-    """Write ``V / (g_p conj(g_q))``. Samples without a usable solution are flagged, never passed through uncorrected."""
+    """Write ``V / (g_p conj(g_q))``. Samples without a usable solution are flagged, never passed through
+    uncorrected.
+    """
     meta = msio.info(path)
     med = np.nanmedian(np.abs(sol.gains))
     n = bad_n = 0

@@ -1,6 +1,7 @@
 """Every supported archive in one table.
 
-``evidence`` records how an endpoint is known, because endpoints change and a wrong one fails in confusing ways:
+``evidence`` records how an endpoint is known, because endpoints change and a wrong one fails in confusing
+ways:
 
 * ``verified``: queries and downloads were run against the live service, in December 2026;
 * ``documented``: stated in the archive's own documentation;
@@ -50,7 +51,10 @@ ARCHIVES: dict[str, Archive] = {
             client="astron_vo",
             hosts=("vo.astron.nl", ".astron.nl", ".repository.surf.nl"),
             evidence="verified",
-            note="LoTSS DR3 mosaics are redirected to the SURF Data Repository, Apertif files to alta.astron.nl.",
+            note=(
+                "LoTSS DR3 mosaics are redirected to the SURF Data Repository, Apertif files to "
+                "alta.astron.nl."
+            ),
         ),
         Archive(
             "lofar_lta",
@@ -64,7 +68,10 @@ ARCHIVES: dict[str, Archive] = {
             hosts=(".surfsara.nl", ".grid.sara.nl", ".fz-juelich.de", ".psnc.pl"),
             max_parallel=4,
             evidence="documented",
-            note="Data are on tape and must be staged first. ASTRON asks for no more than four parallel transfers.",
+            note=(
+                "Data are on tape and must be staged first. ASTRON asks for no more than four parallel "
+                "transfers."
+            ),
         ),
         Archive(
             "lofar_surveys",
@@ -88,13 +95,19 @@ ARCHIVES: dict[str, Archive] = {
             "Apertif (ALTA)",
             "ASTRON",
             "radio",
-            "Imaging DR1 and DR2: continuum, polarisation and HI cubes, visibilities. Time-domain DR1 and DR2: filterbank data",
+            (
+                "Imaging DR1 and DR2: continuum, polarisation and HI cubes, visibilities. Time-domain DR1 "
+                "and DR2: filterbank data"
+            ),
             tap="https://vo.astron.nl/__system__/tap/run/tap",
             portal="https://vo.astron.nl",
             client="apertif",
             hosts=("alta.astron.nl", "vo.astron.nl", ".astron.nl"),
             evidence="documented",
-            note="Raw visibilities and most time-domain pointings are on tape; the ASTRON help desk stages them.",
+            note=(
+                "Raw visibilities and most time-domain pointings are on tape; the ASTRON help desk stages "
+                "them."
+            ),
         ),
         # --- other radio archives
         Archive(
@@ -110,7 +123,10 @@ ARCHIVES: dict[str, Archive] = {
             auth="NRAO account for proprietary data",
             hosts=(".nrao.edu",),
             evidence="client",
-            note="The ObsCore table is tap_schema.obscore. Data requests are made in the portal and delivered by e-mail.",
+            note=(
+                "The ObsCore table is tap_schema.obscore. Data requests are made in the portal and "
+                "delivered by e-mail."
+            ),
         ),
         Archive(
             "alma",
@@ -164,7 +180,10 @@ ARCHIVES: dict[str, Archive] = {
             auth="SARAO account; each observation has a tokenised link",
             hosts=(".kat.ac.za", ".sarao.ac.za"),
             evidence="documented",
-            note="No TAP service was found. Search in the portal, copy the tokenised link, and open it with katdal.",
+            note=(
+                "No TAP service was found. Search in the portal, copy the tokenised link, and open it with "
+                "katdal."
+            ),
         ),
         Archive(
             "gmrt",

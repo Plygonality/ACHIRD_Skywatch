@@ -159,10 +159,12 @@ def analysis_document(result, cands: pd.DataFrame, inspections, cut_paths, out: 
         f"Background: {result.background.method}; box {result.background.box_size}. Detection: threshold "
         f"{det.get('threshold_sigma')}σ on an image convolved with {det.get('kernel_source')} "
         f"(FWHM {det.get('kernel_fwhm_px')} px), at least {det.get('n_pixels')} connected pixels. "
-        f"SNR estimator: {rr.get('catalog', {}).get('snr_estimator')}. Anomaly ranking: {rr.get('anomaly', {}).get('method', 'ensemble')}."
+        f"SNR estimator: {rr.get('catalog', {}).get('snr_estimator')}. Anomaly ranking: "
+        f"{rr.get('anomaly', {}).get('method', 'ensemble')}."
     )
     d.p(
-        "Anomaly rank is a percentile among the sources in this image (100 = most unusual by the features used). "
+        "Anomaly rank is a percentile among the sources in this image (100 = most unusual by the "
+        "features used). "
         "It is a ranking for review priority, not a probability that anything is new."
     )
     d.h("Results")

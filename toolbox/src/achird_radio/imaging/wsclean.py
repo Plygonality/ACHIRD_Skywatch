@@ -1,7 +1,8 @@
 """Typed interface to WSClean (Offringa et al. 2014, MNRAS 444, 606).
 
-:class:`WSCleanConfig` covers the options a public-data reduction normally needs, checks combinations that WSClean would
-accept but that give a wrong or useless image, and turns into an argument list. Anything else goes into ``extra``.
+:class:`WSCleanConfig` covers the options a public-data reduction normally needs, checks combinations that
+WSClean would accept but that give a wrong or useless image, and turns into an argument list. Anything else
+goes into ``extra``.
 """
 
 from __future__ import annotations
@@ -157,7 +158,9 @@ class WSCleanConfig:
 def suggest_geometry(
     ms: str | Path, field_of_view_deg: float, pixels_per_beam: float = 4.0, spw: int = 0
 ) -> dict[str, float]:
-    """Pixel scale and image size for a field of view. The size is even with only factors 2, 3 and 5, for fast FFTs."""
+    """Pixel scale and image size for a field of view. The size is even with only factors 2, 3 and 5, for
+    fast FFTs.
+    """
     res = msio.info(ms).resolution_arcsec(spw)
     scale = float(f"{res / pixels_per_beam:.2g}")
     n = math.ceil(field_of_view_deg * 3600 / scale)
@@ -175,7 +178,8 @@ def suggest_geometry(
 
 
 PRESETS: dict[str, WSCleanConfig] = {
-    # LoTSS-like products: Shimwell et al. 2019, 2022. Real LoTSS images also need direction-dependent calibration.
+    # LoTSS-like products: Shimwell et al. 2019, 2022. Real LoTSS images also need direction-dependent
+    # calibration.
     "lofar-hba-6arcsec": WSCleanConfig(
         20000,
         1.5,
@@ -273,7 +277,8 @@ class ImagingResult:
 
 
 def _temp(sets: Sequence[Path], folder: Path) -> list[str]:
-    """Keep WSClean's temporary files in the output folder. By default it writes them next to the Measurement Set, which may be a read-only archive, and is not writable in a container.
+    """Keep WSClean's temporary files in the output folder. By default it writes them next to the Measurement
+    Set, which may be a read-only archive, and is not writable in a container.
 
     WSClean names them after the Measurement Set, so sets with equal names need the default.
     """
@@ -342,7 +347,9 @@ def predict(
 
 
 def stack_channels(paths: Sequence[str | Path], out: str | Path) -> Path:
-    """Combine per-channel WSClean images into one cube at the common beam. Empty channels become NaN planes."""
+    """Combine per-channel WSClean images into one cube at the common beam. Empty channels become NaN
+    planes.
+    """
     import numpy as np
 
     from achird_radio.core.image import RadioImage, common_beam, convolve_to_beam, read_image

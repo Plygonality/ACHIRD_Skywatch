@@ -39,8 +39,14 @@ from achird.core.vocabulary import DataKind, ImplementationStatus
 from achird.models.observation import MISSING, Observation, SourcedValue, validate_observation
 
 _UNIT_NOTES = {
-    "L2": "No unit attached to the science array. The Roman WFI data-levels handbook describes L2 science units as DN/s; ACHIRD does not assume it.",
-    "L3": "No unit attached to the science array. The Roman WFI data-levels handbook describes L3 science units as MJy/sr; ACHIRD does not assume it.",
+    "L2": (
+        "No unit attached to the science array. The Roman WFI data-levels handbook describes L2 science "
+        "units as DN/s; ACHIRD does not assume it."
+    ),
+    "L3": (
+        "No unit attached to the science array. The Roman WFI data-levels handbook describes L3 science "
+        "units as MJy/sr; ACHIRD does not assume it."
+    ),
 }
 
 _PLACEHOLDER = {"", "?", "None", "nan", "NaN"}
@@ -128,7 +134,10 @@ class RomanAdapter(ObservatoryAdapter):
         "L1 ramps, guide windows and reference files are rejected (not analysed).",
         "L3 context-map joins back to L2 DQ are not implemented.",
         "Reference PSF FWHM per filter is approximate; measured image PSF is preferred.",
-        "Tested against roman_datamodels create_fake_data products; not yet against archived flight data in CI.",
+        (
+            "Tested against roman_datamodels create_fake_data products; not yet against archived flight "
+            "data in CI."
+        ),
     )
     requires_extra = "roman"
 

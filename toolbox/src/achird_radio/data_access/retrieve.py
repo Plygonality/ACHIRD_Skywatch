@@ -1,7 +1,8 @@
 """Bulk retrieval: verified, resumable downloads with a limit per host.
 
-Files go through :func:`achird.acquisition.download`, which allows HTTPS to known hosts only, resumes partial files, checks sizes and
-checksums, rejects error pages that arrive in place of data, makes raw data read-only and writes a sidecar with the origin.
+Files go through :func:`achird.acquisition.download`, which allows HTTPS to known hosts only, resumes partial
+files, checks sizes and checksums, rejects error pages that arrive in place of data, makes raw data read-only
+and writes a sidecar with the origin.
 """
 
 from __future__ import annotations
@@ -87,7 +88,8 @@ def fetch_all(
     session_factory: Any = None,
     **kw: Any,
 ) -> BulkResult:
-    """Download many files. One failure does not stop the others, and running the call again continues where it stopped.
+    """Download many files. One failure does not stop the others, and running the call again continues where
+    it stopped.
 
     ``parallel`` cannot exceed what the archive asks for (``max_parallel`` in the registry).
     """
@@ -139,7 +141,9 @@ def fetch_all(
 
 
 def extract_tar(path: str | Path, dest: str | Path, max_bytes: int | None = None) -> list[Path]:
-    """Unpack an archive such as a Measurement Set in a tar file. Members that would land outside ``dest`` are refused."""
+    """Unpack an archive such as a Measurement Set in a tar file. Members that would land outside ``dest``
+    are refused.
+    """
     dest = Path(dest)
     dest.mkdir(parents=True, exist_ok=True)
     with tarfile.open(path) as tar:

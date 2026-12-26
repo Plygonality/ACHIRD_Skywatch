@@ -29,7 +29,10 @@ def lock(home):
 def main(argv=None, prog="hunter"):
     p = argparse.ArgumentParser(
         prog=prog,
-        description="Achird Transient Hunter: watch Roman's public source catalogues for anything that appears, vanishes or changes.",
+        description=(
+            "Achird Transient Hunter: watch Roman's public source catalogues for anything that appears, "
+            "vanishes or changes."
+        ),
     )
     p.add_argument(
         "--home", default=os.environ.get("HUNTER_HOME", str(Path.home() / "transient-hunter-data"))
@@ -54,7 +57,8 @@ def main(argv=None, prog="hunter"):
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", handlers=h)
     if a.cmd == "init":
         print(
-            f"Settings: {f}\nPhone alerts: subscribe to this topic in the ntfy app: {cfg['alert']['ntfy_topic']}"
+            f"Settings: {f}\nPhone alerts: subscribe to this topic in the ntfy app: "
+            f"{cfg['alert']['ntfy_topic']}"
         )
     elif a.cmd == "open":
         webbrowser.open((home / "dashboard.html").as_uri())

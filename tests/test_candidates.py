@@ -198,7 +198,8 @@ def test_finds_of_other_tools(empty):
     )
     c = empty.get(b.candidate_id)
     assert c["designation"] is None and c["ra"] is None and c["snr"] is None
-    # the same run again changes nothing; another run adds a detection, with its evidence, to the same candidate
+    # the same run again changes nothing; another run adds a detection, with its evidence, to the same
+    # candidate
     assert empty.add([a, b], "Achird Radio", "run 1") == [(a.candidate_id, False), (b.candidate_id, False)]
     assert empty.add([a], "Achird Radio", "run 2") == [(a.candidate_id, False)]
     c = empty.get(a.candidate_id)
@@ -295,7 +296,8 @@ def test_one_database_for_all_tools(tmp_path, monkeypatch):
     everywhere = str(tmp_path / "home" / ".achird" / "candidates.db")
     assert default_db() == shared_db() == run_db("runs/a", simulated=False) == everywhere
     assert Path(run_db("runs/a", simulated=True)) == Path("runs/a/achird_candidates.db")
-    # a database that an earlier version made in this folder is still used, also under the first name of the software
+    # a database that an earlier version made in this folder is still used, also under the first name of the
+    # software
     for name in ("astron_candidates.db", "achird_candidates.db"):
         CandidateStore(name)
         assert default_db() == name and shared_db() == everywhere

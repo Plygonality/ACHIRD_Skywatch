@@ -108,7 +108,10 @@ CREATE TABLE IF NOT EXISTS notes (
   utc TEXT NOT NULL, author TEXT NOT NULL, text TEXT NOT NULL
 );
 """
-NO_DELETE = "CREATE TRIGGER IF NOT EXISTS no_delete_{t} BEFORE DELETE ON {t} BEGIN SELECT RAISE(ABORT, 'ACHIRD never deletes {t} rows'); END;"
+NO_DELETE = (
+    "CREATE TRIGGER IF NOT EXISTS no_delete_{t} BEFORE DELETE ON {t} BEGIN SELECT RAISE(ABORT, 'ACHIRD "
+    "never deletes {t} rows'); END;"
+)
 TABLES = ("candidates", "detections", "transitions", "evidence", "classifications", "notes")
 
 
@@ -119,7 +122,9 @@ RUN_DB = "achird_candidates.db"
 
 
 def shared_db() -> str:
-    """The one database of all ACHIRD tools: the file in the setting ``ACHIRD_DB``, else ``.achird/candidates.db`` in the home folder."""
+    """The one database of all ACHIRD tools: the file in the setting ``ACHIRD_DB``, else
+    ``.achird/candidates.db`` in the home folder.
+    """
     given = os.environ.get(DB_VARIABLE)
     return str(Path(given).expanduser() if given else Path.home() / ".achird" / "candidates.db")
 
@@ -138,8 +143,9 @@ def default_db() -> str:
 
 
 def run_db(folder: str | Path, simulated: bool) -> str:
-    """The database for what a run finds. Finds in simulated data stay out of the shared database, because nothing
-    can be deleted there. They go in a database of their own in the folder of the run."""
+    """The database for what a run finds. Finds in simulated data stay out of the shared database, because
+    nothing can be deleted there. They go in a database of their own in the folder of the run.
+    """
     return str(Path(folder) / RUN_DB) if simulated else default_db()
 
 
@@ -157,7 +163,8 @@ class Find:
 
     ``key`` tells finds in the same file apart: the same ``source_sha256`` and ``key`` always give the same
     candidate ID. Leave ``ra`` and ``dec`` empty when the position is not measured, for example for a burst of
-    which only the telescope's pointing is known. ``row`` holds all measurements, in any form that fits in JSON.
+    which only the telescope's pointing is known. ``row`` holds all measurements, in any form that fits in
+    JSON.
     """
 
     key: str
@@ -190,7 +197,10 @@ def designation(ra: float | None, dec: float | None) -> str | None:
     h = c.ra.hms
     sign = "+" if dec >= 0 else "-"
     d = abs(c.dec.dms.d), abs(c.dec.dms.m), abs(c.dec.dms.s)
-    return f"ACHIRD-CAND J{int(h.h):02d}{int(h.m):02d}{h.s:05.2f}{sign}{int(d[0]):02d}{int(d[1]):02d}{d[2]:04.1f}"
+    return (
+        "ACHIRD-CAND "
+        f"J{int(h.h):02d}{int(h.m):02d}{h.s:05.2f}{sign}{int(d[0]):02d}{int(d[1]):02d}{d[2]:04.1f}"
+    )
 
 
 class CandidateStore:
@@ -264,14 +274,14 @@ class CandidateStore:
     def add(self, finds: Iterable[Find], tool: str, run_id: str) -> list[tuple[str, bool]]:
         """Register what another tool found. Returns ``(candidate ID, True if it is new)`` for each find.
 
-        ``run_id`` names the run. Adding a run a second time changes nothing, and a later run that finds the same
-        thing adds a detection to the candidate that is there already. Every candidate starts as ``DETECTED``.
+        ``run_id`` names the run. Adding a run a second time changes nothing, and a later run that finds the
+        same thing adds a detection to the candidate that is there already. Every candidate starts as
+        ``DETECTED``.
         """
         out = []
         now = utc_now()
-        finds = [
-            (f, *_checked(f)) for f in finds
-        ]  # everything is checked first, because nothing can be taken back
+        # everything is checked first, because nothing can be taken back
+        finds = [(f, *_checked(f)) for f in finds]
         with self._conn() as con:
             for f, kind, ra, dec in finds:
                 cid = f.candidate_id
@@ -306,7 +316,10 @@ class CandidateStore:
                 )
                 for e_kind, summary, payload in f.evidence:
                     con.execute(
-                        "INSERT INTO evidence (candidate_id, utc, kind, actor, summary, payload_json) VALUES (?,?,?,?,?,?)",
+                        (
+                            "INSERT INTO evidence (candidate_id, utc, kind, actor, summary, payload_json) "
+                            "VALUES (?,?,?,?,?,?)"
+                        ),
                         (cid, now, e_kind, SOFTWARE, summary, json.dumps(json_safe(payload))),
                     )
                 out.append((cid, new))
@@ -316,7 +329,9 @@ class CandidateStore:
     def _detection(
         con, cid: str, run_id: str | None, now: str, how: str, c: dict[str, Any], row: dict[str, Any]
     ) -> bool:
-        """Store one detection, and the candidate itself if it is not there yet. Returns whether it was new."""
+        """Store one detection, and the candidate itself if it is not there yet. Returns whether it was
+        new.
+        """
         new = con.execute("SELECT 1 FROM candidates WHERE candidate_id=?", (cid,)).fetchone() is None
         if new:
             con.execute(
@@ -345,8 +360,11 @@ class CandidateStore:
                 ),
             )
             con.execute(
-                "INSERT INTO transitions (candidate_id, utc, from_status, to_status, actor, reason, evidence_ids) "
-                "VALUES (?,?,?,?,?,?,?)",
+                (
+                    "INSERT INTO transitions (candidate_id, utc, from_status, to_status, actor, reason, "
+                    "evidence_ids) "
+                    "VALUES (?,?,?,?,?,?,?)"
+                ),
                 (cid, now, None, S.DETECTED.value, SOFTWARE, how, "[]"),
             )
         con.execute(
@@ -411,7 +429,10 @@ class CandidateStore:
         self._require(cid)
         with self._conn() as con:
             cur = con.execute(
-                "INSERT INTO evidence (candidate_id, utc, kind, actor, summary, payload_json) VALUES (?,?,?,?,?,?)",
+                (
+                    "INSERT INTO evidence (candidate_id, utc, kind, actor, summary, payload_json) VALUES "
+                    "(?,?,?,?,?,?)"
+                ),
                 (cid, utc_now(), kind, actor, summary, json.dumps(json_safe(payload))),
             )
             return int(cur.lastrowid)
@@ -497,8 +518,11 @@ class CandidateStore:
         now = utc_now()
         with self._conn() as con:
             con.execute(
-                "INSERT INTO transitions (candidate_id, utc, from_status, to_status, actor, reason, evidence_ids) "
-                "VALUES (?,?,?,?,?,?,?)",
+                (
+                    "INSERT INTO transitions (candidate_id, utc, from_status, to_status, actor, reason, "
+                    "evidence_ids) "
+                    "VALUES (?,?,?,?,?,?,?)"
+                ),
                 (cid, now, cur.value, to.value, actor, reason, json.dumps(ev_ids)),
             )
             con.execute(
@@ -521,8 +545,11 @@ class CandidateStore:
             raise ScientificGuardError("A classification needs a justification.")
         with self._conn() as con:
             con.execute(
-                "INSERT INTO classifications (candidate_id, utc, scientific_class, actor, justification, evidence_ids) "
-                "VALUES (?,?,?,?,?,?)",
+                (
+                    "INSERT INTO classifications (candidate_id, utc, scientific_class, actor, "
+                    "justification, evidence_ids) "
+                    "VALUES (?,?,?,?,?,?)"
+                ),
                 (cid, utc_now(), cls.value, actor, justification, json.dumps(ev_ids)),
             )
             con.execute("UPDATE candidates SET scientific_class=? WHERE candidate_id=?", (cls.value, cid))

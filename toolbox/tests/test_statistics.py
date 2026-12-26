@@ -35,9 +35,10 @@ def test_false_discovery_rate():
 
 def test_poisson_intervals_match_published_values():
     lo, hi = populations.poisson_interval(np.array([0, 1, 10]), 0.6827)
+    # Gehrels (1986), 1 sigma
     assert hi == pytest.approx([1.841, 3.300, 14.27], rel=2e-3) and lo[1:] == pytest.approx(
         [0.173, 6.891], rel=3e-3
-    )  # Gehrels (1986), 1 sigma
+    )
 
 
 def test_source_counts_recover_the_input():
@@ -52,11 +53,12 @@ def test_source_counts_recover_the_input():
     t = populations.source_counts(s[seen], area, np.geomspace(1e-3, 0.1, 9))
     sr = 10 * (np.pi / 180) ** 2
     want = 40000 * 1.5 * (1e-3) ** 1.5 / sr
+    # finite bin width
     mid = (
         (t["flux_hi"] ** -1.5 - t["flux_lo"] ** -1.5)
         / (-1.5 * (t["flux_hi"] - t["flux_lo"]))
         * t["flux"] ** 2.5
-    )  # finite bin width
+    )
     pull = (t["counts"] - want * mid) / np.maximum(t["e_plus"], t["e_minus"])
     assert np.abs(np.asarray(pull)).max() < 3.5
     low = populations.source_counts(

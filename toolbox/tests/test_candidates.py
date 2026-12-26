@@ -21,7 +21,9 @@ from achird_radio.workflows import candidates
 
 @pytest.fixture
 def run(tmp_path):
-    """A finished run on "real" data: three images with a transient and a variable source, and a recording with two pulses."""
+    """A finished run on "real" data: three images with a transient and a variable source, and a recording
+    with two pulses.
+    """
     work = tmp_path / "run"
     for d in ("data", "images", "pulses"):
         (work / d).mkdir(parents=True)
@@ -145,7 +147,8 @@ def test_downloaded_and_simulated_files_are_told_apart(run):
         json.dumps({"sha256": sha256_file(p)[0], "archive": "ASTRON VO", "archive_id": "x"})
     )
     assert candidates.collect(run)[0].data_kind == "OBSERVATION"
-    # an image that says it is simulated stays that way, also when somebody runs the workflow on it as real data
+    # an image that says it is simulated stays that way, also when somebody runs the workflow on it as real
+    # data
     im = noise_image(210.0, 50.0, 64, 4.0, Beam(18.0, 14.0, 30.0), 1e-3, 1.4e9, 1)
     im.write(p)
     assert candidates.collect(run)[0].data_kind == "SYNTHETIC"

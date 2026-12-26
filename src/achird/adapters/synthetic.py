@@ -34,7 +34,10 @@ class SyntheticAdapter(ObservatoryAdapter):
     name = "synthetic"
     observatory = "Synthetic (ACHIRD test data)"
     status = ImplementationStatus.FULLY_IMPLEMENTED
-    supported_products = "ACHIRD synthetic FITS (images, light curves, spectra, cubes) and legacy NGRST/Recover/ArtifactLens NPZ scenes."
+    supported_products = (
+        "ACHIRD synthetic FITS (images, light curves, spectra, cubes) and legacy "
+        "NGRST/Recover/ArtifactLens NPZ scenes."
+    )
     limitations = ("Synthetic data test software behaviour only; results are never observations.",)
 
     def identify(self, path: Path) -> float:

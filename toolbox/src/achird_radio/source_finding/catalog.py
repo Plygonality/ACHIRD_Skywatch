@@ -57,10 +57,12 @@ def flag_near_bright(t: Table, radius_arcsec: float, ratio: float = 100.0) -> Ta
 
 
 def with_systematics(t: Table, flux_scale: float = 0.10, astrometry_arcsec: float = 0.2) -> Table:
-    """Add ``e_total_flux_all``, ``e_peak_flux_all``, ``e_ra_all`` and ``e_dec_all``: fit errors combined in quadrature with systematics.
+    """Add ``e_total_flux_all``, ``e_peak_flux_all``, ``e_ra_all`` and ``e_dec_all``: fit errors combined in
+    quadrature with systematics.
 
-    The systematic flux error is shared by all sources in an image. It does not average out, so leave it out when sources of one image are compared
-    with each other, and add it once to the mean of a sample. ``flux_scale`` is a fraction; for LoTSS it is about 0.06-0.10.
+    The systematic flux error is shared by all sources in an image. It does not average out, so leave it out
+    when sources of one image are compared with each other, and add it once to the mean of a sample.
+    ``flux_scale`` is a fraction; for LoTSS it is about 0.06-0.10.
     """
     out = t.copy()
     for c in ("total_flux", "peak_flux"):
@@ -76,8 +78,9 @@ def with_systematics(t: Table, flux_scale: float = 0.10, astrometry_arcsec: floa
 def match(a: Table, b: Table, radius_arcsec: float, shift_arcsec: float = 120.0) -> Table:
     """Mutual nearest neighbours within a radius, with an estimate of how many matches are chance.
 
-    The chance rate comes from repeating the match with ``a`` shifted in eight directions. ``meta["expected_false"]`` is the mean number of matches found that way.
-    The shift must be larger than the radius and than the size of extended sources.
+    The chance rate comes from repeating the match with ``a`` shifted in eight directions.
+    ``meta["expected_false"]`` is the mean number of matches found that way. The shift must be larger than the
+    radius and than the size of extended sources.
     """
     if shift_arcsec < 3 * radius_arcsec:
         raise InvalidDataError("shift_arcsec must be at least three times the matching radius.")
@@ -106,8 +109,9 @@ def match(a: Table, b: Table, radius_arcsec: float, shift_arcsec: float = 120.0)
 def spectral_index(s1, e1, nu1, s2, e2, nu2) -> tuple[np.ndarray, np.ndarray]:
     """Two-point spectral index with S ∝ ν^α and its 1σ error, from the fractional flux errors.
 
-    Both images need the same resolution and must be sensitive to the same angular scales. Otherwise flux missing at the higher resolution looks like
-    a steeper or flatter spectrum. The error is a first-order one: below about 5σ the distribution of α is skewed.
+    Both images need the same resolution and must be sensitive to the same angular scales. Otherwise flux
+    missing at the higher resolution looks like a steeper or flatter spectrum. The error is a first-order one:
+    below about 5σ the distribution of α is skewed.
     """
     s1, e1, s2, e2 = (np.asarray(getattr(x, "value", x), float) for x in (s1, e1, s2, e2))
     L = np.log(np.asarray(nu1, float) / np.asarray(nu2, float))
@@ -120,7 +124,9 @@ def spectral_index(s1, e1, nu1, s2, e2, nu2) -> tuple[np.ndarray, np.ndarray]:
 
 
 def spectral_index_limit(s1, nu1, limit2, nu2):
-    """Limit on α when a source is not detected at ``nu2``. A lower limit if ``nu2 < nu1``, an upper limit if ``nu2 > nu1``."""
+    """Limit on α when a source is not detected at ``nu2``. A lower limit if ``nu2 < nu1``, an upper limit
+    if ``nu2 > nu1``.
+    """
     return np.log(np.asarray(s1, float) / np.asarray(limit2, float)) / np.log(nu1 / nu2)
 
 
@@ -129,8 +135,10 @@ def fit_spectra(
 ) -> Table:
     """Weighted fits of ``ln S = ln S0 + α x + β x²`` with ``x = ln(ν/ν0)``, for every source at once.
 
-    ``s`` and ``e`` have the shape (source, frequency); missing values are NaN and are left out. Values that are not positive cannot enter a logarithmic fit
-    and are left out too. ``n_dropped`` counts them, because leaving out faint measurements biases a spectrum. Use :mod:`achird_radio.multiwavelength.sed` for those sources.
+    ``s`` and ``e`` have the shape (source, frequency); missing values are NaN and are left out. Values that
+    are not positive cannot enter a logarithmic fit and are left out too. ``n_dropped`` counts them, because
+    leaving out faint measurements biases a spectrum. Use :mod:`achird_radio.multiwavelength.sed` for those
+    sources.
     """
     nu, s, e = np.asarray(nu, float), np.atleast_2d(np.asarray(s, float)), np.atleast_2d(np.asarray(e, float))
     k = 3 if curvature else 2
@@ -167,7 +175,9 @@ def fit_spectra(
 def match_frequencies(
     cats: Sequence[Table], radius_arcsec: float | Sequence[float], reference: int = 0
 ) -> Table:
-    """Match catalogues at several frequencies to one of them. One row per reference source, with NaN where there is no match."""
+    """Match catalogues at several frequencies to one of them. One row per reference source, with NaN where
+    there is no match.
+    """
     ref = cats[reference]
     rad = [radius_arcsec] * len(cats) if np.isscalar(radius_arcsec) else list(radius_arcsec)
     n = len(ref)
@@ -201,7 +211,9 @@ def match_frequencies(
 
 
 def spectral_index_map(img1, img2, min_snr: float = 5.0):
-    """Spectral index and error maps from two images. They must already share the pixel grid; they are convolved to a common beam."""
+    """Spectral index and error maps from two images. They must already share the pixel grid; they are
+    convolved to a common beam.
+    """
     from achird_radio.core.image import common_beam, convolve_to_beam
     from achird_radio.imaging.mosaic import robust_rms
 
@@ -211,7 +223,8 @@ def spectral_index_map(img1, img2, min_snr: float = 5.0):
         or not np.allclose(img1.wcs.pixel_scale_matrix, img2.wcs.pixel_scale_matrix)
     ):
         raise InvalidDataError(
-            "The images are on different pixel grids. Regrid one of them first, for example with reproject_interp."
+            "The images are on different pixel grids. Regrid one of them first, for example with "
+            "reproject_interp."
         )
     b = common_beam([img1.require_beam(), img2.require_beam()])
     i1, i2 = convolve_to_beam(img1, b), convolve_to_beam(img2, b)
@@ -270,12 +283,15 @@ class ResolvedResult:
 def resolved_sources(t: Table, nsigma: float = 3.0, bright_snr: float = 20.0) -> ResolvedResult:
     """Which sources are larger than the point spread function that the image really has.
 
-    Comparing sizes with the restoring beam fails on real images: phase errors that remain after calibration blur every source, and then nearly all bright sources seem resolved.
-    This function takes the locus of unresolved sources from the catalogue. It lies at the mode of ``R = ln(total/peak)`` of bright sources. Noise scatters unresolved sources
-    evenly to both sides, but extended sources lie only above, so the width follows from the sources below the locus: ``s² = a² + (b/SNR)²``. A source is resolved when it is more
+    Comparing sizes with the restoring beam fails on real images: phase errors that remain after calibration
+    blur every source, and then nearly all bright sources seem resolved. This function takes the locus of
+    unresolved sources from the catalogue. It lies at the mode of ``R = ln(total/peak)`` of bright sources.
+    Noise scatters unresolved sources evenly to both sides, but extended sources lie only above, so the width
+    follows from the sources below the locus: ``s² = a² + (b/SNR)²``. A source is resolved when it is more
     than ``nsigma`` such widths above the locus.
 
-    Assumes that unresolved sources are common enough to make the mode, and one amount of blurring in the whole catalogue. Needs 50 sources above ``bright_snr``.
+    Assumes that unresolved sources are common enough to make the mode, and one amount of blurring in the
+    whole catalogue. Needs 50 sources above ``bright_snr``.
     """
     from scipy.optimize import minimize
 
@@ -286,7 +302,8 @@ def resolved_sources(t: Table, nsigma: float = 3.0, bright_snr: float = 20.0) ->
     bright = np.sort(r[ok & (snr > bright_snr)])
     if len(bright) < 50:
         raise InvalidDataError(
-            f"Only {len(bright)} sources above {bright_snr:g}σ; at least 50 are needed to find the locus of unresolved sources."
+            f"Only {len(bright)} sources above {bright_snr:g}σ; at least 50 are needed to find the "
+            "locus of unresolved sources."
         )
 
     def mode(x: np.ndarray) -> float:

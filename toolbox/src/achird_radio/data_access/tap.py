@@ -1,6 +1,7 @@
 """TAP client with safe query building, caching, retries and truncation checks.
 
-Queries are written in ADQL. Values from the user go through :func:`adql_string` or :func:`adql_number`, and names through
+Queries are written in ADQL. Values from the user go through :func:`adql_string` or :func:`adql_number`, and
+names through
 :func:`adql_name`, so a target name can never change the structure of a query.
 """
 
@@ -115,8 +116,9 @@ class TapClient:
     ) -> Table:
         """Run a query and return a table with units.
 
-        A result cut off by the service's row limit raises an error, because a silently truncated catalogue gives wrong statistics.
-        Pass ``allow_truncated=True`` to accept it; ``table.meta["truncated"]`` is then true.
+        A result cut off by the service's row limit raises an error, because a silently truncated catalogue
+        gives wrong statistics. Pass ``allow_truncated=True`` to accept it; ``table.meta["truncated"]`` is
+        then true.
         """
         key = key_for(url=self.url, adql=adql, maxrec=maxrec) if self.cache and not uploads else None
         if key and not refresh and (hit := self.cache.get(key)) is not None:
@@ -138,7 +140,8 @@ class TapClient:
         t.meta.update(query=adql, service=self.url, truncated=trunc)
         if trunc and not allow_truncated:
             raise ArchiveError(
-                f"{self.archive.name} returned {len(t)} rows and cut the result off at its row limit. Raise maxrec, use mode='async', "
+                f"{self.archive.name} returned {len(t)} rows and cut the result off at its row limit. "
+                "Raise maxrec, use mode='async', "
                 "narrow the query, or pass allow_truncated=True."
             )
         return t
@@ -168,11 +171,14 @@ class TapClient:
                 if attempt < self.retries - 1:
                     time.sleep(2.0**attempt)
         raise ArchiveError(
-            f"The query to {self.archive.name} ({self.url}) failed: {type(err).__name__}: {err}\nQuery: {adql}"
+            f"The query to {self.archive.name} ({self.url}) failed: {type(err).__name__}: "
+            f"{err}\nQuery: {adql}"
         ) from err
 
     def tables(self, pattern: str | None = None) -> Table:
-        """Names and descriptions of the service's tables. ``pattern`` is a case-insensitive substring of either."""
+        """Names and descriptions of the service's tables. ``pattern`` is a case-insensitive substring of
+        either.
+        """
         t = self.query("SELECT table_name, description FROM tap_schema.tables", allow_truncated=False)
         if pattern:
             p = pattern.lower()
@@ -182,7 +188,8 @@ class TapClient:
     def columns(self, table: str) -> Table:
         name = table.replace('"', "")
         t = self.query(
-            f"SELECT column_name, unit, ucd, datatype, description FROM tap_schema.columns WHERE table_name = {adql_string(name)}"
+            "SELECT column_name, unit, ucd, datatype, description FROM tap_schema.columns WHERE "
+            f"table_name = {adql_string(name)}"
         )
         if len(t) == 0:
             raise ArchiveError(f"{self.archive.name} has no table {table}. Use tables() to list them.")
@@ -229,7 +236,9 @@ def obscore_query(
     public_only: bool = False,
     top: int | None = None,
 ) -> str:
-    """ADQL for an ObsCore search. ``product`` is an ObsCore type such as image, cube, spectrum, visibility or timeseries."""
+    """ADQL for an ObsCore search. ``product`` is an ObsCore type such as image, cube, spectrum, visibility
+    or timeseries.
+    """
     if not archive.obscore:
         raise ArchiveError(f"{archive.name} has no ObsCore table. {archive.note}")
     w = [cone(ra, dec, radius_deg, "s_ra", "s_dec")]

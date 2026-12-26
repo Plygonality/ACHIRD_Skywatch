@@ -81,10 +81,5 @@ ignore = ["B008", "B905"]
 [tool.ruff.lint.mccabe]
 max-complexity = 15
 
-[tool.ruff.lint.per-file-ignores]
-# imported from the standalone transient-hunter package; its compact style is kept
-"src/achird/transient_hunter/*.py" = ["E401", "E731", "E741", "I001", "B904"]
-"tests/test_transient_hunter.py" = ["E402", "E702", "E731", "B023"]
-
 [tool.coverage.run]
 source = ["achird"]

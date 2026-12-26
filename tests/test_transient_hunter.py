@@ -1,5 +1,6 @@
 """End-to-end on synthetic Roman-like catalogues, through real parquet files and the real cycle."""
 
+import importlib
 import importlib.util
 import io
 import json
@@ -14,10 +15,13 @@ import pytest
 
 pa = pytest.importorskip("pyarrow", reason="needs the transient-hunter extra")
 pytest.importorskip("requests", reason="needs the transient-hunter extra")
-import pyarrow.parquet as pq
+pq = importlib.import_module("pyarrow.parquet")
 
-from achird.transient_hunter import archive, catalog, cli, config, cycle, detect, images, known
-from achird.transient_hunter.store import Store
+archive, catalog, cli, config, cycle, detect, images, known = (
+    importlib.import_module(f"achird.transient_hunter.{name}")
+    for name in ("archive", "catalog", "cli", "config", "cycle", "detect", "images", "known")
+)
+Store = importlib.import_module("achird.transient_hunter.store").Store
 
 RA0, DEC0 = 150.16, 2.117
 T = {0: 61337.0, 1: 61356.0, 2: 61382.0}
@@ -74,9 +78,8 @@ class FakeMast:
                         RA0,
                         DEC0,
                     )
-                    b = filt.lower()
                     # both schema styles
-                    col = (lambda a: f"psf_{b}_{a}") if fi == 0 else (lambda a: f"psf_{a}")
+                    col = f"psf_{filt.lower()}_{{}}".format if fi == 0 else "psf_{}".format
                     t_ = pa.table(
                         {
                             "label": np.arange(s.sum()),
@@ -133,7 +136,10 @@ def test_recovers_injections_and_rejects_junk(env):
     s, cfg, sent = env
     cycle.run(s, cfg, FakeMast())
     F = found(s)
-    at = lambda x, y, r=1: [q for q in F if np.hypot(q[0] - x, q[1] - y) < r]
+
+    def at(x, y, r=1):
+        return [q for q in F if np.hypot(q[0] - x, q[1] - y) < r]
+
     fader, new = at(10, 10), at(-60, 40)
     assert len(fader) == len(new) == 1
     assert set(fader[0][3]["bands"]) == {"F062", "F158"}
@@ -287,7 +293,9 @@ def test_a_known_star_stays_known(env, monkeypatch):
 
 
 def test_the_dates_that_are_compared():
-    p = lambda t, mag, limit=25.0: dict(name=f"{t}", mjd=t, mag=mag, limit=limit)
+    def p(t, mag, limit=25.0):
+        return dict(name=f"{t}", mjd=t, mag=mag, limit=limit)
+
     lc = [p(10.0, None, 25.1), p(10.1, None, 25.2), p(20.0, 21.0), p(20.1, None, 26.0), p(20.2, 20.9)]
     # not 20.1: that is the date on which it is bright
     assert [q["name"] for q in images.pick({"lc": lc})] == [

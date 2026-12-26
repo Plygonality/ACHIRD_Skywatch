@@ -1,4 +1,11 @@
-import json, sqlite3, time
+"""The database of Transient Hunter: the catalogues it has seen, its candidates and a few values."""
+
+from __future__ import annotations
+
+import json
+import math
+import sqlite3
+import time
 from pathlib import Path
 
 SCHEMA = """
@@ -11,43 +18,39 @@ CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT);
 
 
 class Store:
-    def __init__(self, home):
+    """``hunter.db`` in the data folder."""
+
+    def __init__(self, home: Path) -> None:
         self.home = Path(home)
         (self.home / "catalogs").mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(self.home / "hunter.db")
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
 
-    def q(self, sql, *a):
-        return self.db.execute(sql, a).fetchall()
+    def q(self, sql: str, *values) -> list[sqlite3.Row]:
+        """Rows of a query."""
+        return self.db.execute(sql, values).fetchall()
 
-    def x(self, sql, *a):
-        cur = self.db.execute(sql, a)
+    def x(self, sql: str, *values) -> sqlite3.Cursor:
+        """Execute and commit a change."""
+        cursor = self.db.execute(sql, values)
         self.db.commit()
-        return cur
+        return cursor
 
-    def get(self, k, default=None):
-        r = self.q("SELECT v FROM kv WHERE k=?", k)
-        return json.loads(r[0]["v"]) if r else default
+    def get(self, key: str, default=None):
+        """A value that :meth:`set` saved."""
+        rows = self.q("SELECT v FROM kv WHERE k=?", key)
+        return json.loads(rows[0]["v"]) if rows else default
 
-    def set(self, k, v):
-        self.x("INSERT OR REPLACE INTO kv VALUES(?,?)", k, json.dumps(v))
+    def set(self, key: str, value) -> None:
+        self.x("INSERT OR REPLACE INTO kv VALUES(?,?)", key, json.dumps(value))
 
-    def upsert(self, cand, status):
+    def upsert(self, cand: dict, status: str) -> int:
         """Merge with an existing candidate within 0.5 arcsec (other filters land on the same row)."""
-        import math
-
-        d = 0.5 / 3600
-        cosd = max(math.cos(math.radians(cand["dec"])), 1e-6)
-        hit = None
-        for r in self.q("SELECT * FROM cands WHERE dec BETWEEN ? AND ?", cand["dec"] - d, cand["dec"] + d):
-            dra = (r["ra"] - cand["ra"] + 180) % 360 - 180
-            if math.hypot(dra * cosd, r["dec"] - cand["dec"]) <= d:
-                hit = r
         now = time.time()
-        if hit is None:
-            data = {"bands": {cand["filter"]: cand}}
-            cur = self.x(
+        existing = self._at(cand["ra"], cand["dec"])
+        if existing is None:
+            return self.x(
                 "INSERT INTO cands(ra,dec,created,updated,score,status,data) VALUES(?,?,?,?,?,?,?)",
                 cand["ra"],
                 cand["dec"],
@@ -55,10 +58,19 @@ class Store:
                 now,
                 cand["score"],
                 status,
-                json.dumps(data),
-            )
-            return cur.lastrowid
-        data = json.loads(hit["data"])
+                json.dumps({"bands": {cand["filter"]: cand}}),
+            ).lastrowid
+        data = json.loads(existing["data"])
         data["bands"][cand["filter"]] = cand
-        self.x("UPDATE cands SET updated=?, data=? WHERE id=?", now, json.dumps(data), hit["id"])
-        return hit["id"]
+        self.x("UPDATE cands SET updated=?, data=? WHERE id=?", now, json.dumps(data), existing["id"])
+        return existing["id"]
+
+    def _at(self, ra: float, dec: float) -> sqlite3.Row | None:
+        radius = 0.5 / 3600
+        cos_dec = max(math.cos(math.radians(dec)), 1e-6)
+        found = None
+        for r in self.q("SELECT * FROM cands WHERE dec BETWEEN ? AND ?", dec - radius, dec + radius):
+            dra = (r["ra"] - ra + 180) % 360 - 180
+            if math.hypot(dra * cos_dec, r["dec"] - dec) <= radius:
+                found = r
+        return found

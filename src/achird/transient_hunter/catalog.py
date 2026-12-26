@@ -1,56 +1,63 @@
+"""Read Roman's source catalogues, and project positions on a plane."""
+
+from __future__ import annotations
+
 import re
+from pathlib import Path
+
 import numpy as np
 import pyarrow.parquet as pq
 
+# our name: patterns for the column, the best one first
+COLUMNS = {
+    "ra": ("ra",),
+    "dec": ("dec",),
+    "flux": ("psf_flux", r"psf_f\d{3}_flux"),
+    "err": ("psf_flux_err", r"psf_f\d{3}_flux_err"),
+    "ext": ("is_extended", r"is_extended_f\d{3}"),
+    "fwhm": ("fwhm", r"fwhm_f\d{3}"),
+    "wflag": ("warning_flags",),
+    "iflag": ("image_flags",),
+    "pflag": ("psf_flags", r"psf_flags_f\d{3}"),
+}
 
-def slim(src, dst):
-    """Keep the few columns we need. The full files are far larger."""
-    f = pq.ParquetFile(src)
-    names = f.schema_arrow.names
 
-    def pick(*pats):
-        for p in pats:
-            for n in names:
-                if re.fullmatch(p, n, re.I):
-                    return n
+def _column(names: list[str], patterns: tuple[str, ...]) -> str | None:
+    return next((n for p in patterns for n in names if re.fullmatch(p, n, re.I)), None)
 
-    want = {
-        "ra": pick("ra"),
-        "dec": pick("dec"),
-        "flux": pick("psf_flux", r"psf_f\d{3}_flux"),
-        "err": pick("psf_flux_err", r"psf_f\d{3}_flux_err"),
-        "ext": pick("is_extended", r"is_extended_f\d{3}"),
-        "fwhm": pick("fwhm", r"fwhm_f\d{3}"),
-        "wflag": pick("warning_flags"),
-        "iflag": pick("image_flags"),
-        "pflag": pick("psf_flags", r"psf_flags_f\d{3}"),
-    }
-    missing = [k for k in ("ra", "dec", "flux", "err") if not want[k]]
+
+def slim(src: Path, dst: Path) -> tuple[int, float, float, float]:
+    """Keep the few columns we need. The full files are far larger.
+
+    Returns the number of sources, the centre (deg) and the radius of the field (deg).
+    """
+    file = pq.ParquetFile(src)
+    names = file.schema_arrow.names
+    columns = {key: _column(names, patterns) for key, patterns in COLUMNS.items()}
+    missing = [key for key in ("ra", "dec", "flux", "err") if not columns[key]]
     if missing:
         raise ValueError(f"catalogue lacks {missing}; columns start {names[:12]}")
-    t = f.read(columns=[v for v in want.values() if v])
-    get = lambda k, d: (
-        np.asarray(t[want[k]].to_numpy(zero_copy_only=False), float)
-        if want[k]
-        else np.full(t.num_rows, d, float)
-    )
-    a = {k: get(k, 0.0) for k in want}
-    ok = np.isfinite(a["ra"]) & np.isfinite(a["dec"]) & np.isfinite(a["flux"]) & (a["err"] > 0)
-    bad = (
-        np.nan_to_num(a["wflag"], nan=1) + np.nan_to_num(a["iflag"], nan=1) + np.nan_to_num(a["pflag"], nan=1)
-        != 0
-    )
+    table = file.read(columns=[c for c in columns.values() if c])
+    data = {
+        key: np.asarray(table[c].to_numpy(zero_copy_only=False), float)
+        if c
+        else np.zeros(table.num_rows, float)
+        for key, c in columns.items()
+    }
+    ok = np.isfinite(data["ra"]) & np.isfinite(data["dec"]) & np.isfinite(data["flux"]) & (data["err"] > 0)
+    # a flag without a value counts as set
+    bad = sum(np.nan_to_num(data[key], nan=1) for key in ("wflag", "iflag", "pflag")) != 0
+    ra, dec = data["ra"][ok], data["dec"][ok]
     np.savez_compressed(
         dst,
-        ra=a["ra"][ok],
-        dec=a["dec"][ok],
-        flux=a["flux"][ok].astype("f4"),
-        err=a["err"][ok].astype("f4"),
-        ext=np.nan_to_num(a["ext"][ok]) > 0,
+        ra=ra,
+        dec=dec,
+        flux=data["flux"][ok].astype("f4"),
+        err=data["err"][ok].astype("f4"),
+        ext=np.nan_to_num(data["ext"][ok]) > 0,
         bad=bad[ok],
-        fwhm=np.nan_to_num(a["fwhm"][ok]).astype("f4"),
+        fwhm=np.nan_to_num(data["fwhm"][ok]).astype("f4"),
     )
-    ra, dec = a["ra"][ok], a["dec"][ok]
     if len(ra) < 20:
         return len(ra), 0.0, 0.0, 0.0
     ra0 = float(ra[0] + np.median((ra - ra[0] + 180) % 360 - 180)) % 360
@@ -59,7 +66,7 @@ def slim(src, dst):
     return len(ra), ra0, dec0, float(np.hypot(x, y).max() / 3600)
 
 
-def project(ra, dec, ra0, dec0):
+def project(ra, dec, ra0: float, dec0: float):
     """Gnomonic projection, arcsec."""
     r, d, r0, d0 = map(np.radians, (ra, dec, ra0, dec0))
     c = np.sin(d0) * np.sin(d) + np.cos(d0) * np.cos(d) * np.cos(r - r0)
@@ -70,7 +77,8 @@ def project(ra, dec, ra0, dec0):
     )
 
 
-def unproject(x, y, ra0, dec0):
+def unproject(x, y, ra0: float, dec0: float):
+    """RA and Dec (deg) of positions from :func:`project`."""
     s = np.degrees(1) * 3600
     x, y, d0 = np.asarray(x) / s, np.asarray(y) / s, np.radians(dec0)
     den = np.cos(d0) - y * np.sin(d0)

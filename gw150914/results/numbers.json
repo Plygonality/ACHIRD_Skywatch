@@ -1,0 +1,25 @@
+{
+  "match_default": 0.8024252522085297,
+  "scored_window_s": [
+    -0.17,
+    0.04
+  ],
+  "merger_gps": 1126259462.4204245,
+  "matched_filter_snr": 17.753691707422234,
+  "fitted_amplitude_over_face_on": 0.531896451639272,
+  "remnant_solar_masses": 63.03551106901813,
+  "remnant_spin": 0.6833368356316808,
+  "redshift": 0.09085543237977001,
+  "scan_best": {
+    "mass1": 44.0,
+    "mass2": 20.0,
+    "match": 0.8477716202213114
+  },
+  "ridge": {
+    "along_min": 0.8324050338486826,
+    "along_max": 0.841998423043744,
+    "across_max": 0.7379797014195449
+  },
+  "ligo_observed_correlation": 0.9585571159436057,
+  "ligo_prediction_correlation": 0.8531283280181428
+}

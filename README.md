@@ -106,6 +106,9 @@ limitations of each. Achird Radio has its own
 [measured accuracy](toolbox/docs/validation.md), partly on real data from LOFAR,
 Apertif and ALMA.
 
+[Galaxy encounter](examples/galaxy_encounter/README.md) is a separate example: a simulation of
+tidal tails between two passing galaxies.
+
 ## Main limitations
 
 * Most candidates turn out to be artefacts or known objects.

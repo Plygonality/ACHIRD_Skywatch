@@ -4,6 +4,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+### Added
+- An example that simulates two disc galaxies passing each other, with an
+  interactive window and a video: `examples/galaxy_encounter`.
+
 ### Fixed
 - Achird Transient Hunter also sends the alert "Transient Hunter is down" when
   three cycles in a row fail because the dashboard cannot be written. Before,

@@ -30,6 +30,12 @@ from achird.core.vocabulary import ImplementationStatus
 from achird.models.spectrum import Spectrum1D
 
 
+def _medium(table, wave_col: str) -> str | None:
+    """Air or vacuum, from the UCD of the wavelength column: the ESO standard marks air as obs.atmos."""
+    ucd = str(table.header.get(f"TUCD{table.columns.names.index(wave_col) + 1}", "")).lower()
+    return None if "em.wl" not in ucd else "AIR" if "obs.atmos" in ucd else "VACUUM"
+
+
 def read_sdp_spectrum(
     path: Path, adapter: ObservatoryAdapter, observatory: str, synthetic: bool = False
 ) -> Spectrum1D:
@@ -76,6 +82,7 @@ def read_sdp_spectrum(
             target=fc.first([primary], "OBJECT"),
             ra_deg=fc.as_float(primary.get("RA")),
             dec_deg=fc.as_float(primary.get("DEC")),
+            wavelength_medium=_medium(table, wave_col),
             metadata={
                 "prodcatg": fc.first([primary], "PRODCATG"),
                 "primary_header": fc.header_subset(primary),

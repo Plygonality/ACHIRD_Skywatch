@@ -14,6 +14,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   `EXTENDED_REGION`. Extended regions, such as the rest of a spiral arm, are not
   ranked and come after the sources in the candidate list.
 
+- Lines in the mid-infrared are identified: 40 atomic and molecular lines between 5
+  and 35 µm, with their sources in `spectroscopy/lines.py`, next to more lines in the
+  near-infrared. An identification has the status `TENTATIVE_MATCH`.
 - `achird cutout` saves a part of a FITS image that still opens with the same
   adapter. It and the maps of a cube get a record with the checksum of the file they
   are made from. What is made from a verified download counts as an observation, with
@@ -44,6 +47,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   the image were tested. A source that was already there is no recovery any more.
 
 ### Fixed
+- Rest wavelengths follow the medium of the spectrum: vacuum for JWST, and for ESO what
+  the file says. Before, all were taken as air, which shifts lines by about 80 km/s in
+  vacuum. The values for Brγ, Mg II 2798 and [O II] 3727 were partly vacuum values.
+- A line whose fit ran away is `UNRELIABLE` and no longer matches dozens of lines.
 - `compare --mode epochs` no longer reports changes that come from the edge of the
   footprint or from the calibration. Sources near unusable pixels of either epoch are
   `EDGE_AFFECTED`, and the significance has a systematic error, estimated from the

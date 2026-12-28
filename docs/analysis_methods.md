@@ -12,6 +12,6 @@
 | `crossmatch` | candidates | cone queries, uncertainty-scaled radius, proper motion, coverage, chance probability | statuses per catalogue |
 | `multiwavelength.compare` | several results | sky association within the largest FWHM, forced aperture photometry and n-σ upper limits; epoch comparison at n-σ significance, with a systematic error from the scatter of the stable sources and an edge margin of 3 × FWHM plus half the source size | association / change tables |
 | `time_domain.analysis` | light curve | quality mask, running-median detrend, Lomb-Scargle (Baluev FAP), BLS (odd/even depth check, harmonics), event finding and merging, ephemeris tagging | periods, transits, flares/dips, metrics |
-| `spectroscopy.analysis` | spectrum / cube | running-median continuum, peak finding at n-σ, Gaussian fits, EW, identification against an optical air-wavelength line list (± redshift); cube moments 0/1/2 with an n-σ mask | lines, moment maps |
+| `spectroscopy.analysis` | spectrum / cube | running-median continuum, peak finding at n-σ, Gaussian fits, EW, tentative identification against a line list from 0.12 to 35 µm, in air or vacuum like the spectrum (± redshift); cube moments 0/1/2 with an n-σ mask | lines, moment maps |
 
 Details and caveats are in each module's docstring.

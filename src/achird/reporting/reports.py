@@ -148,6 +148,7 @@ def write_spectrum_report(sp: dict, out: Path) -> dict[str, Path]:
     for ln in sp["lines"]:
         r = {k: v for k, v in ln.items() if k != "identifications"}
         r["identification_candidates"] = ", ".join(i["line"] for i in ln["identifications"])
+        r["identification_status"] = ln["identifications"][0]["status"] if ln["identifications"] else ""
         rows.append(r)
     lines = pd.DataFrame(rows)
     lines.to_csv(paths["lines"], index=False)
@@ -189,6 +190,7 @@ def write_spectrum_report(sp: dict, out: Path) -> dict[str, Path]:
             "integrated_flux_err",
             "equivalent_width",
             "identification_candidates",
+            "identification_status",
             "fit_status",
         )
         if c in lines

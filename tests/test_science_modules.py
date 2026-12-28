@@ -173,3 +173,61 @@ def test_cube_moments(demo_dir):
     lo, hi = mom["velocity_range_kms"]
     assert lo < 0 < hi  # rotating disc: approaching and receding sides
     assert mom["n_pixels_with_signal"] > 100
+
+
+# ---------------------------------------------------------------- the line list
+
+
+def test_line_list_is_consistent():
+    """Hydrogen follows from the Rydberg formula; air values are the well-known ones."""
+    from achird.spectroscopy.lines import LINES, rest_wavelength
+
+    lines = {line.name: line for line in LINES}
+    assert len(lines) == len(LINES)
+    rydberg = 10.96775834  # per µm, for hydrogen
+    for name, lower, upper in [("Hα", 2, 3), ("Hβ", 2, 4), ("Hγ", 2, 5), ("Hδ", 2, 6), ("Paα", 3, 4)] + [
+        ("Paβ", 3, 5), ("Brα", 4, 5), ("Brβ", 4, 6), ("Brγ", 4, 7), ("Pfα", 5, 6), ("Huα", 6, 7)
+    ]:  # fmt: skip
+        expected = 1 / (rydberg * (1 / lower**2 - 1 / upper**2))
+        assert lines[name].vacuum_um == pytest.approx(expected, rel=2e-5), name
+    for name, air in (("Hα", 6562.80), ("[O III] 5007", 5006.84), ("Na D2", 5889.95), ("Ca II K", 3933.66)):
+        assert rest_wavelength(lines[name], None) == (pytest.approx(air, abs=0.02), "AIR")
+    assert rest_wavelength(lines["Hα"], "VACUUM") == (pytest.approx(6564.61, abs=0.02), "VACUUM")
+    assert rest_wavelength(lines["Brγ"], None)[0] == pytest.approx(21655.3, abs=0.2)  # was a vacuum value
+    assert rest_wavelength(lines["[Ne V] 14.32"], None) == (pytest.approx(143217, abs=1), "VACUUM")
+
+
+def _synthetic_mir(z, medium="VACUUM"):
+    """A synthetic spectrum with [Ne V] and [Cl II], with the sampling of MIRI."""
+    from achird.core.provenance import ProvenanceRecord
+    from achird.models.spectrum import Spectrum1D
+
+    x = np.arange(14.2, 15.0, 0.0025)
+    rng = np.random.default_rng(1)
+    flux = 1 + rng.normal(0, 0.01, x.size)
+    for rest, peak in ((14.3217, 1.0), (14.3678, 0.4)):
+        flux += peak * np.exp(-0.5 * ((x - rest * (1 + z)) / 0.005) ** 2)
+    record = ProvenanceRecord("synthetic", "synthetic", "0", 0, "test", "1")
+    return Spectrum1D(x, flux, "SYNTHETIC", "SYNTHETIC", record, "um", "WAVELENGTH", wavelength_medium=medium)
+
+
+def test_mid_infrared_lines_are_tentative_matches():
+    from achird.spectroscopy.analysis import SpectrumConfig, analyze_spectrum
+
+    result = analyze_spectrum(_synthetic_mir(0.016), SpectrumConfig(redshift=0.016))
+    found = {i["line"]: i["status"] for ln in result["lines"] for i in ln["identifications"]}
+    assert found == {"[Ne V] 14.32": "TENTATIVE_MATCH", "[Cl II] 14.37": "TENTATIVE_MATCH"}
+    assert "tentative" in result["identification_note"]
+    wrong = analyze_spectrum(_synthetic_mir(0.016), SpectrumConfig())
+    assert wrong["lines"] and "is the redshift right?" in wrong["identification_note"]
+
+
+def test_a_failed_fit_is_not_identified():
+    from achird.spectroscopy.analysis import SpectrumConfig, identify
+
+    wide = {
+        "centre": 14.5,
+        "sigma": 3.0,
+        "fit_status": "UNRELIABLE: centre or width outside the fitted range",
+    }
+    assert identify(_synthetic_mir(0.0), [wide], SpectrumConfig())[0]["identifications"] == []

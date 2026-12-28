@@ -36,6 +36,7 @@ class Spectrum1D:
     ra_deg: float | None = None
     dec_deg: float | None = None
     redshift: float | None = None
+    wavelength_medium: str | None = None  # AIR | VACUUM | None when the file does not say
     metadata: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:

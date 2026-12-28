@@ -10,7 +10,8 @@ Spectra
 * Each line is fitted with a Gaussian plus constant (``scipy.optimize.curve_fit``)
   giving centre, σ, FWHM, amplitude, integrated flux and equivalent width with
   covariance errors.
-* Identification: nearest line in a rest-frame list after applying the given
+* Identification: nearest line in a rest-frame list (:mod:`achird.spectroscopy.lines`, ultraviolet to
+  mid-infrared, in air or vacuum like the spectrum) after applying the given
   redshift, within ``tolerance`` (default 3 × fitted σ). An identification is
   a *coincidence in wavelength*, not proof; blends and unknown redshift make
   it ambiguous, and every candidate within tolerance is reported.
@@ -34,40 +35,13 @@ import pandas as pd
 from achird.core.errors import InvalidDataError
 from achird.core.provenance import utc_now
 from achird.models.spectrum import SpectralCube, Spectrum1D
+from achird.spectroscopy.lines import LINES, rest_wavelength
 
 C_KMS = 299792.458
 
-# Rest wavelengths in Angstrom (air for lambda > 2000 A, as in most optical
-# catalogues; vacuum for UV). Source: NIST Atomic Spectra Database / SDSS line lists.
-OPTICAL_LINES: dict[str, float] = {
-    "Lyα 1216": 1215.67,
-    "C IV 1549": 1549.06,
-    "C III] 1909": 1908.73,
-    "Mg II 2798": 2798.75,
-    "[O II] 3727": 3727.09,
-    "[Ne III] 3869": 3868.76,
-    "Hδ": 4101.74,
-    "Hγ": 4340.47,
-    "Hβ": 4861.33,
-    "[O III] 4959": 4958.91,
-    "[O III] 5007": 5006.84,
-    "He I 5876": 5875.62,
-    "Na D2": 5889.95,
-    "Na D1": 5895.92,
-    "[O I] 6300": 6300.30,
-    "[N II] 6548": 6548.05,
-    "Hα": 6562.80,
-    "[N II] 6583": 6583.45,
-    "[S II] 6716": 6716.44,
-    "[S II] 6731": 6730.82,
-    "Ca II K": 3933.66,
-    "Ca II H": 3968.47,
-    "Mg b 5175": 5175.36,
-    "Ca II 8542": 8542.09,
-    "Paα": 18751.0,
-    "Brγ": 21661.0,
-}
-LINE_LIST_NOTE = "Air wavelengths above 2000 Å (NIST ASD); match tolerance in observed frame."
+# Rest wavelengths in Angstrom, as in a spectrum in air (vacuum below 2000 Å and above 2.5 µm)
+OPTICAL_LINES: dict[str, float] = {line.name: rest_wavelength(line, None)[0] for line in LINES}
+TENTATIVE = "TENTATIVE_MATCH"
 
 _TO_ANGSTROM = {"angstrom": 1.0, "aa": 1.0, "a": 1.0, "nm": 10.0, "um": 1e4, "micron": 1e4, "m": 1e10}
 
@@ -178,13 +152,16 @@ def analyze_spectrum(spec: Spectrum1D, config: SpectrumConfig | None = None) -> 
                         integrated_flux=float(flux_int),
                         integrated_flux_err=float(np.sqrt(2 * np.pi) * np.hypot(perr[0] * sig, a * perr[2])),
                         equivalent_width=float(-flux_int / cont_at) if cont_at != 0 else None,
-                        fit_status="CONVERGED",
+                        fit_status="CONVERGED"
+                        if x[lo] <= mu <= x[hi - 1] and 2.3548 * sig <= x[hi - 1] - x[lo]
+                        else "UNRELIABLE: centre or width outside the fitted range",
                     )
                 except Exception as exc:  # noqa: BLE001 - recorded per line
                     entry.update(fit_status=f"FAILED: {type(exc).__name__}")
                 lines.append(entry)
             i = j + 1
     lines = identify(spec, lines, cfg)
+    any_match = any(ln["identifications"] for ln in lines)
     frame = pd.DataFrame({"x": x, "flux": f, "continuum": cont, "residual": resid, "snr": snr})
     return {
         "schema": "achird.spectrum/1",
@@ -199,11 +176,22 @@ def analyze_spectrum(spec: Spectrum1D, config: SpectrumConfig | None = None) -> 
         "lines": lines,
         "identification_note": (
             "Identifications are wavelength coincidences with a rest-frame list at the assumed "
-            f"redshift z={cfg.redshift}; they are hypotheses. {LINE_LIST_NOTE}"
+            f"redshift z={cfg.redshift}; they are tentative matches, not proof. "
+            f"{_medium_note(spec) if cfg.line_list is None else 'The line list was given by the user.'}"
+            + (" No line matches: is the redshift right?" if lines and not any_match else "")
         ),
         "equivalent_width_convention": "positive for absorption, negative for emission (spectral-axis units)",
         "frame": frame,
     }
+
+
+def _medium_note(spec: Spectrum1D) -> str:
+    if spec.wavelength_medium:
+        return f"The spectrum and the rest wavelengths are in {spec.wavelength_medium.lower()}."
+    return (
+        "The file does not say whether wavelengths are in air or vacuum: 2000 Å to 2.5 µm is taken as air, "
+        "the rest as vacuum. The difference is about 80 km/s."
+    )
 
 
 def identify(spec: Spectrum1D, lines: list[dict], cfg: SpectrumConfig) -> list[dict]:
@@ -211,10 +199,10 @@ def identify(spec: Spectrum1D, lines: list[dict], cfg: SpectrumConfig) -> list[d
     unit = (spec.spectral_unit or "").strip().lower()
     if spec.spectral_type in (None, "WAVELENGTH") and unit in _TO_ANGSTROM:
         factor = _TO_ANGSTROM[unit]
-    table = cfg.line_list or OPTICAL_LINES
+    table = cfg.line_list or {line.name: rest_wavelength(line, spec.wavelength_medium)[0] for line in LINES}
     for ln in lines:
         ln["identifications"] = []
-        if factor is None or "centre" not in ln:
+        if factor is None or ln.get("fit_status") != "CONVERGED":
             continue
         obs_a = ln["centre"] * factor
         tol = max(3 * ln["sigma"] * factor, 2.0)
@@ -229,6 +217,7 @@ def identify(spec: Spectrum1D, lines: list[dict], cfg: SpectrumConfig) -> list[d
                         "expected_angstrom": expected,
                         "offset_angstrom": d,
                         "velocity_offset_kms": C_KMS * d / expected,
+                        "status": TENTATIVE,
                     }
                 )
         ln["identifications"].sort(key=lambda r: abs(r["offset_angstrom"]))

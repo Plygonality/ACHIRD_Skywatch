@@ -2,6 +2,12 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Documentation
+- The click-by-click guide has pictures, a real Hubble image from download to result, and
+  a part about Achird Transient Hunter. Its example output is from 0.1.3.
+
 ## [0.1.3] — 2026-12-28
 
 ### Added

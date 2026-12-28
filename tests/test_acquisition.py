@@ -367,6 +367,7 @@ def test_verify_a_folder(folder, capsys):
     assert [r["status"] for r in reports] == ["VERIFIED", "VERIFIED"]
     (folder / "a.fits").chmod(0o644)
     (folder / "a.fits").write_bytes(b"changed")
+    (folder / "sub" / "b.fits").chmod(0o644)  # Windows does not delete a read-only file
     (folder / "sub" / "b.fits").unlink()
     assert cli_main(["verify", str(folder)]) == 1
     captured = capsys.readouterr()

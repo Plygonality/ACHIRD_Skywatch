@@ -21,24 +21,33 @@ systemd timer. The extra `all` includes it too. The smaller `transient-hunter` e
 Coming from the standalone 0.1.0 package: the settings folder and database are unchanged. Rerun `setup.ps1`, or
 `pip uninstall transient-hunter` before installing, because both packages provide the `hunter` command.
 
-Commands: `achird hunter doctor`, `achird hunter run`, `achird hunter open`, `achird hunter test-push`. The first command,
+Commands: `achird hunter doctor`, `achird hunter run`, `achird hunter open`, `achird hunter test-push`,
+`achird hunter compare-again`. The last one uses the current rules on catalogues that were compared by an older version,
+without new downloads: the next run does the work, and candidates that it does not find again are set aside. The first command,
 `hunter`, still works.
 
 ## How it keeps false finds out
 
-Most sources that seem to appear or vanish in Roman's catalogues did not. Two things cause nearly all of them:
+Most sources that seem to appear or vanish in Roman's catalogues did not. Three things cause nearly all of them:
 
 * **The catalogue misses a source that is there**, for example where the diffraction spike of a bright star crosses it. So a
   source only counts as gone if the catalogues do list it in every exposure of the dates on which it is bright.
 * **The catalogue lists a piece of a diffraction spike.** Spikes lie elsewhere on every date. Something new that is wider
   than 1.2 arcsec is left out, because a point source is not that wide.
+* **The catalogue divides a galaxy into other pieces on every date.** In the COSMOS field, 83% of the 378 vanished sources
+  lie inside a neighbouring source in the exposures without them. The cautions on the dashboard name the signs: wider
+  than a star, inside a neighbour, a displaced match, or magnitudes that differ within minutes. They lower the score, but
+  drop nothing, because a supernova in a galaxy shows the same signs. AT 2026ajoc has all of them.
+
+The score is the order of looking. It follows from 57 candidates whose images were checked: a change measured on both
+dates was real in 3 of 4, a source that appeared in 5 of 18, and one that vanished in 2 of 35.
 
 What is left and reaches `alert.min_score` is looked at in the images, `alert.cutouts_per_cycle` candidates per cycle:
 
 * It measures the source in one image of each date. If it is there on both dates without a change of at least
   `detect.min_delta_mag`, it gets the status `artefact`. So does a line, such as a spike.
 * If it is there on both dates but changed, the measured change replaces the limit from the catalogue.
-* Artefacts stay on the dashboard, below the rest. They cause no alert and do not go in the shared list.
+* Artefacts stay on the dashboard, in a section of their own, as do known objects. They cause no alert and do not go in the shared list.
 * A candidate that has to wait for its turn is reported after its images were looked at. If the images cannot be read
   in three cycles, it is reported with `Images: not checked`. This is also the case with `cutouts_per_cycle = 0`, or
   without the packages of the extra `transient-hunter-images`.

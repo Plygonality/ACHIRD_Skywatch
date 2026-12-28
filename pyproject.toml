@@ -41,7 +41,7 @@ align = ["reproject>=0.13"]
 transient-hunter = ["astroquery>=0.4.12", "pyarrow>=14", "requests>=2.31"]
 transient-hunter-images = ["achird[transient-hunter,roman]", "lz4", "s3fs"]  # before/after cutouts
 all = ["achird[archives,align,transient-hunter-images]"]  # everything except jwst
-dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.6"]
+dev = ["pytest>=8", "pytest-cov>=5", "ruff==0.17.8"]
 
 [project.scripts]
 achird = "achird.cli:main"

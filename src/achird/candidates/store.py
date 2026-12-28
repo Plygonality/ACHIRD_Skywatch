@@ -408,7 +408,7 @@ class CandidateStore:
         args: list = []
         cond = []
         if status:
-            st = [status] if isinstance(status, str) else list(status)
+            st = [_member(S, s, "status").value for s in ([status] if isinstance(status, str) else status)]
             cond.append(f"status IN ({','.join('?' * len(st))})")
             args += st
         if not include_rejected:

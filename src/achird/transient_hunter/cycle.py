@@ -151,7 +151,27 @@ def analyse(store: Store, cfg: dict) -> set[int]:
             cand["score"] = detect.score(cand)
             touched.add(store.upsert(cand, "new"))
         store.x("UPDATE cats SET analysed=1 WHERE name=?", anchor["name"])
+    _withdraw(store)
     return touched
+
+
+def compare_again(store: Store) -> int:
+    """Mark all catalogues as not compared, so that the next cycle uses the current rules on them. Returns
+    how many there are.
+    """
+    n = store.x("UPDATE cats SET analysed=0 WHERE state='done' AND n>=20").rowcount
+    store.set("compare_again", time.time())
+    return n
+
+
+def _withdraw(store: Store) -> None:
+    """After a new comparison of everything: set candidates aside that were not found again."""
+    since = store.get("compare_again")
+    if since is None:
+        return
+    n = store.x("UPDATE cands SET status='withdrawn' WHERE status='new' AND updated<?", since).rowcount
+    store.set("compare_again", None)
+    log.info("compared everything again: %d candidates were not found this time", n)
 
 
 def _catalogue_loader(home: Path) -> detect.Load:
@@ -216,8 +236,9 @@ def vet(store: Store, cfg: dict, mast, touched: set[int]) -> list[tuple]:
     rows = [store.q("SELECT * FROM cands WHERE id=?", i)[0] for i in touched | pending]
     looked_at = 0
     fresh = []
-    for row in sorted(rows, key=lambda r: -r["score"]):
-        data = json.loads(row["data"])
+    # the score in the row is from an earlier cycle, and the images go to the best ones first
+    current = [(_score(data["bands"]), row, data) for row in rows for data in [json.loads(row["data"])]]
+    for _, row, data in sorted(current, key=lambda c: -c[0]):
         bands = data["bands"]
         checks = data["checks"] = dict(data.get("checks", {}))
         score = _score(bands)
@@ -304,7 +325,8 @@ def _apply_images(best: dict, checks: dict) -> str:
             lower_limit=False,
             kind={"appeared": "brightened", "vanished": "faded"}[best["kind"]],
         )
-        best["score"] = detect.score(best)
+    best["confirmed"] = not str(checks["Images"]).startswith("not checked")
+    best["score"] = detect.score(best)
     return "new"
 
 

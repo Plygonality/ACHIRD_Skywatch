@@ -23,10 +23,11 @@ from achird.core.services import Services
 pytest.importorskip("pyarrow", reason="needs the transient-hunter extra")
 requests = pytest.importorskip("requests", reason="needs the transient-hunter extra")
 
-archive, cli, config, cycle, known = (
+archive, catalog, cli, config, cycle, detect, known, report = (
     importlib.import_module(f"achird.transient_hunter.{name}")
-    for name in ("archive", "cli", "config", "cycle", "known")
+    for name in ("archive", "catalog", "cli", "config", "cycle", "detect", "known", "report")
 )
+Store = importlib.import_module("achird.transient_hunter.store").Store
 
 NOW = 1.9e9
 T1_02 = 150.162047, 2.117035
@@ -118,23 +119,55 @@ def test_archive_search_by_programme(missions):
     }
 
 
-@pytest.mark.parametrize("programs", [[1], []])
-def test_large_searches_are_split_by_detector(missions, monkeypatch, caplog, programs):
-    monkeypatch.setattr(archive, "ROW_CAP", 3)
-    program = programs[0] if programs else None
-    missions.answers = {
-        (program, None): [exposure(i) for i in range(3)],
-        (program, "WFI01"): [exposure(1)],
-        (program, "WFI07"): [exposure(i) for i in range(10, 13)],
-    }
-    assert len(archive.Mast().exposures(programs)) == 4
-    assert [q.get("detector") for q in missions.queries][-18:] == [f"WFI{d:02d}" for d in range(1, 19)]
-    # without a programme there is no point in asking for everything at once
-    assert len(missions.queries) == (19 if programs else 18)
-    assert all(("program" in q) == bool(programs) for q in missions.queries)
-    assert [r.getMessage() for r in caplog.records] == [
-        f"programme {program} WFI07 hit the 3 row cap: results incomplete"
+class BigArchive:
+    """Answers like MAST: sorted by programme, and cut off at the row cap without a warning."""
+
+    def __init__(self, rows):
+        self.rows, self.queries = rows, []
+
+    def query_criteria(self, *, limit, select_cols, product_type, **criteria):
+        self.queries.append(criteria)
+        rows = sorted(self.rows, key=lambda r: r["program"])
+        wanted = str(criteria.get("program", ">=0"))
+        number = int(wanted.lstrip(">="))
+        test = {">=": int.__ge__, ">": int.__gt__, "": int.__eq__}[wanted.rstrip("0123456789")]
+        rows = [r for r in rows if test(r["program"], number)]
+        for key in ("detector", "optical_element"):
+            rows = [r for r in rows if criteria.get(key, r[key]) == r[key]]
+        return Table(rows=rows[:limit]) if rows else None
+
+
+def _row(n, program, detector="WFI03", name="F062"):
+    row = {"fileSetName": f"r{n:019d}_0001_{detector.lower()}_{name.lower()}", "program": program}
+    return row | {
+        "detector": detector, "optical_element": name, "exposure_type": "WFI_IMAGE",
+        "exposure_start_time": 61337.5,
+    }  # fmt: skip
+
+
+@pytest.mark.parametrize("programs", [[1, 2, 3, 4], []])
+def test_large_searches_are_complete(missions, monkeypatch, caplog, programs):
+    """A search without programmes stopped at the row cap of every detector, so programmes were missing."""
+    monkeypatch.setattr(archive, "ROW_CAP", 4)
+    counts = {1: 3, 2: 3, 3: 6, 4: 2}  # programme 3 does not fit in one answer
+    rows = [
+        _row(100 * program + i, program, name=("F062", "F158")[i % 2])
+        for program, n in counts.items()
+        for i in range(n)
     ]
+    mast = archive.Mast()
+    mast.m = BigArchive(rows)
+    assert {e["name"] for e in mast.exposures(programs)} == {r["fileSetName"] for r in rows}
+    assert not caplog.records
+    assert {q.get("detector") for q in mast.m.queries} >= {f"WFI{d:02d}" for d in range(1, 19)}
+
+
+def test_a_search_that_stays_too_large_is_reported(missions, monkeypatch, caplog):
+    monkeypatch.setattr(archive, "ROW_CAP", 3)
+    mast = archive.Mast()
+    mast.m = BigArchive([_row(i, 1) for i in range(5)])
+    assert len(mast.exposures([1])) == 3
+    assert "programme 1 WFI03 F062 hit the 3 row cap: results incomplete" in caplog.text
 
 
 def test_archive_search_is_repeated_twice(missions, clock, caplog):
@@ -600,3 +633,150 @@ def test_tns_object_just_outside_the_radius_is_named(tmp_path):
     note, name = known.tns_match(tmp_path, 150.0, 2.0 + 12 / 3600)
     assert name is None and note.startswith("no match") and "nearest: AT 2026a at 12.0 arcsec" in note
     assert "nearest" not in known.tns_match(tmp_path, 150.0, 2.1)[0]
+
+
+# ---------------------------------------------------------------- what counts as checked, and known objects
+
+
+def _candidate(store, k, status, score, checks, **changes):
+    band = dict(
+        ra=150.0 + k / 100, dec=2.0, filter="F062", kind="appeared", program=1, delta_mag=2.0, sigma=30.0,
+        lower_limit=True, host_arcsec=None, flags=[], last_nondetection=None, score=score,
+        lc=[dict(mjd=61337.0, name="a", mag=22.0, err=0.1, limit=25.0)],
+    ) | changes  # fmt: skip
+    cand_id = store.upsert(band, status)
+    data = json.dumps({"bands": {"F062": band}, "checks": checks})
+    store.x("UPDATE cands SET data=? WHERE id=?", data, cand_id)
+    return cand_id
+
+
+def test_the_dashboard_separates_known_objects_and_counts_checks(tmp_path):
+    store, cfg = Store(tmp_path), config.load(config.init(tmp_path).parent)
+    none = "no match within 2 arcsec"
+    _candidate(store, 1, "new", 5.0, {"TNS": "not checked", "SIMBAD": none, "Gaia DR3": "query failed (X)"})
+    _candidate(store, 2, "new", 5.0, {"TNS": "not checked", "SIMBAD": "M 51", "Gaia DR3": none})
+    _candidate(store, 3, "known", 6.0, {"TNS": "AT 2026x at 0.1 arcsec"})
+    _candidate(store, 4, "withdrawn", 7.0, {})
+    report.build(store, cfg, tmp_path)
+    page = (tmp_path / "dashboard.html").read_text("utf-8")
+    assert page.index("To review (2)") < page.index("TH-0001:") < page.index("Known objects (1)")
+    assert (
+        page.index("Known objects (1)")
+        < page.index("TH-0003:")
+        < page.index("Set aside")
+        < page.index("TH-0004:")
+    )
+    assert "<th>TNS</th><td>0</td><td>0</td><td>2</td><td>0</td>" in page
+    assert "<th>SIMBAD</th><td>1</td><td>1</td><td>0</td><td>0</td>" in page
+    assert "<th>Gaia DR3</th><td>0</td><td>1</td><td>0</td><td>1</td>" in page
+    assert "TNS is not being checked" in page and "radius=60" in page
+
+
+# ---------------------------------------------------------------- doubts about a candidate
+
+
+def _catalogue(sources, filter_="F062", mjd=61337.0, name="a", star=0.3):
+    """A grid of stars plus the given (x, y, magnitude, FWHM), in arcsec from RA 150, Dec 2."""
+    grid = np.array(
+        [(x, y, 22 + y / 90, star) for x in range(-90, 91, 20) for y in range(-90, 91, 20)], float
+    )
+    t = np.vstack([grid, *[np.array([s], float) for s in sources]])
+    ra, dec = catalog.unproject(t[:, 0], t[:, 1], 150.0, 2.0)
+    flux = 10 ** ((31.4 - t[:, 2]) / 2.5)
+    n = len(t)
+    columns = dict(
+        ra=ra, dec=dec, flux=flux, err=np.full(n, 8.0), ext=np.zeros(n, bool), bad=np.zeros(n, bool)
+    )
+    return dict(name=name, mjd=mjd, filter=filter_, program=1), columns | {"fwhm": t[:, 3]}
+
+
+def _doubts(*exposures):
+    """Compare exposures of (mjd, sources) and return the flags of the candidate at (3, 5)."""
+    made = [_catalogue(sources, mjd=mjd, name=str(k)) for k, (mjd, sources) in enumerate(exposures)]
+    files = {meta["name"]: columns for meta, columns in made}
+    cands, _ = detect.field(
+        made[0][0], [m for m, _ in made[1:]], 150.0, 2.0, files.__getitem__, config.DEFAULTS["detect"]
+    )
+    ra, dec = catalog.unproject(3, 5, 150.0, 2.0)
+    here = [c for c in cands if abs(c["ra"] - ra) + abs(c["dec"] - dec) < 0.5 / 3600] or cands
+    assert len(here) == 1
+    return " | ".join(here[0]["flags"]), detect.score(here[0])
+
+
+T0, T1 = 61337.0, 61356.0
+
+
+def test_a_clean_transient_has_no_doubts():
+    star = [(3, 5, 22.0, 0.3)]
+    flags, _ = _doubts((T0, []), (T0 + 0.01, []), (T1, star), (T1 + 0.05, star))
+    assert flags == ""
+
+
+def test_a_piece_of_a_galaxy_is_doubted():
+    piece, galaxy = [(3, 5, 22.0, 0.8)], [(3.8, 5, 20.0, 0.9)]
+    flags, low = _doubts((T0, galaxy), (T0 + 0.01, galaxy), (T1, piece), (T1 + 0.05, piece))
+    assert "2.7x as wide as a star" in flags
+    assert "inside a neighbouring source in 2 of 2 exposures without it" in flags
+    star = [(3, 5, 22.0, 0.3)]
+    assert low < _doubts((T0, []), (T0 + 0.01, []), (T1, star), (T1 + 0.05, star))[1] - 1
+
+
+def test_inconsistent_magnitudes_minutes_apart_are_doubted():
+    """TH-0114 had 24.4 and 22.4 within four minutes."""
+    star, faint = [(3, 5, 22.0, 0.3)], [(3, 5, 22.6, 0.3)]
+    flags, _ = _doubts(
+        (T0, []),
+        (T0 + 0.01, []),
+        (T1, faint),
+        *[(T1 + d, star) for d in (0.003, 0.01, 0.02, 0.03, 0.04, 0.05)],
+    )
+    assert "inconsistent photometry: 0.6 mag between exposures" in flags
+
+
+def test_sources_at_the_detector_edge_are_doubted():
+    star = [(87, 5, 22.0, 0.3)]
+    flags, _ = _doubts((T0, []), (T0 + 0.01, []), (T1, star), (T1 + 0.05, star))
+    assert "3 arcsec from the edge of the detector" in flags
+
+
+def test_signs_of_a_divided_galaxy_count_once_and_not_against_the_images():
+    """AT 2026ajoc, a new point source in a galaxy, has all four signs. It must still get an image check."""
+    signs = [
+        "displaced match in some exposures: blend or motion possible",
+        "2.1x as wide as a star: part of a galaxy or an artefact",
+        "inside a neighbouring source in 3 of 3 exposures without it: the catalogue may have joined the two",
+        "inconsistent photometry: 2.1 mag between exposures 4 min apart",
+    ]
+    cand = dict(kind="appeared", lower_limit=True, delta_mag=4.3, sigma=33.0, host_arcsec=1.8, flags=signs)
+    clean = detect.score(cand | {"flags": []})
+    assert detect.score(cand | {"flags": signs[2:3]}) == clean  # as common among real changes
+    assert detect.score(cand | {"flags": signs[:1]}) == detect.score(cand) == pytest.approx(clean - 1.2)
+    assert detect.score(cand) >= config.DEFAULTS["alert"]["min_score"]
+    assert detect.score(cand | {"confirmed": True}) == pytest.approx(clean + 1)
+    other = "source more than 30x brighter 2 arcsec away: artefact or blending risk"
+    assert detect.score(cand | {"confirmed": True, "flags": [other]}) == pytest.approx(clean - 0.2)
+
+
+def test_the_order_follows_what_the_images_showed():
+    """A change between two measurements comes first, then what appeared, then what vanished."""
+    cand = dict(delta_mag=1.5, sigma=20.0, host_arcsec=None, flags=[])
+    faded, appeared, vanished = (
+        detect.score(cand | dict(kind=kind, lower_limit=limit))
+        for kind, limit in (("faded", False), ("appeared", True), ("vanished", True))
+    )
+    assert faded > appeared > vanished
+
+
+def test_compare_again_uses_the_catalogues_that_are_there(hunter, capsys):
+    store = Store(hunter.home)
+    for name, n in (("a", 100), ("small", 3)):
+        store.x("INSERT INTO cats(name,state,n,analysed) VALUES(?,'done',?,1)", name, n)
+    old, kept = (_candidate(store, k, "new", 5.0, {}) for k in (1, 2))
+    store.x("UPDATE cands SET updated=1 WHERE id=?", old)
+    assert hunter("compare-again") == 0
+    assert "compares 1 catalogues again" in capsys.readouterr().out
+    assert [r["name"] for r in store.q("SELECT name FROM cats WHERE analysed=0")] == ["a"]
+    store.set("compare_again", 2.0)
+    cycle._withdraw(store)
+    assert {r["id"]: r["status"] for r in store.q("SELECT * FROM cands")} == {old: "withdrawn", kept: "new"}
+    cycle._withdraw(store)  # and only once

@@ -306,7 +306,7 @@ def test_the_dates_that_are_compared():
 
 
 def test_flags_that_do_not_fit():
-    c = dict(delta_mag=1.0, sigma=10.0, kind="faded", host_arcsec=None, flags=[])
+    c = dict(delta_mag=1.0, sigma=10.0, kind="faded", lower_limit=False, host_arcsec=None, flags=[])
     ext, slow = (
         "measured as extended: galaxy nucleus or bad deblend possible",
         "short time span in the bright epoch: a slow Solar System object is possible",

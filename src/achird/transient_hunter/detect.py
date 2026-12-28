@@ -18,6 +18,16 @@ from .catalog import project, unproject
 MATCH, LOOSE = 0.15, 0.40  # arcsec
 # In Roman's catalogues, pieces of diffraction spikes are 1.4 to 2 arcsec wide and point sources 0.3 to 0.6
 WIDE = 1.2  # arcsec
+# Of the sources that "vanished" in the COSMOS field, 78% are wider than this many stars and 83% lie in a
+# neighbour in the exposures without them: the catalogue divides a galaxy into other pieces each time
+WIDER_THAN_STAR = 1.6
+INSIDE = 1.5  # times the FWHM of the neighbour
+AT_ONCE = 2 / 24  # days: a source does not change much between exposures this close
+EDGE_ARCSEC = 5.0
+# flags with one cause: the catalogue divided a galaxy in another way. That happens to many galaxies, but also
+# around a supernova in one, such as AT 2026ajoc, which has all of them. Only the images can tell.
+DIVIDED = ("displaced match", "inconsistent photometry", "as wide as a star")
+NO_COST = ("measured as extended", "inside a neighbouring")  # as common among real changes as among others
 
 
 def mag(flux):
@@ -36,6 +46,9 @@ class Cat:
         self.ext, self.bad = columns["ext"], columns["bad"]
         # catalogues that an older version read lack it
         self.fwhm = columns.get("fwhm", np.zeros(len(self.flux)))
+        # the width of a star in this catalogue; 0 when there are too few to tell
+        stars = (self.fwhm > 0) & ~self.ext & ~self.bad & (self.flux > 20 * self.err)
+        self.star = float(np.median(self.fwhm[stars])) if stars.sum() >= 10 else 0.0
         # depth: what a source needs to reach SNR 5 given the typical faint-source error
         faint = self.flux < np.median(self.flux)
         self.limit = 5 * float(np.median(self.err[faint])) if faint.any() else np.inf
@@ -48,7 +61,17 @@ class Cat:
 
     def inside(self, xy: np.ndarray, edge: float) -> np.ndarray:
         """Which positions lie in the footprint, at least ``edge`` arcsec from its border."""
-        return (xy @ self.hull[:, :2].T + self.hull[:, 2] < -edge).all(1)
+        return self.edge_distance(xy) > edge
+
+    def edge_distance(self, xy: np.ndarray) -> np.ndarray:
+        """Arcsec to the border of the footprint, negative outside it."""
+        return -(xy @ self.hull[:, :2].T + self.hull[:, 2]).max(1)
+
+    def inside_neighbour(self, position: np.ndarray) -> bool:
+        """Whether a source that this catalogue does list covers a position where it has nothing."""
+        near = self.tree.query_ball_point(position, WIDE * INSIDE)
+        distance = np.hypot(*(self.xy[near] - position).T)
+        return bool((distance < INSIDE * self.fwhm[near]).any())
 
 
 def calibrate(cat: Cat, anchor: Cat) -> bool:
@@ -164,7 +187,8 @@ def field(
                 lower_limit=change.lower_limit,
                 sigma=round(change.sigma, 1),
                 host_arcsec=host,
-                flags=cautions(i, m, ep, times, blend),
+                flags=cautions(i, m, ep, times, blend)
+                + catalogue_doubts(i, m, cats, position, epoch == change.brightest),
                 lc=light_curve(i, m, cats),
                 last_nondetection=last_nondetection(i, m, cats),
             )
@@ -324,6 +348,46 @@ def cautions(i: int, m: Measurements, ep: Epochs, times: np.ndarray, blend: floa
     return flags
 
 
+def catalogue_doubts(
+    i: int, m: Measurements, cats: list[Cat], position: np.ndarray, bright: np.ndarray
+) -> list[str]:
+    """Reasons to think that the catalogues changed and not the sky. ``bright`` marks the exposures of the
+    bright epoch.
+    """
+    flags = []
+    widths = [m.fwhm[i, q] / cats[q].star for q in np.flatnonzero(m.detected[i]) if cats[q].star]
+    if widths and np.median(widths) > WIDER_THAN_STAR:
+        flags.append(f"{np.median(widths):.1f}x as wide as a star: part of a galaxy or an artefact")
+    without = np.flatnonzero(m.covered[i] & ~m.detected[i] & ~m.bad[i])
+    joined = sum(cats[q].inside_neighbour(position) for q in without)
+    if joined > len(without) / 2:
+        flags.append(
+            f"inside a neighbouring source in {joined} of {len(without)} exposures without it: "
+            "the catalogue may have joined the two"
+        )
+    worst = _worst_pair(i, m, cats)
+    if worst:
+        flags.append("inconsistent photometry: {:.1f} mag between exposures {:.0f} min apart".format(*worst))
+    edges = [cats[q].edge_distance(position[None])[0] for q in np.flatnonzero(m.detected[i] & bright)]
+    if edges and np.median(edges) < EDGE_ARCSEC:
+        flags.append(f"{np.median(edges):.0f} arcsec from the edge of the detector")
+    return flags
+
+
+def _worst_pair(i: int, m: Measurements, cats: list[Cat]) -> tuple[float, float] | None:
+    """The largest significant difference (mag) between two exposures taken at once, and their minutes."""
+    worst = None
+    points = [q for q in np.flatnonzero(m.detected[i]) if m.flux[i, q] > 0]
+    for a, p in enumerate(points):
+        for q in points[a + 1 :]:
+            days = abs(cats[p].mjd - cats[q].mjd)
+            difference = abs(m.flux[i, p] - m.flux[i, q]) / np.hypot(m.err[i, p], m.err[i, q])
+            change = abs(float(mag(m.flux[i, p]) - mag(m.flux[i, q])))
+            if days < AT_ONCE and difference > 5 and change > 0.5 and (not worst or change > worst[0]):
+                worst = change, days * 1440
+    return worst
+
+
 def light_curve(i: int, m: Measurements, cats: list[Cat]) -> list[dict]:
     """The exposures that say something about source i, with a magnitude or with only a limit."""
     points = []
@@ -353,11 +417,19 @@ def last_nondetection(i: int, m: Measurements, cats: list[Cat]) -> dict | None:
 
 
 def score(cand: dict, n_filters: int = 1) -> float:
-    """Order of looking, not a probability. Two thirds of all sources in Roman's catalogues are called
-    extended, so that flag costs nothing.
+    """Order of looking, not a probability.
+
+    The weights follow from 57 candidates in the COSMOS field that were looked at in the images. A change
+    between two measurements was real in 3 of 4, a source that appeared in 5 of 18, and one that vanished in
+    2 of 35. Signs of a divided galaxy count once, and not at all when the images show the change.
     """
     s = 1 + min(cand["delta_mag"], 3) + min(np.log10(max(cand["sigma"], 1)), 2)
     s += 1 if cand["host_arcsec"] is not None and cand["host_arcsec"] < 4 else 0
     s += 1.5 * (n_filters - 1)
-    doubts = sum(not flag.startswith("measured as extended") for flag in cand["flags"])
-    return round(float(s - 1.2 * doubts), 2)
+    confirmed = bool(cand.get("confirmed"))
+    s += 1 if confirmed or not cand["lower_limit"] else 0
+    s -= 0.5 if cand["kind"] == "vanished" and not confirmed else 0
+    costs = [f for f in cand["flags"] if not any(sign in f for sign in NO_COST)]
+    divided = [f for f in costs if any(sign in f for sign in DIVIDED)]
+    s -= 1.2 * (len(costs) - len(divided) + bool(divided and not confirmed))
+    return round(float(s), 2)

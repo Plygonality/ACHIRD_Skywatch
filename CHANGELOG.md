@@ -27,7 +27,17 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   same two settings, and `ACHIRD_QUERY_TIMEOUT` and `ACHIRD_QUERY_RETRIES` set them
   everywhere.
 
+- `achird hunter compare-again` compares the catalogues that are already there with the
+  rules of this version, without downloading them again.
+- The dashboard of Achird Transient Hunter shows known objects apart from candidates
+  to review, and counts per service how many candidates had a match, no match, no
+  check or a failed one.
+
 ### Changed
+- Achird Transient Hunter looks at the most promising candidates first. The order
+  follows from 57 candidates in the COSMOS field whose images were checked. New
+  cautions name sources wider than a star, inside a neighbour, near the edge of a
+  detector, or with magnitudes that differ within minutes.
 - Every query to VizieR, SIMBAD, MAST and the TAP archives has a time limit and is
   tried again a few times. When VizieR or SIMBAD does not answer, the mirror at the
   Center for Astrophysics is asked. A service that is down is not asked again in the
@@ -47,6 +57,9 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   the image were tested. A source that was already there is no recovery any more.
 
 ### Fixed
+- With `programs = []`, Achird Transient Hunter missed whole programmes, because MAST
+  cuts every answer off at 5,000 rows. It now goes on where the answer ended.
+- `achird candidates list --status` with an unknown status says which ones exist.
 - Rest wavelengths follow the medium of the spectrum: vacuum for JWST, and for ESO what
   the file says. Before, all were taken as air, which shifts lines by about 80 km/s in
   vacuum. The values for Brγ, Mg II 2798 and [O II] 3727 were partly vacuum values.

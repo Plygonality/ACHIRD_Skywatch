@@ -51,7 +51,7 @@ notebooks = ["nbformat>=5.9", "nbclient>=0.10", "ipykernel>=6"]
 casa = ["casatools>=6.6; sys_platform != 'win32'", "casatasks>=6.6; sys_platform != 'win32'"]  # tclean fallback; check CASA's supported Python versions
 mpi = ["mpi4py>=3.1"]
 all = ["achird-radio[ms,cubes,finding,stats,workflows,notebooks]"]
-dev = ["pytest>=8", "pytest-cov>=5", "pytest-xdist>=3.5", "ruff>=0.6"]
+dev = ["pytest>=8", "pytest-cov>=5", "pytest-xdist>=3.5", "ruff==0.17.8"]
 
 [project.scripts]
 achird-radio = "achird_radio.cli:main"

@@ -14,6 +14,11 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   `EXTENDED_REGION`. Extended regions, such as the rest of a spiral arm, are not
   ranked and come after the sources in the candidate list.
 
+- `achird cutout` saves a part of a FITS image that still opens with the same
+  adapter. It and the maps of a cube get a record with the checksum of the file they
+  are made from. What is made from a verified download counts as an observation, with
+  a note that it is derived; `achird verify` says `VERIFIED_DERIVED`.
+- `achird verify` accepts folders and checks everything in them that was downloaded.
 - `crossmatch` has `--timeout` and `--retries`, and says how many checks could not
   be finished. `[network]` in the `config.toml` of Achird Transient Hunter has the
   same two settings, and `ACHIRD_QUERY_TIMEOUT` and `ACHIRD_QUERY_RETRIES` set them
@@ -39,6 +44,14 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   the image were tested. A source that was already there is no recovery any more.
 
 ### Fixed
+- `compare --mode epochs` no longer reports changes that come from the edge of the
+  footprint or from the calibration. Sources near unusable pixels of either epoch are
+  `EDGE_AFFECTED`, and the significance has a systematic error, estimated from the
+  scatter of the stable sources. Nothing is left out of the table: `reason`,
+  `photometric_class`, `delta_err_stat`, `delta_err_sys` and `delta_sigma_stat` show
+  what the fluxes alone would say.
+- Public TESS files can be downloaded: MAST redirects to a storage bucket of the
+  STScI at Amazon that was not on the list of allowed hosts.
 - A candidate cannot become `UNCATALOGUED_CANDIDATE` while a catalogue was not
   asked. Before, only a failed query prevented that.
 - One TNS object without a valid position no longer stops the update of the local

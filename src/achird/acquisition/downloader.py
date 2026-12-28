@@ -34,7 +34,7 @@ from typing import Any
 from urllib.parse import urljoin, urlparse
 
 from achird.core.errors import ArchiveError, IntegrityError
-from achird.core.provenance import SIDECAR_SUFFIX, sidecar_path, utc_now
+from achird.core.provenance import OLD_SIDECAR_SUFFIX, SIDECAR_SUFFIX, sidecar_path, utc_now
 from achird.version import __version__
 
 logger = logging.getLogger(__name__)
@@ -44,6 +44,9 @@ ARCHIVE_HOSTS = frozenset(
         "mast.stsci.edu",
         "archive.stsci.edu",
         "stpubdata-jwst.stsci.edu",
+        # the public bucket of the STScI, to which MAST redirects (not all of Amazon S3)
+        "stpubdata.s3.us-east-1.amazonaws.com",
+        "stpubdata.s3.amazonaws.com",
         "archive.eso.org",
         "dataportal.eso.org",
         "almascience.org",
@@ -109,6 +112,7 @@ class DownloadRecord:
     checksum_verified: bool = False
     access_rights: str | None = None
     query: dict | None = None
+    served_by: str | None = None  # the host after redirects
 
 
 def check_url(url: str, allow_host: set[str] | None = None) -> str:
@@ -212,7 +216,7 @@ def download(
         return _earlier_download(final)
     part = final.with_name(final.name + ".part")
     token = bearer_token or (os.environ.get(TOKEN_ENV[host]) if host in TOKEN_ENV else None)
-    resumed = _fetch_with_retries(
+    resumed, served_by = _fetch_with_retries(
         session or _session(), url, part, token, allow_host, resume=resume, timeout=timeout, retries=retries
     )
     sha, size = _hash(part)
@@ -239,6 +243,7 @@ def download(
         checksum_verified=bool(expected_checksum),
         access_rights=access_rights,
         query=query,
+        served_by=served_by,
     )
     data = asdict(rec)
     final.with_name(final.name + SIDECAR_SUFFIX).write_text(json.dumps(data, indent=2))
@@ -266,8 +271,8 @@ def _earlier_download(final: Path) -> DownloadRecord:
 
 def _fetch_with_retries(
     session, url: str, part: Path, token: str | None, allow_host, *, resume: bool, timeout, retries: int
-) -> bool:
-    """Download into ``part``. Returns whether any attempt continued a partial file."""
+) -> tuple[bool, str]:
+    """Download into ``part``. Returns whether any attempt continued a partial file, and the host."""
     resumed = False
     attempt = 0
     while True:
@@ -277,17 +282,17 @@ def _fetch_with_retries(
         if start:
             headers["Range"] = f"bytes={start}-"
         try:
-            resp = _get(session, url, headers, allow_host, timeout)
+            resp, served_by = _get(session, url, headers, allow_host, timeout)
             _check_status(resp.status_code, url)
             if resp.status_code == 416:  # range not satisfiable: .part already complete
-                return resumed
+                return resumed, served_by
             mode = "ab" if (start and resp.status_code == 206) else "wb"
             resumed = resumed or mode == "ab"
             with open(part, mode) as fh:
                 for chunk in resp.iter_content(chunk_size=1 << 20):
                     if chunk:
                         fh.write(chunk)
-            return resumed
+            return resumed, served_by
         except ArchiveError:
             raise
         except Exception as exc:  # noqa: BLE001 - network errors are retried with back-off
@@ -299,17 +304,18 @@ def _fetch_with_retries(
 
 
 def _get(session, url: str, headers: dict[str, str], allow_host, timeout):
-    """GET that follows redirects to allowed hosts only."""
-    host = check_url(url, allow_host)
+    """GET that follows redirects to allowed hosts only. Returns the answer and the host that gave it."""
+    host = served_by = check_url(url, allow_host)
     resp = session.get(url, headers=headers, stream=True, timeout=timeout, allow_redirects=False)
     hops = 0
     while getattr(resp, "status_code", 200) in (301, 302, 303, 307, 308) and hops < 5:
         loc = urljoin(url, resp.headers.get("Location", ""))
-        if check_url(loc, allow_host) != host:
+        served_by = check_url(loc, allow_host)
+        if served_by != host:
             headers.pop("Authorization", None)  # never forward a token to another host
         resp = session.get(loc, headers=headers, stream=True, timeout=timeout, allow_redirects=False)
         hops += 1
-    return resp
+    return resp, served_by
 
 
 def _check_status(code: int, url: str) -> None:
@@ -374,6 +380,8 @@ def verify_download(path: str | Path) -> dict[str, Any]:
     """Re-check a downloaded file against its acquisition sidecar."""
     path = Path(path)
     side = sidecar_path(path)
+    if not path.is_file():
+        return {"file": str(path), "status": "FILE_MISSING"}
     if not side.exists():
         return {"file": str(path), "status": "NO_ACQUISITION_RECORD"}
     rec = json.loads(side.read_text())
@@ -381,9 +389,39 @@ def verify_download(path: str | Path) -> dict[str, Any]:
     ok = sha == rec.get("sha256") and size == rec.get("nbytes")
     return {
         "file": str(path),
-        "status": "VERIFIED" if ok else "MODIFIED_SINCE_DOWNLOAD",
+        "status": _status(rec) if ok else "MODIFIED_SINCE_DOWNLOAD",
         "archive": rec.get("archive"),
         "archive_id": rec.get("archive_id"),
         "sha256": sha,
         "recorded_sha256": rec.get("sha256"),
+        **(
+            {"operation": rec["operation"], "derived_from": rec["derived_from"]}
+            if "derived_from" in rec
+            else {}
+        ),
     }
+
+
+def _status(record: dict) -> str:
+    """The status of a file that has not changed since its record was written."""
+    parents = record.get("derived_from")
+    if parents is None:
+        return "VERIFIED"
+    return "VERIFIED_DERIVED" if all(p.get("verified") for p in parents) else "DERIVED_FROM_UNVERIFIED"
+
+
+def verify_directory(folder: str | Path) -> list[dict[str, Any]]:
+    """Re-check every file in a folder, and the folders in it, that has an acquisition record.
+
+    A record whose file is gone counts as ``FILE_MISSING``. Files without a record are left out.
+    """
+    folder = Path(folder)
+    files = {
+        side.with_name(side.name.removesuffix(suffix))
+        for suffix in (SIDECAR_SUFFIX, OLD_SIDECAR_SUFFIX)
+        for side in folder.rglob("*" + suffix)
+    }
+    return [
+        verify_download(f) if f.is_file() else {"file": str(f), "status": "FILE_MISSING"}
+        for f in sorted(files)
+    ]

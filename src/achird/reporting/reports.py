@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from achird.acquisition.derived import record_derived
 from achird.core.jsonutil import json_safe
 from achird.core.provenance import write_json
 from achird.reporting import figures
@@ -216,6 +217,9 @@ def write_cube_report(mom: dict, out: Path) -> dict[str, Path]:
         if wcs is not None:
             hdr.update(wcs.to_header())
         fits.PrimaryHDU(np.asarray(mom[k], np.float32), hdr).writeto(paths[k], overwrite=True)
+        source = (mom["cube"].get("provenance") or {}).get("path")
+        if source and Path(source).is_file():
+            record_derived(paths[k], [source], f"{k} of the cube; mask: {mom['mask_rule']}")
     write_json(out / "moments.json", _strip(mom))
     paths["plot"] = figures.moments_plot(mom, out / "moments.png")
     d = Document(f"ACHIRD cube moments: {mom['cube'].get('file') or ''}")

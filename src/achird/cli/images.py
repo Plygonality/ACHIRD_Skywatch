@@ -161,6 +161,7 @@ def cmd_compare(args):
         print_json(
             {
                 "counts": df["change_class"].value_counts().to_dict(),
+                "systematics": df.attrs.get("systematics"),
                 "note": df.attrs.get("note"),
                 "table": str(out / "epoch_comparison.csv"),
             }

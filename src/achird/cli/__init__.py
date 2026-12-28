@@ -15,7 +15,7 @@ from achird.version import __version__
 
 # What `achird --help` shows, by purpose. Every command has to be in here once.
 GROUPS = (
-    ("Find and download data", ("search", "products", "download", "verify")),
+    ("Find and download data", ("search", "products", "download", "verify", "cutout")),
     ("Look at a file", ("inspect", "metadata", "validate", "observatories")),
     ("Images", ("analyze", "discover", "inject", "inspect-candidate", "crossmatch", "compare")),
     ("Light curves and spectra", ("timeseries", "spectrum")),

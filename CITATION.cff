@@ -10,8 +10,8 @@ authors:
   - family-names: van Dam
     given-names: Emil
     alias: Plygonality
-version: 0.1.2
-date-released: 2026-12-26
+version: 0.1.3
+date-released: 2026-12-28
 license: MIT
 repository-code: "https://github.com/Plygonality/ACHIRD_Skywatch"
 keywords:

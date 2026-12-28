@@ -46,20 +46,20 @@ WSClean and AOFlagger are not Python packages. The workflow `lofar_lta_continuum
 Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) or Docker, start it, and build the container once, from the main folder of the repository:
 
 ```powershell
-docker build -f toolbox/containers/Dockerfile -t achird-radio:0.1.2 .
-$env:ACHIRD_RADIO_CONTAINER = "docker:achird-radio:0.1.2"
+docker build -f toolbox/containers/Dockerfile -t achird-radio:0.1.3 .
+$env:ACHIRD_RADIO_CONTAINER = "docker:achird-radio:0.1.3"
 .venv\Scripts\achird.exe radio container workflow run lofar_lta_continuum -w runs\lofar
 ```
 
 ```bash
-docker build -f toolbox/containers/Dockerfile -t achird-radio:0.1.2 .
-export ACHIRD_RADIO_CONTAINER=docker:achird-radio:0.1.2        # achird radio then runs WSClean in the container
+docker build -f toolbox/containers/Dockerfile -t achird-radio:0.1.3 .
+export ACHIRD_RADIO_CONTAINER=docker:achird-radio:0.1.3        # achird radio then runs WSClean in the container
 achird radio container workflow run lofar_lta_continuum
 ```
 
 `achird radio container` takes any `achird radio` command, without `achird radio` in front. The container sees the current folder, the folder of the candidate database, and files given with their full path.
 
-On a cluster, build `toolbox/containers/achird-radio.def` with Apptainer and set `ACHIRD_RADIO_CONTAINER=apptainer:/path/achird-radio_0.1.2.sif`.
+On a cluster, build `toolbox/containers/achird-radio.def` with Apptainer and set `ACHIRD_RADIO_CONTAINER=apptainer:/path/achird-radio_0.1.3.sif`.
 
 ## First steps
 

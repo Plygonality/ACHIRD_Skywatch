@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "achird"
-version = "0.1.2"  # of ACHIRD and all its sub tools: toolbox/pyproject.toml has the same number
+version = "0.1.3"  # of ACHIRD and all its sub tools: toolbox/pyproject.toml has the same number
 description = "ACHIRD — Archive Candidate Hunting, Inspection, Ranking and Detection: an extensible, multi-observatory astronomical discovery and research framework for analysing, validating and investigating astronomical observations."
 readme = "README.md"
 requires-python = ">=3.11"

@@ -144,7 +144,7 @@ Add `,roman` (`".[archives,roman]"`) if you will read Roman ASDF files, or use
 `".[all]"` for everything, including `achird hunter`. For radio data
 (`achird radio`), run `powershell -ExecutionPolicy Bypass -File install_windows.ps1`
 instead; [Installation](installation.md#windows) explains what that needs and lists all the optional parts.
-*You should see:* a long list ending in `Successfully installed ... achird-0.1.2 ...`.
+*You should see:* a long list ending in `Successfully installed ... achird-0.1.3 ...`.
 *Errors:*
 * `ERROR: Package 'achird' requires a different Python` → Python older than 3.11 inside the venv: delete `.venv`, recreate it with `py -3.12 -m venv .venv`.
 * `Microsoft Visual C++ 14.0 is required` → a package has no prebuilt wheel for your Python; use Python 3.12 (wheels exist for all dependencies).

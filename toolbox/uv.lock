@@ -25,7 +25,7 @@ supported-markers = [
 
 [[package]]
 name = "achird"
-version = "0.1.2"
+version = "0.1.3"
 source = { editable = "../" }
 dependencies = [
     { name = "astropy" },
@@ -65,7 +65,7 @@ requires-dist = [
     { name = "requests", marker = "extra == 'archives'", specifier = ">=2.31" },
     { name = "requests", marker = "extra == 'transient-hunter'", specifier = ">=2.31" },
     { name = "roman-datamodels", marker = "extra == 'roman'", specifier = ">=1.2,<1.3" },
-    { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.6" },
+    { name = "ruff", marker = "extra == 'dev'", specifier = "==0.17.8" },
     { name = "s3fs", marker = "extra == 'transient-hunter-images'" },
     { name = "scikit-image", specifier = ">=0.21" },
     { name = "scikit-learn", specifier = ">=1.4" },
@@ -76,7 +76,7 @@ provides-extras = ["archives", "roman", "jwst", "align", "transient-hunter", "tr
 
 [[package]]
 name = "achird-radio"
-version = "0.1.2"
+version = "0.1.3"
 source = { editable = "." }
 dependencies = [
     { name = "achird" },
@@ -187,7 +187,7 @@ requires-dist = [
     { name = "radio-beam", specifier = ">=0.3.7" },
     { name = "reproject", marker = "extra == 'cubes'", specifier = ">=0.13" },
     { name = "requests", specifier = ">=2.31" },
-    { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.6" },
+    { name = "ruff", marker = "extra == 'dev'", specifier = "==0.17.8" },
     { name = "scikit-learn", marker = "extra == 'stats'", specifier = ">=1.4" },
     { name = "scipy", specifier = ">=1.11" },
     { name = "snakemake", marker = "extra == 'workflows'", specifier = ">=8.20" },

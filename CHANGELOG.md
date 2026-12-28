@@ -2,7 +2,7 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.1.3] — 2026-12-28
 
 ### Added
 - `--tile-size` (and `tile_size` in the settings) computes the smoothed image and

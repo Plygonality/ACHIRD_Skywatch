@@ -100,6 +100,7 @@ def cmd_inspect_candidate(args):
 def cmd_crossmatch(args):
     import pandas as pd
 
+    from achird.core.services import Services
     from achird.crossmatch import MatchSettings, crossmatch, local_catalog
     from achird.reporting.reports import write_crossmatch_report
 
@@ -121,13 +122,21 @@ def cmd_crossmatch(args):
         settings=MatchSettings(n_sigma=args.n_sigma, max_radius_arcsec=args.max_radius),
         field_radius_arcsec=args.field_radius,
         refresh=args.refresh,
+        services=Services(args.timeout, args.retries),
     )
+    unfinished = int(xm["summary"]["status"].isin(["QUERY_FAILED", "NOT_QUERIED"]).sum())
+    if unfinished:
+        print(
+            f"{unfinished} checks could not be finished. Run the same command again to repeat only those.",
+            file=sys.stderr,
+        )
     paths = write_crossmatch_report(xm, args.out)
     print_json(
         {
             "status_counts": xm["summary"].groupby(["catalog", "status"]).size().to_dict()
             if len(xm["summary"])
             else {},
+            "unfinished_checks": unfinished,
             "report": str(paths["report_html"]),
             "interpretation": xm["interpretation"],
         }
@@ -213,6 +222,8 @@ def register(add) -> None:
     s.add_argument("candidates")
     s.add_argument("--out", required=True)
     s.add_argument("--catalogs", default="gaia_dr3,simbad,ps1,2mass,allwise")
+    s.add_argument("--timeout", type=float, help="seconds to wait for one query (default 45)")
+    s.add_argument("--retries", type=int, help="how often to try again when a service fails (default 2)")
     s.add_argument(
         "--local", action="append", metavar="KEY=PATH", help="offline catalogue table (csv/ecsv/fits)"
     )

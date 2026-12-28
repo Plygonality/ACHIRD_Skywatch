@@ -14,7 +14,20 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   `EXTENDED_REGION`. Extended regions, such as the rest of a spiral arm, are not
   ranked and come after the sources in the candidate list.
 
+- `crossmatch` has `--timeout` and `--retries`, and says how many checks could not
+  be finished. `[network]` in the `config.toml` of Achird Transient Hunter has the
+  same two settings, and `ACHIRD_QUERY_TIMEOUT` and `ACHIRD_QUERY_RETRIES` set them
+  everywhere.
+
 ### Changed
+- Every query to VizieR, SIMBAD, MAST and the TAP archives has a time limit and is
+  tried again a few times. When VizieR or SIMBAD does not answer, the mirror at the
+  Center for Astrophysics is asked. A service that is down is not asked again in the
+  same run; the checks that it leaves open are `NOT_QUERIED`, those that went wrong
+  `QUERY_FAILED`. The same command again repeats only these.
+- Achird Transient Hunter tells "no match", "not checked" and "query failed" apart,
+  and repeats the last two in the next cycle, also for candidates that already had
+  an alert. It names a TNS object that lies just outside the search radius.
 - The width of the PSF comes from fits to bright, isolated, round, unsaturated
   stars, and not from detection segments. It has to agree with the value of the
   instrument; if not, or without enough stars, that value or the fallback kernel is
@@ -26,6 +39,10 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   the image were tested. A source that was already there is no recovery any more.
 
 ### Fixed
+- A candidate cannot become `UNCATALOGUED_CANDIDATE` while a catalogue was not
+  asked. Before, only a failed query prevented that.
+- One TNS object without a valid position no longer stops the update of the local
+  TNS catalogue.
 - `SHARPER_THAN_PSF` is no longer set for a source that is wider than the PSF.
 - Achird Transient Hunter also sends the alert "Transient Hunter is down" when
   three cycles in a row fail because the dashboard cannot be written. Before,

@@ -118,7 +118,7 @@ class FakeMast:
 def env(tmp_path, monkeypatch):
     sent = []
     monkeypatch.setattr(cycle, "push", lambda c, t, b: sent.append((t, b)) or True)
-    monkeypatch.setattr(known, "stars", lambda ra, dec: ({"SIMBAD": "none", "Gaia DR3": "none"}, False))
+    monkeypatch.setattr(known, "stars", lambda *a: ({"SIMBAD": "none", "Gaia DR3": "none"}, False))
     monkeypatch.setattr(known, "tns_refresh", lambda *a: None)
     config.init(tmp_path)
     return Store(tmp_path), config.load(tmp_path), sent
@@ -285,7 +285,7 @@ def test_images_that_cannot_be_read_are_tried_again(env):
 
 def test_a_known_star_stays_known(env, monkeypatch):
     store, cfg, sent = env
-    monkeypatch.setattr(known, "stars", lambda ra, dec: ({"SIMBAD": "a star", "Gaia DR3": "1, G=20"}, True))
+    monkeypatch.setattr(known, "stars", lambda *a: ({"SIMBAD": "a star", "Gaia DR3": "1, G=20"}, True))
     cycle.run(store, cfg, FakeMast())
     store.x("UPDATE cats SET analysed=0")
     cycle.run(store, cfg, FakeMast())

@@ -9,6 +9,7 @@ import logging
 import os
 import re
 import sys
+import threading
 import types
 import webbrowser
 import zipfile
@@ -16,6 +17,8 @@ import zipfile
 import numpy as np
 import pytest
 from astropy.table import Table
+
+from achird.core.services import Services
 
 pytest.importorskip("pyarrow", reason="needs the transient-hunter extra")
 requests = pytest.importorskip("requests", reason="needs the transient-hunter extra")
@@ -246,7 +249,7 @@ def test_tns_match(tmp_path):
     note, name = known.tns_match(tmp_path, 0.0004, 60.0)  # 0.74 arcsec, across the zero of RA
     assert name == "AT 2026a" and note == "AT 2026a at 0.74 arcsec"
     assert known.tns_match(tmp_path, 0.004, 60.0) == (
-        "no match within 3 arcsec (daily copy, 1 h old)",
+        "no match within 3 arcsec (nearest: AT 2026a at 7.2 arcsec, daily copy, 1 h old)",
         None,
     )
     assert known.tns_match(tmp_path, 0.004, 60.0, radius=10)[1] == "AT 2026a"
@@ -303,8 +306,9 @@ def test_stars_move_or_have_a_parallax(star_catalogues, table, star):
 
 def test_stars_a_check_that_failed_is_not_clean(star_catalogues):
     star_catalogues(OSError(), ValueError())
-    unchecked = {"SIMBAD": "not checked (OSError)", "Gaia DR3": "not checked (ValueError)"}
-    assert known.stars(*T1_02) == (unchecked, False)
+    failed = {"SIMBAD": "query failed (OSError)", "Gaia DR3": "query failed (ValueError)"}
+    assert known.stars(*T1_02) == (failed, False)
+    assert all(known.unfinished(note) and known.state(note) == "query failed" for note in failed.values())
 
 
 # ---------------------------------------------------------------- command line
@@ -409,7 +413,7 @@ class DoctorMast:
 
 def test_doctor_reports_every_service(hunter, monkeypatch, capsys):
     monkeypatch.setattr(archive, "Mast", DoctorMast)
-    monkeypatch.setattr(known, "stars", lambda ra, dec: ({"SIMBAD": "not checked (OSError)"}, False))
+    monkeypatch.setattr(known, "stars", lambda *a: ({"SIMBAD": "not checked (OSError)"}, False))
     assert hunter("doctor") == 1
     lines = capsys.readouterr().out.splitlines()
     assert lines[0] == "OK    MAST search: 9 detector exposures"
@@ -428,7 +432,7 @@ def test_doctor_checks_a_known_transient(hunter, tns, monkeypatch, capsys, name,
     monkeypatch.setattr(
         importlib.import_module("achird.transient_hunter.catalog"), "slim", lambda a, b: (42,)
     )
-    monkeypatch.setattr(known, "stars", lambda ra, dec: ({"SIMBAD": "none"}, False))
+    monkeypatch.setattr(known, "stars", lambda *a: ({"SIMBAD": "none"}, False))
     tns.content = tns_file((name, *T1_02))
     hunter("init")
     f = hunter.home / "config.toml"
@@ -552,3 +556,47 @@ def test_the_closest_exposures_are_used_anywhere_on_the_sky(ra, dec):
     assert cycle._overlapping([*rows, anchor], anchor) == rows
     kept = cycle._closest_per_epoch(rows, anchor, 0.5)
     assert [r["name"] for r in kept] == [f"{epoch}-{i:02d}" for epoch in (0, 10) for i in range(8)]
+
+
+# ---------------------------------------------------------------- catalogue services that are down
+
+
+def test_a_service_that_hangs_is_asked_once_per_cycle(star_catalogues, monkeypatch):
+    calls = []
+
+    def hang(*a, **k):
+        calls.append(1)
+        threading.Event().wait(5)
+
+    star_catalogues(None, [])
+    module(monkeypatch, "astroquery.simbad", Simbad=types.SimpleNamespace(query_region=hang))
+    services = Services(timeout_s=0.05, retries=1, backoff_s=0)
+    first, _ = known.stars(*T1_02, services)
+    second, _ = known.stars(*T1_02, services)
+    assert first["SIMBAD"] == "query failed (TimeoutError)" and len(calls) == 4  # one retry, and the mirror
+    assert second["SIMBAD"] == "not checked (SIMBAD is down)"
+    assert first["Gaia DR3"] == second["Gaia DR3"] == "no match within 1 arcsec"  # the rest goes on
+
+
+@pytest.mark.parametrize(
+    "note, state, unfinished",
+    [
+        ("no match within 2 arcsec", "no match", False),
+        ("NGC 1", "match", False),
+        ("not checked (SIMBAD is down)", "not checked", True),
+        ("query failed (TimeoutError)", "query failed", True),
+        (None, "not checked", True),
+    ],
+)
+def test_the_state_of_a_check(note, state, unfinished):
+    assert known.state(note) == state and known.unfinished(note) is unfinished
+
+
+def test_tns_object_just_outside_the_radius_is_named(tmp_path):
+    known.save_tns(
+        tns_file(("2026a", 150.0, 2.0), ("no position", 151.0, ""), ("bad", "x", "y")), tmp_path / "tns.npz"
+    )
+    set_age(tmp_path / "tns.npz", 1)
+    note, name = known.tns_match(tmp_path, 150.0, 2.0 + 12 / 3600)
+    assert name is None and note.startswith("no match") and "nearest: AT 2026a at 12.0 arcsec" in note
+    assert "nearest" not in known.tns_match(tmp_path, 150.0, 2.1)[0]

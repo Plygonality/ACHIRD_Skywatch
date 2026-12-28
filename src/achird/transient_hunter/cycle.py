@@ -10,11 +10,15 @@ from pathlib import Path
 import numpy as np
 import requests
 
+from achird.core.services import Services
+
 from . import catalog, detect, images, known, report
 from .store import Store
 
 log = logging.getLogger("hunter")
 WAITING = "waiting for a later cycle"
+STAR_CATALOGUES = ("SIMBAD", "Gaia DR3")
+BELOW_SCORE = "not checked (score below alert.min_score)"
 TOO_MANY = 200
 
 
@@ -206,7 +210,9 @@ def vet(store: Store, cfg: dict, mast, touched: set[int]) -> list[tuple]:
     ones. Returns those as (id, score, TNS note).
     """
     alert = cfg["alert"]
-    pending = {r["id"] for r in store.q("SELECT id FROM cands WHERE status='new' AND pushed=0")}
+    services = Services(cfg["network"]["timeout"], cfg["network"]["retries"])
+    # also those with an alert: a catalogue that was down has to be asked, and the TNS learns new objects
+    pending = {r["id"] for r in store.q("SELECT id FROM cands WHERE status='new'")}
     rows = [store.q("SELECT * FROM cands WHERE id=?", i)[0] for i in touched | pending]
     looked_at = 0
     fresh = []
@@ -215,7 +221,7 @@ def vet(store: Store, cfg: dict, mast, touched: set[int]) -> list[tuple]:
         bands = data["bands"]
         checks = data["checks"] = dict(data.get("checks", {}))
         score = _score(bands)
-        status = _check_known(store.home, row, checks, with_stars=score >= alert["min_score"])
+        status = _check_known(store.home, row, checks, services if score >= alert["min_score"] else None)
         if status == "new" and score >= alert["min_score"]:
             best = max(bands.values(), key=lambda b: b["score"])
             pair = [p["name"] for p in images.pick(best, cfg["detect"]["epoch_gap_days"])]
@@ -245,14 +251,20 @@ def _score(bands: dict[str, dict]) -> float:
     return max(detect.score(band, len(bands)) for band in bands.values())
 
 
-def _check_known(home: Path, row, checks: dict, with_stars: bool) -> str:
-    """Look the position up, write the answers into ``checks``, and return the status that follows."""
+def _check_known(home: Path, row, checks: dict, services: Services | None) -> str:
+    """Look the position up, write the answers into ``checks``, and return the status that follows. Without
+    ``services`` SIMBAD and Gaia are not asked.
+    """
     checks["TNS"], name = known.tns_match(home, row["ra"], row["dec"])
     star = checks.get("_star", False)
-    unchecked = any("not checked" in str(v) for k, v in checks.items() if k != "TNS")
-    if with_stars and (not checks.get("Gaia DR3") or unchecked):
-        notes, star = known.stars(row["ra"], row["dec"])
+    if services and any(known.unfinished(checks.get(c)) for c in STAR_CATALOGUES):
+        notes, found = known.stars(row["ra"], row["dec"], services)
+        # an answer from an earlier cycle is not replaced by a failure
+        notes = {k: v for k, v in notes.items() if known.unfinished(checks.get(k)) or not known.unfinished(v)}
+        star = star or found
         checks.update(notes, _star=star)
+    for catalogue in STAR_CATALOGUES:
+        checks.setdefault(catalogue, BELOW_SCORE)
     return "known" if name else "star" if star else "new"
 
 
@@ -300,7 +312,7 @@ def _announce(cfg: dict, fresh: list[tuple]) -> bool:
     cand_id, score, tns = fresh[0]
     body = (
         f"Best: TH-{cand_id:04d}, score {score:.1f}. "
-        + ("TNS was NOT checked. " if "not checked" in tns else "")
+        + ("TNS was NOT checked. " if known.unfinished(tns) else "")
         + "Open the dashboard."
     )
     return push(cfg, f"{len(fresh)} new transient candidate(s)", body)
@@ -345,7 +357,7 @@ def _as_find(row):
     names = ("TNS", "SIMBAD", "Gaia DR3", "Images")
     checks = {k: v for k, v in data.get("checks", {}).items() if k in names}
     catalogues = [v for k, v in checks.items() if k != "Images"]
-    complete = len(catalogues) == 3 and not any("not checked" in str(v) for v in catalogues)
+    complete = len(catalogues) == 3 and not any(known.unfinished(v) for v in catalogues)
     summary = "; ".join(f"{k}: {v}" for k, v in checks.items())
     return Find(
         key=f"hunter:{row['ra']:.5f}:{row['dec']:.5f}",

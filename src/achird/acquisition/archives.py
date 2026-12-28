@@ -30,8 +30,10 @@ from typing import Any
 import pandas as pd
 
 from achird.core.errors import ArchiveError, OptionalDependencyError
+from achird.core.services import Services
 
 logger = logging.getLogger(__name__)
+ARCHIVE_TIMEOUT_S = 180.0  # a search of a whole archive takes longer than a small cone
 MAST_DOWNLOAD = "https://mast.stsci.edu/api/v0.1/Download/file?uri="
 
 
@@ -164,7 +166,7 @@ def mast_search(
         crit["calib_level"] = list(calib_level)
     if science_only:
         crit["intentType"] = "science"
-    table = obs_api.query_criteria(**crit)
+    table = Services(ARCHIVE_TIMEOUT_S).call("MAST", lambda: obs_api.query_criteria(**crit))
     df = table.to_pandas() if hasattr(table, "to_pandas") else pd.DataFrame(table)
     if len(df) > max_results:
         logger.warning("%d observations found; keeping the first %d.", len(df), max_results)
@@ -280,7 +282,7 @@ def obscore_search(
             raise OptionalDependencyError("pyvo", "archives", "TAP archive searches") from exc
         tap_service = pyvo.dal.TAPService(info.url)
     logger.info("TAP %s: %s", info.url, query)
-    result = tap_service.search(query, maxrec=maxrec)
+    result = Services(ARCHIVE_TIMEOUT_S).call(info.key, lambda: tap_service.search(query, maxrec=maxrec))
     table = result.to_table() if hasattr(result, "to_table") else result
     df = table.to_pandas() if hasattr(table, "to_pandas") else pd.DataFrame(table)
     keep = [

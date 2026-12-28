@@ -17,6 +17,7 @@ from achird.core.vocabulary import DataKind
 from achird.version import __version__
 
 logger = logging.getLogger(__name__)
+MAX_CROSSMATCH = 200  # candidates per run, the best ones first: the services have rate limits
 
 CORE = ["numpy", "scipy", "astropy", "photutils", "pandas", "sklearn", "matplotlib"]
 OPTIONAL = {
@@ -118,11 +119,18 @@ def discover(
 
         epoch = _decimal_year(result.observation.observation_date)
         cands = result.candidates.reset_index(drop=True)
+        if len(cands) > MAX_CROSSMATCH:
+            logger.warning(
+                "Only the first %d of %d candidates are cross-matched. The others were not checked.",
+                MAX_CROSSMATCH,
+                len(cands),
+            )
+            cands = cands.iloc[:MAX_CROSSMATCH]
         xm = crossmatch(cands, crossmatch_catalogs, obs_epoch=epoch, fetcher=fetcher)
         write_crossmatch_report(xm, out / "crossmatch")
         summary["crossmatch_status_counts"] = xm["summary"].groupby(["catalog", "status"]).size().to_dict()
         if db:
-            for i, cid in enumerate(ids):
+            for i, cid in enumerate(ids[: len(cands)]):
                 record_crossmatch(
                     store, cid, xm["summary"][xm["summary"]["candidate_index"] == i], xm["settings"]
                 )

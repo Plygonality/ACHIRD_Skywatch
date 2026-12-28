@@ -19,8 +19,14 @@ To **type a command**: click inside the terminal, type (or paste with
 right-click / `Ctrl+V`) the text in the grey box, press **Enter**. Do not type
 the prompt itself (`PS C:\...>`).
 
-Outputs shown below were produced by running the commands on the ACHIRD
-synthetic demo data; your times, paths and IDs will differ.
+Outputs and pictures come from ACHIRD 0.1.3. Parts D to G use the synthetic demo
+data, part H a real Hubble image and part I real Roman catalogues. Your times,
+paths and IDs can differ.
+
+**Looking for something specific?** [Install](#a-getting-the-software) ·
+[first analysis](#d-running-the-first-analysis) ·
+[a real image, start to finish](#h-a-real-image-start-to-finish) ·
+[Transient Hunter](#i-transient-hunter) · [troubleshooting](#j-troubleshooting)
 
 ---
 
@@ -256,14 +262,16 @@ to also measure completeness, or `--crossmatch` to query catalogues online.)
 
 ### D5. Understand the terminal output
 ```
-15:36:22 INFO    achird.pipeline: Analysing synthetic_field_epoch1.fits (SYNTHETIC-ACHIRD, SYNTHETIC)
-15:36:23 INFO    achird.pipeline: Detected 396 sources; 7 selected as candidates.
+14:35:54 INFO    achird.pipeline: Analysing synthetic_field_epoch1.fits (SYNTHETIC-ACHIRD, SYNTHETIC)
+14:35:55 INFO    achird.pipeline: PSF FWHM 2.49 px (measured from 179 stars). Detecting sources.
+...
+14:35:56 INFO    achird.pipeline: Detected 411 sources; 11 selected as candidates.
 {
   "outputs": { "catalog_csv": "runs/epoch1/catalog.csv", ..., "report_html": "runs/epoch1/report.html" },
-  "n_sources": 396,
-  "n_candidates": 7,
+  "n_sources": 411,
+  "n_candidates": 11,
   "data_kind": "SYNTHETIC",
-  "candidate_ids": ["AC-B1D95C222C83", ...],
+  "candidate_ids": ["AC-7D309C796555", ...],
   "database": "my_candidates.db"
 }
 ```
@@ -275,9 +283,24 @@ says why. Exit codes: 0 OK, 1 invalid input, 2 refused or error, 3 network.
 Open `runs\epoch1` in File Explorer (or the VS Code sidebar). [Data formats](data_formats.md#analysis-outputs) explains each file.
 
 ### D7. Open the report and candidate images
-Double-click `runs\epoch1\report.html` (opens in your browser; it works offline). Also open
-`overview.png` (numbered circles are candidates) and `cutouts\cand_001.png`
-(left: image; middle: DQ flags; right: signal-to-noise).
+1. **Do:** double-click `runs\epoch1\report.html`. It opens in your browser and works offline.
+2. **You should see** the name of the file, and below it the warnings. Read those first: the
+   second one says what kind of data this is.
+
+   ![Top of the report: the title, a red box with the disclaimer, a box that says the data is synthetic, and a table about the observation](images/guide/report_top.webp)
+
+3. **Scroll down to *Results*.** Blue circles are all sources, red numbered circles the candidates.
+   Pixels that were left out are orange, here one broken column.
+
+   ![The synthetic image with small blue circles around sources and eleven red numbered circles around candidates](images/guide/report_results.webp)
+
+4. **Open a candidate:** `cutouts\cand_001.png` is number 1 in that image. Left: the image. Middle:
+   pixels with a quality flag. Right: signal-to-noise.
+
+   ![Three small panels around candidate 1. The bright spot is two pixels wide, much smaller than the stars next to it, and the same pixels have a quality flag](images/guide/candidate_cutout.webp)
+
+   Candidate 1 is much smaller than the stars next to it, and its pixels have a flag. That is a
+   cosmic ray, not a star. A high rank only means "look at this one".
 
 ### D8. Inspect the catalogue
 Open `catalog.csv` in Excel/LibreOffice, or in VS Code. Every source is one row;
@@ -299,7 +322,7 @@ and an internal designation `ACHIRD-CAND J…` (not an official IAU name).
 
 ### E2. Show one candidate
 ```powershell
-achird candidates --db my_candidates.db show AC-3381708120E7
+achird candidates --db my_candidates.db show AC-6CB3CF35BED9
 ```
 This shows the position, file and checksum, status, all detections (with every
 measurement in `row_json`), transitions and evidence (each with an `id`).
@@ -331,12 +354,12 @@ cover that sky), `QUERY_FAILED` (service unreachable: says nothing about the sky
 Software may move a candidate from `SCREENED` to `VALIDATED` only if the
 inspection found no artefact evidence. The evidence ID comes from `show` (E2):
 ```powershell
-achird candidates --db my_candidates.db set-status AC-3381708120E7 VALIDATED --reason "No artefact evidence" --actor software --evidence 4
+achird candidates --db my_candidates.db set-status AC-6CB3CF35BED9 VALIDATED --reason "No artefact evidence" --actor software --evidence 5
 ```
 For a flagged candidate, look at it yourself, record what you saw, then decide:
 ```powershell
-achird candidates --db my_candidates.db evidence AC-B1D95C222C83 --kind manual_review --summary "Cutout: single hot pixel" --actor "Your Name"
-achird candidates --db my_candidates.db set-status AC-B1D95C222C83 REJECTED --reason "Hot pixel" --actor "Your Name"
+achird candidates --db my_candidates.db evidence AC-7D309C796555 --kind manual_review --summary "Cutout: cosmic ray" --actor "Your Name"
+achird candidates --db my_candidates.db set-status AC-7D309C796555 REJECTED --reason "Cosmic ray" --actor "Your Name"
 ```
 Refusals are deliberate, for example:
 `ERROR (CandidateStateError): ... VALIDATED → PUBLICATION_READY is not allowed. Allowed: ['CROSS_MATCHED', 'REJECTED', 'INCONCLUSIVE'].`
@@ -344,9 +367,9 @@ Nothing can be deleted; rejected candidates stay with their reason.
 
 ### E7. Dossier
 ```powershell
-achird candidates --db my_candidates.db dossier AC-3381708120E7 --out dossiers
+achird candidates --db my_candidates.db dossier AC-6CB3CF35BED9 --out dossiers
 ```
-Writes `dossiers\AC-3381708120E7.md/.html/.pdf` with everything known about the candidate.
+Writes `dossiers\AC-6CB3CF35BED9.md/.html/.pdf` with everything known about the candidate.
 
 ---
 
@@ -398,7 +421,122 @@ CSV opens in spreadsheets; ECSV and FITS keep units and metadata (open with Pyth
 
 ---
 
-## H. Troubleshooting
+## H. A real image, start to finish
+
+A Hubble image of the spiral galaxy M51, from the public archive. You need the internet and about 250 MB
+of space.
+
+> **Roman images:** 0.1.3 labels real Roman images as simulations, and its search in them is not reliable.
+> Use another telescope until this is fixed. Transient Hunter (part I) is not affected.
+
+### H1. Download it
+```powershell
+achird download --url "https://mast.stsci.edu/api/v0.1/Download/file?uri=mast:HST/product/jd8f01010_drc.fits" --filename jd8f01010_drc.fits --dest data\raw\hst
+```
+Keep the quotation marks. *You should see:* `Downloaded jd8f01010_drc.fits (215029440 bytes, ...)`.
+
+### H2. Check it
+```powershell
+achird verify data\raw\hst
+```
+*You should see:* `1 of 1 files verified.`
+
+### H3. Cut out a part
+```powershell
+achird cutout data\raw\hst\jd8f01010_drc.fits --out data\m51_part.fits --x 1500 --y 1500 --size 1000
+```
+*What it does:* saves 1000 × 1000 pixels around pixel (1500, 1500). The full image also works. It takes
+about a minute and needs about 3 GB of memory.
+
+### H4. Analyse it
+```powershell
+achird analyze data\m51_part.fits --out runs\m51
+```
+*You should see*, after about 10 seconds:
+```
+14:41:54 INFO    achird.pipeline: Analysing m51_part.fits (Hubble Space Telescope, OBSERVATION)
+14:41:55 INFO    achird.pipeline: PSF FWHM 2.11 px (measured from 295 stars). Detecting sources.
+14:42:00 INFO    achird.pipeline: Detected 10284 sources; 168 selected as candidates.
+```
+`OBSERVATION` means that ACHIRD can trace the file back to the archive.
+
+### H5. Look at the result
+Double-click `runs\m51\report.html` and scroll down to *Results*:
+
+![A crowded part of M51. Small blue circles cover most of the image, with red numbered circles between them](images/guide/m51_results.webp)
+
+* This is the inside of a galaxy, so nearly everything in it is a star or a cluster. The candidates are the
+  unusual ones among them, and most have an ordinary explanation.
+* **Not every blue circle is a real source.** In a second exposure of another part of this image, 91% of the
+  sources above signal-to-noise 20 were there again, and 36% of those below 5. For a clean list, keep only
+  the rows of `catalog.csv` with a high `snr`.
+* The table in the report rounds positions, so all rows seem to have the same `ra` and `dec`. The full
+  values are in `candidates.csv`.
+
+### H6. Check what is known
+```powershell
+achird crossmatch runs\m51\candidates.csv --out runs\m51_xm --catalogs gaia_dr3,simbad --epoch 2016.8
+```
+This can take several minutes. [E5](#e5-cross-match) explains the answers.
+
+---
+
+## I. Transient Hunter
+
+Transient Hunter compares Roman's public source catalogues from different dates and shows what appeared, vanished
+or changed. It downloads everything itself. These steps run it by hand; its
+[README](../src/achird/transient_hunter/README.md) explains how Windows can run it every 30 minutes, with alerts on
+your phone.
+
+### I1. Install its extra parts
+In the activated environment (B6):
+```powershell
+python -m pip install -e ".[transient-hunter-images]"
+```
+
+### I2. Check the services
+```powershell
+achird hunter doctor
+```
+*What it does:* creates the folder `transient-hunter-data` in your user folder and tests every service.
+*You should see* one line per service. TNS fails until you fill in `user_id` and `user_name` under `[tns]` in
+`transient-hunter-data\config.toml`. The rest works without it.
+
+### I3. Run it
+```powershell
+achird hunter run
+```
+*What it does:* one cycle reads at most 120 catalogues, compares them, and looks at the three best candidates in the
+images, which are about 200 MB each. Expect to wait several minutes.
+**Run it again** until the dashboard says `0 queued`. The first cycles have few dates to compare, so few or no
+candidates is normal then.
+
+### I4. Open the dashboard
+```powershell
+achird hunter open
+```
+*You should see:*
+
+![The dashboard of Transient Hunter: a line with the state of the last cycle, a table with the checks per service, and the first candidate with a light curve and two small images](images/guide/hunter_dashboard.webp)
+
+This picture is from a run on one filter, F062, with 432 catalogues. The candidate is a real one: AT 2026ajoc, which was
+already known.
+
+* **The table** counts the checks. "Not checked" and "query failed" say nothing about the object. In this run no TNS
+  account was set and SIMBAD could not be reached.
+* **The light curve** shows the brightness on every date. A lower dot is fainter, and a triangle means that nothing was
+  seen down to that brightness.
+* **The two images** show the same place on two dates. Here a bright dot is there on the left and missing on the right.
+  If you see no difference, the candidate is probably false.
+* **The cautions** are reasons to doubt it. A real transient can have them too, as this one shows.
+
+### I5. Decide
+Most candidates are false, also the ones at the top. Before you do anything with one, open the live TNS links below its
+images. ACHIRD writes a draft of a report but never submits it: a TNS report is public and carries your name.
+
+---
+
+## J. Troubleshooting
 
 [Troubleshooting](troubleshooting.md) lists the messages that you can get, with what to do about them. The steps in this guide also say which errors can occur there.
 

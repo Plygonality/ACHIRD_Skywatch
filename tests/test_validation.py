@@ -92,3 +92,13 @@ def test_inspection_flags_artefacts(epoch1_result, demo_dir):
 def test_inspection_outside_image(epoch1_result):
     res = inspect_position(epoch1_result.observation, -50, -50)
     assert res.status.value == "INSUFFICIENT_EVIDENCE"
+
+
+def test_a_source_wider_than_the_psf_is_not_sharper_than_it():
+    from achird.validation.inspection import _check_shape
+
+    def codes(peak, width):
+        return [e.code for e in _check_shape({"peak_fraction_over_psf": peak, "fwhm_over_psf": width}, {})]
+
+    assert codes(3.0, 1.4) == []
+    assert codes(3.0, 0.9) == codes(1.0, 0.5) == codes(3.0, None) == ["AST-SHARPER-THAN-PSF"]

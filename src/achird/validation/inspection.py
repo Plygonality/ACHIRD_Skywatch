@@ -255,7 +255,8 @@ def _check_shape(row: dict, meas: dict) -> list[Evidence]:
     pf = row.get("peak_fraction_over_psf")
     fr = row.get("fwhm_over_psf")
     meas.update(peak_fraction_over_psf=pf, fwhm_over_psf=fr)
-    if pf is not None and np.isfinite(pf) and pf > 2:
+    wide = fr is not None and np.isfinite(fr) and fr > 1  # a star on a wide spiral arm also peaks like this
+    if pf is not None and np.isfinite(pf) and pf > 2 and not wide:
         message = "Peak pixel holds > 2× the flux fraction a PSF would: cosmic ray / hot pixel signature."
         ev.append(Evidence("AST-SHARPER-THAN-PSF", MODERATE, message, pf, 2))
     elif fr is not None and np.isfinite(fr) and fr < 0.6:

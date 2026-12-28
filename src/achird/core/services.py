@@ -67,7 +67,7 @@ def with_deadline(function: Callable[[], Any], timeout_s: float) -> Any:
     def target() -> None:
         try:
             result["value"] = function()
-        except BaseException as exc:  # noqa: BLE001 - raised again in the calling thread
+        except BaseException as exc:  # raised again in the calling thread
             result["error"] = exc
 
     thread = threading.Thread(target=target, daemon=True, name="achird-query")

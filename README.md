@@ -31,12 +31,13 @@ Astronomy.
 ## Install
 
 You need 64-bit Python 3.11, 3.12 or 3.13. Achird Radio is partly C++ and also
-needs a compiler.
+needs a compiler; on Debian and Ubuntu, first run
+`sudo apt install git g++ python3-dev python3-venv`.
 
 ```bash
 git clone https://github.com/Plygonality/ACHIRD_Skywatch.git
 cd ACHIRD_Skywatch
-python -m venv .venv
+python3 -m venv .venv          # Windows: py -3.12 -m venv .venv
 source .venv/bin/activate      # Windows PowerShell: .venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -e ".[all]" -e "./toolbox[all]"

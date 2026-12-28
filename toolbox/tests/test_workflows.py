@@ -136,3 +136,62 @@ def test_numbers_without_a_sign_in_the_exponent(tmp_path):
 def test_failed_step_names_the_log(tmp_path):
     with pytest.raises(ExternalToolError, match="snakemake.log"):
         common.run("transient_timedomain", tmp_path, settings={"mode": "live"}, cores=1)
+
+
+def test_the_lofar_workflow_says_at_once_that_wsclean_is_missing(tmp_path, monkeypatch):
+    pytest.importorskip("casacore")
+    monkeypatch.setattr(common.ToolRunner, "available", lambda self, program: False)
+    with pytest.raises(ExternalToolError, match="imaging.engine=builtin"):
+        common.run("lofar_lta_continuum", tmp_path)
+    assert not (tmp_path / "report.md").exists() and not (tmp_path / "data").exists()
+
+
+def _comparison(tmp_path, freq, factor, keep):
+    """Reports a synthetic field against a survey at ``freq`` MHz with ``factor`` times the LOFAR flux."""
+    from astropy.table import Table
+
+    from achird_radio.source_finding import catalog as cats
+    from achird_radio.workflows.lotss_catalogue import steps
+
+    cfg = common.default_config("lotss_catalogue")
+    a, _ = steps.simulate(cfg["field"], 1)
+    for folder in ("data", "spectra", "counts"):
+        (tmp_path / folder).mkdir()
+    cats.write_catalog(a, tmp_path / "data/lofar.ecsv")
+    b = Table(
+        {
+            "ra": a["ra"],
+            "dec": a["dec"],
+            "total_flux": a["total_flux"] * factor,
+            "e_total_flux": a["e_total_flux"],
+            "freq": [float(freq)] * len(a),
+        }
+    )[a["total_flux"] * factor > keep]
+    b.write(tmp_path / "data/comparison.ecsv")
+    steps.counts(cfg, tmp_path / "data/lofar.ecsv", tmp_path / "counts/counts.run.json")
+    steps.spectra(
+        cfg,
+        tmp_path / "data/lofar.ecsv",
+        tmp_path / "data/comparison.ecsv",
+        tmp_path / "spectra/spectra.run.json",
+    )
+    steps.report(cfg | {"mode": "live"}, tmp_path)
+    return common.read_json(tmp_path / "spectra/spectra.run.json")["metrics"], (
+        tmp_path / "report.md"
+    ).read_text(encoding="utf-8")
+
+
+def test_surveys_at_the_same_frequency_give_no_spectral_index(tmp_path):
+    """TGSS at 147.5 MHz ended the report with a TypeError, because there was no median."""
+    m, text = _comparison(tmp_path, 147.5, 1.0, 0.03)
+    assert m["median_alpha"] is None and m["median_flux_ratio"] == pytest.approx(1.0)
+    assert "too close for a spectral index" in text and "**NOT RUN**" in text
+
+
+def test_a_survey_at_a_lower_frequency_gives_lower_limits(tmp_path):
+    """A source that is missing at 54 MHz has a flatter spectrum than the limit, not a steeper one."""
+    m, text = _comparison(tmp_path, 54.0, (54 / 144) ** -0.7, 0.03)
+    assert m["limits"] == "lower" and m["n_limits"] > 20
+    assert m["median_alpha"] == pytest.approx(-0.7, abs=0.02) and m["median_alpha_systematic"] > 0
+    assert not m["comparison_limit_configured"] and 0.025 < m["comparison_limit_jy"] < 0.06
+    assert "lower limits" in text

@@ -13,7 +13,6 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 - `candidate_category`, `extended_region` and the flags `BROADER_THAN_PSF` and
   `EXTENDED_REGION`. Extended regions, such as the rest of a spiral arm, are not
   ranked and come after the sources in the candidate list.
-
 - Lines in the mid-infrared are identified: 40 atomic and molecular lines between 5
   and 35 µm, with their sources in `spectroscopy/lines.py`, next to more lines in the
   near-infrared. An identification has the status `TENTATIVE_MATCH`.
@@ -26,7 +25,6 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   be finished. `[network]` in the `config.toml` of Achird Transient Hunter has the
   same two settings, and `ACHIRD_QUERY_TIMEOUT` and `ACHIRD_QUERY_RETRIES` set them
   everywhere.
-
 - `achird hunter compare-again` compares the catalogues that are already there with the
   rules of this version, without downloading them again.
 - The dashboard of Achird Transient Hunter shows known objects apart from candidates
@@ -34,6 +32,16 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   check or a failed one.
 
 ### Changed
+- The built-in finder of Achird Radio joins the Gaussians of one source, as PyBDSF
+  does. Before, each was a source of its own with a part of the flux: above 20 mJy the
+  median ratio to LoTSS DR3 was 0.47 to 0.71 in three fields, and is now 0.96 to 1.00.
+  `gaussfit.find_sources` in Python still gives the single Gaussians. For extended
+  sources `achird radio find` recommends PyBDSF.
+- `achird radio search` says which archives did not answer, which refused the query,
+  and that the list is then not complete. It exits with 1 when no archive answered.
+- `lofar_lta_continuum` stops before the first step when WSClean is missing, and names
+  the setting `-s imaging.engine=builtin`. The build of Achird Radio says which
+  packages to install when there is no compiler.
 - Achird Transient Hunter looks at the most promising candidates first. The order
   follows from 57 candidates in the COSMOS field whose images were checked. New
   cautions name sources wider than a star, inside a neighbour, near the edge of a
@@ -57,6 +65,12 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
   the image were tested. A source that was already there is no recovery any more.
 
 ### Fixed
+- The comparison with TGSS in `lotss_catalogue` ended with a `TypeError`. TGSS and
+  LoTSS have almost the same frequency, so there is no spectral index; the report now
+  says so and gives the flux ratio.
+- For surveys below 144 MHz, such as LoLSS, `lotss_catalogue` took lower limits on the
+  spectral index for upper limits. It also used the completeness limit of NVSS for
+  every survey.
 - With `programs = []`, Achird Transient Hunter missed whole programmes, because MAST
   cuts every answer off at 5,000 rows. It now goes on where the answer ended.
 - `achird candidates list --status` with an unknown status says which ones exist.

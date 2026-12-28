@@ -17,6 +17,7 @@ import yaml
 from achird.core.jsonutil import json_safe
 
 from achird_radio.core.errors import ExternalToolError, InvalidDataError, need
+from achird_radio.core.external import WSCLEAN_HELP, ToolRunner
 
 HERE = Path(__file__).parent
 _FREE = {"extra", "columns"}  # configuration sections whose keys are up to the user
@@ -167,6 +168,16 @@ def prepare(
     return dst
 
 
+def _need_wsclean(cfg: dict[str, Any]) -> None:
+    """Say before the first step, and not after the calibration, that the imager is missing."""
+    if cfg["imaging"]["engine"] == "wsclean" and not ToolRunner.from_environment().available("wsclean"):
+        raise ExternalToolError(
+            "This workflow makes its image with WSClean, which is missing or does not start here. To go on "
+            "without it, use the built-in imager: -s imaging.engine=builtin. It has no self-calibration."
+            f"{WSCLEAN_HELP}"
+        )
+
+
 def run(
     name: str,
     workdir: str | Path,
@@ -185,6 +196,8 @@ def run(
         need("casacore.tables", "ms", "LOFAR visibilities")
     work = Path(workdir).resolve()
     cfg = prepare(name, work, config, settings)
+    if name == "lofar_lta_continuum" and not dry_run:
+        _need_wsclean(yaml.safe_load(cfg.read_text(encoding="utf-8")))
     try:
         import snakemake  # noqa: F401
     except ImportError as exc:
@@ -269,6 +282,11 @@ class Check:
             "passed": self.passed,
             "note": self.note,
         }
+
+
+def number(value: float | None, spec: str = "", scale: float = 1.0) -> str:
+    """A number for a report. A value that could not be measured is None, because JSON has no NaN."""
+    return "not measured" if value is None or value != value else format(value * scale, spec)
 
 
 @dataclass

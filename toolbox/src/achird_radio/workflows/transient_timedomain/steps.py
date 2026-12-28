@@ -24,7 +24,7 @@ from achird_radio.time_domain import filterbank as F
 from achird_radio.time_domain import imageseries as I
 from achird_radio.time_domain import singlepulse as S
 from achird_radio.visualisation import plots
-from achird_radio.workflows.common import Report, read_json, write_json
+from achird_radio.workflows.common import Report, number, read_json, write_json
 
 PULSE = {"dm": 557.0, "time_s": 9.0, "width_s": 0.006, "snr": 22.0}
 
@@ -329,7 +329,7 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
         )
         r.add(
             "Reduced chi-squared of the other sources",
-            f"{i['median_eta']:.2f} (1 when the errors are right)",
+            f"{number(i['median_eta'], '.2f')} (1 when the errors are right)",
             median_eta=i["median_eta"],
         )
         r.add(
@@ -341,13 +341,16 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
             n_transients=i["n_transients"],
         )
         r.figures.append(("images/light_curves.png", "Light curves after alignment of the flux scale"))
-        r.check(
-            "median reduced chi-squared",
-            i["median_eta"],
-            0.6,
-            1.6,
-            "A larger value points to flux-scale errors or underestimated noise.",
-        )
+        if i["median_eta"] is None:
+            r.not_run("median reduced chi-squared", "No source was measured often enough.")
+        else:
+            r.check(
+                "median reduced chi-squared",
+                i["median_eta"],
+                0.6,
+                1.6,
+                "A larger value points to flux-scale errors or underestimated noise.",
+            )
     if "n_candidates" in p:
         b = p.get("best")
         r.add(

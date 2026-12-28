@@ -256,3 +256,29 @@ def test_resolved_sources_in_a_blurred_image():
     assert q.resolved[~point & bright].mean() > 0.9  # found
     with pytest.raises(InvalidDataError, match="at least 50"):
         catalog.resolved_sources(t[:20])
+
+
+def test_a_source_of_several_gaussians_is_one_source():
+    """The parts of an extended source add up to its flux, and two separate sources stay two."""
+    img = noise_image(sigma=1e-5)
+    ra, dec = 180.0, 45.0
+    arcsec = 1 / 3600
+    parts = table(
+        [ra, ra + 14 * arcsec / np.cos(np.radians(dec)), ra + 0.05, ra + 0.05],
+        [dec, dec, dec, dec + 45 * arcsec],
+        [0.10, 0.06, 0.05, 0.05],
+        [18.0, 30.0, 18.0, 18.0],
+        [12.0, 24.0, 12.0, 12.0],
+    )
+    img.data = img.data + gaussfit.model_image(parts, img)
+    t = gaussfit.find_sources(img, gaussfit.FinderConfig(peak_sigma=6))
+    g = gaussfit.group_components(t, BEAM)
+    truth = 0.10 + 0.06 * 30 * 24 / (18 * 12)
+    extended = g[np.argmax(np.asarray(g["total_flux"], float))]
+    assert len(g) == 3 and len(t) > 3
+    assert float(extended["total_flux"]) == pytest.approx(truth, rel=0.03)
+    assert np.asarray(t["total_flux"], float).max() < 0.85 * truth  # the largest single Gaussian
+    assert int(extended["n_gauss"]) == 2 and int(extended["flag"]) & int(QualityFlag.COMPLEX)
+    assert float(extended["maj"]) > 18 and len(set(g["source_id"])) == 3
+    single = g[np.asarray(g["n_gauss"]) == 1]
+    assert np.asarray(single["total_flux"], float) == pytest.approx([0.05, 0.05], rel=0.02)

@@ -67,9 +67,17 @@ def search(a) -> int:
         a.out,
         ("archive", "obs_id", "target", "instrument", "product_type", "freq_min_hz", "freq_max_hz", "rights"),
     )
-    for k, v in (t.meta.get("failed") or {}).items():
-        print(f"{k}: {v}", file=sys.stderr)
-    return 0
+    failed, down = t.meta["failed"], t.meta["unavailable"]
+    for k, v in failed.items():
+        what = "NOT SEARCHED, the service did not answer" if k in down else "QUERY FAILED"
+        print(f"{k}: {what}: {v}", file=sys.stderr)
+    if failed:
+        print(
+            f"{len(failed)} of {len(failed) + len(t.meta['searched'])} archives gave no answer, so this list "
+            "is not complete.",
+            file=sys.stderr,
+        )
+    return 0 if t.meta["searched"] else 1
 
 
 def catalog(a) -> int:
@@ -234,7 +242,17 @@ def find(a) -> int:
     else:
         from achird_radio.source_finding import gaussfit
 
-        t = gaussfit.find_sources(read_image(a.image), gaussfit.FinderConfig(a.peak, a.island))
+        img = read_image(a.image)
+        t = gaussfit.group_components(
+            gaussfit.find_sources(img, gaussfit.FinderConfig(a.peak, a.island)), img.require_beam()
+        )
+        n = sum(bool(int(flag) & 3) for flag in t["flag"])  # RESOLVED and COMPLEX
+        if n:
+            print(
+                f"{n} of {len(t)} sources are extended or complex (flags 1 and 2). PyBDSF measures their "
+                "flux better: --engine pybdsf.",
+                file=sys.stderr,
+            )
     cats.write_catalog(t, a.out)
     print(f"{len(t)} sources written to {a.out}")
     return 0

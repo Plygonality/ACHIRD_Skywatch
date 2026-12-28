@@ -13,7 +13,12 @@ import numpy as np
 import pytest
 from astropy.table import MaskedColumn, Table
 
-from achird_radio.core.errors import ArchiveError, AuthenticationRequired, InvalidDataError
+from achird_radio.core.errors import (
+    ArchiveError,
+    AuthenticationRequired,
+    InvalidDataError,
+    ServiceUnavailable,
+)
 from achird_radio.data_access import (
     apertif,
     astron_vo,
@@ -177,6 +182,41 @@ def test_tap_cache_retry_and_rejection(monkeypatch):
     with pytest.raises(ArchiveError, match="no such column"):
         c.query("SELECT b FROM t")
     assert len(f.queries) == 1  # a rejected query is not repeated
+
+
+def test_a_service_that_does_not_answer_is_told_apart_and_left_alone(monkeypatch):
+    monkeypatch.setattr(tap.time, "sleep", lambda s: None)
+    # pyvo wraps the error of the connection like this
+    wrapped = type("DALFormatError", (Exception,), {"cause": ConnectionError("reset by peer")})
+    c, f = client("vizier", ("SELECT", Table({"a": [1]})), fail=[wrapped()] * 3)
+    with pytest.raises(ServiceUnavailable, match="problem of the service or the connection"):
+        c.query("SELECT a FROM t")
+    with pytest.raises(ServiceUnavailable, match="was not asked"):
+        c.query("SELECT a FROM t")
+    assert len(f.queries) == 3
+    monkeypatch.setattr(tap, "PAUSE_S", 0.0)  # later
+    assert len(c.query("SELECT a FROM t")) == 1
+    DALQueryError = type("DALQueryError", (Exception,), {})
+    c, _ = client("gaia", fail=[DALQueryError("no such column")])
+    with pytest.raises(ArchiveError) as e:
+        c.query("SELECT b FROM t")
+    assert not isinstance(e.value, ServiceUnavailable)
+
+
+def test_a_query_that_hangs_ends():
+    import threading
+
+    class Hangs:
+        def search(self, adql, **kw):
+            threading.Event().wait(5)
+
+    c = tap.TapClient("gaia", service=Hangs(), retries=1, timeout_s=0.05)
+    with pytest.raises(ServiceUnavailable, match="no answer within 0.05 s"):
+        c.query("SELECT a FROM t")
+    with pytest.raises(ServiceUnavailable, match="cone search.*TimeoutError"):
+        vo.limited("The cone search", lambda: (_ for _ in ()).throw(TimeoutError("x")))
+    with pytest.raises(InvalidDataError, match="above 0"):
+        tap.TapClient("gaia", timeout_s=0)
 
 
 def test_truncated_results_are_not_silent():
@@ -694,6 +734,7 @@ def test_unified_search_keeps_failures_visible(monkeypatch):
     )
     assert len(t) == 1 and t["freq_max_hz"][0] == pytest.approx(299792458 / 0.0013)
     assert t.meta["searched"] == {"alma": 1, "eso": 0} and "down" in t.meta["failed"]["casda"]
+    assert t.meta["unavailable"] == ["casda"]
     with pytest.raises(InvalidDataError, match="No TAP service was found"):
         unified.search((10, 20), archives=["meerkat"])
 

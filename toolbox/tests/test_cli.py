@@ -50,3 +50,21 @@ def test_doctor_and_bench(capsys, tmp_path):
     t = bench.run(["rm_synthesis"])
     assert t["million_per_s"][0] > 1
     assert bench.estimate(1.0, 3.6e9) == pytest.approx(1.0)
+
+
+def test_search_says_which_archives_gave_no_answer(monkeypatch, capsys):
+    from achird_radio.data_access import unified
+
+    empty = Table({k: np.empty(0, v) for k, v in unified.COLUMNS.items()})
+    empty.meta = {
+        "searched": {"alma": 0},
+        "failed": {"eso": "bad query", "casda": "x"},
+        "unavailable": ["casda"],
+    }
+    monkeypatch.setattr(unified, "search", lambda *a, **k: empty)
+    assert cli.main(["search", "10,20"]) == 0
+    err = capsys.readouterr().err
+    assert "casda: NOT SEARCHED, the service did not answer" in err and "eso: QUERY FAILED" in err
+    assert "2 of 3 archives gave no answer, so this list is not complete" in err
+    empty.meta["searched"] = {}
+    assert cli.main(["search", "10,20"]) == 1

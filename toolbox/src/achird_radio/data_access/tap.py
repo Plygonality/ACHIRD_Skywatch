@@ -13,13 +13,17 @@ import time
 from typing import Any
 
 import numpy as np
+from achird.core.services import _number, is_outage, with_deadline
 from astropy.table import Table
 
 from achird_radio.core.cache import TableCache, key_for
-from achird_radio.core.errors import ArchiveError, InvalidDataError, need
+from achird_radio.core.errors import ArchiveError, InvalidDataError, ServiceUnavailable, need
 from achird_radio.data_access import registry
 
 logger = logging.getLogger(__name__)
+TIMEOUT_S = 120.0  # for one answer; a catalogue of a large field takes longer than a cross-match
+PAUSE_S = 600.0  # a service that did not answer is left alone for this long
+_down: dict[str, tuple[float, str]] = {}  # service address: when it stopped answering, and how
 _NAME = re.compile(r'^(?:[A-Za-z_][A-Za-z0-9_]*|"[^"\x00]+")(?:\.(?:[A-Za-z_][A-Za-z0-9_]*|"[^"\x00]+"))*$')
 
 
@@ -75,8 +79,18 @@ def select(
     return q
 
 
+def unavailable(exc: BaseException) -> bool:
+    """Whether the service is the problem and not the query. pyvo keeps the original error in ``cause``."""
+    cause = getattr(exc, "cause", None)
+    return is_outage(exc) or (isinstance(cause, BaseException) and is_outage(cause))
+
+
 class TapClient:
-    """Client for one service. ``service`` replaces the network service in tests."""
+    """Client for one service. ``service`` replaces the network service in tests.
+
+    A query has a time limit, ``timeout_s`` or the environment variable ``ACHIRD_QUERY_TIMEOUT``. A service
+    that does not answer after the retries is not asked again for ten minutes.
+    """
 
     def __init__(
         self,
@@ -87,6 +101,7 @@ class TapClient:
         cache: TableCache | None = None,
         retries: int = 3,
         use_cache: bool = True,
+        timeout_s: float | None = None,
     ) -> None:
         a = registry.get(archive) if isinstance(archive, str) else archive
         self.archive = a
@@ -96,6 +111,9 @@ class TapClient:
         self._service = service
         self.cache = (cache or TableCache(f"tap/{a.key}")) if use_cache else None
         self.retries = retries
+        self.timeout_s = _number("ACHIRD_QUERY_TIMEOUT", TIMEOUT_S) if timeout_s is None else timeout_s
+        if not self.timeout_s > 0:
+            raise InvalidDataError("The time limit of a query must be above 0 seconds.")
 
     @property
     def service(self) -> Any:
@@ -148,31 +166,49 @@ class TapClient:
 
     def _run(self, adql: str, maxrec, mode, uploads, timeout_s):
         kw: dict[str, Any] = {k: v for k, v in (("maxrec", maxrec), ("uploads", uploads)) if v is not None}
+        since, reason = _down.get(self.url, (-np.inf, ""))
+        if time.monotonic() - since < PAUSE_S:
+            raise ServiceUnavailable(
+                f"{self.archive.name} was not asked, because it did not answer: {reason}"
+            )
+        service = self.service
+
+        def sync():
+            return service.search(adql, **kw)
+
+        def asynchronous():
+            job = service.submit_job(adql, **kw)
+            try:
+                job.run()
+                job.wait(phases=["COMPLETED", "ERROR", "ABORTED"], timeout=timeout_s)
+                job.raise_if_error()
+                return job.fetch_result()
+            finally:
+                try:
+                    job.delete()
+                except Exception:  # noqa: BLE001 - cleaning up on the server is a courtesy
+                    logger.debug("could not delete the TAP job on %s", self.url)
+
+        call, limit = (sync, self.timeout_s) if mode == "sync" else (asynchronous, timeout_s + self.timeout_s)
         err: Exception | None = None
         for attempt in range(self.retries):
             try:
-                if mode == "sync":
-                    return self.service.search(adql, **kw)
-                job = self.service.submit_job(adql, **kw)
-                try:
-                    job.run()
-                    job.wait(phases=["COMPLETED", "ERROR", "ABORTED"], timeout=timeout_s)
-                    job.raise_if_error()
-                    return job.fetch_result()
-                finally:
-                    try:
-                        job.delete()
-                    except Exception:  # noqa: BLE001 - cleaning up on the server is a courtesy
-                        logger.debug("could not delete the TAP job on %s", self.url)
+                return with_deadline(call, limit)
             except Exception as exc:  # noqa: BLE001 - pyvo raises many types
                 err = exc
                 if type(exc).__name__ == "DALQueryError":
                     break  # the service rejected the query; trying again will not help
                 if attempt < self.retries - 1:
                     time.sleep(2.0**attempt)
+        text = f"{type(err).__name__}: {err}"
+        if err is not None and type(err).__name__ != "DALQueryError" and unavailable(err):
+            _down[self.url] = (time.monotonic(), text)
+            raise ServiceUnavailable(
+                f"{self.archive.name} ({self.url}) did not answer in {self.retries} tries: {text}\nThis is a "
+                f"problem of the service or the connection. Try again later.\nQuery: {adql}"
+            ) from err
         raise ArchiveError(
-            f"The query to {self.archive.name} ({self.url}) failed: {type(err).__name__}: "
-            f"{err}\nQuery: {adql}"
+            f"The query to {self.archive.name} ({self.url}) failed: {text}\nQuery: {adql}"
         ) from err
 
     def tables(self, pattern: str | None = None) -> Table:

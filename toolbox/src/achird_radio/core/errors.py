@@ -24,6 +24,7 @@ __all__ = [
     "IntegrityError",
     "InvalidDataError",
     "MissingDependency",
+    "ServiceUnavailable",
     "UnsupportedProductError",
     "need",
 ]
@@ -31,6 +32,12 @@ __all__ = [
 
 class AuthenticationRequired(ArchiveError):
     """The archive needs credentials that were not supplied, or refused the ones it was given."""
+
+
+class ServiceUnavailable(ArchiveError):
+    """The archive did not answer. That is an outage or a network problem, not an error in the query, and it
+    says nothing about whether there are data.
+    """
 
 
 class ConvergenceError(AchirdError, RuntimeError):

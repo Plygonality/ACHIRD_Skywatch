@@ -87,7 +87,7 @@ macOS/Linux: `cd ~/Documents`.)
    * `Python 3.10` or older → install 3.12; then use `py -3.12` to choose it.
 
 macOS: install from python.org or `brew install python@3.12`; use `python3`.
-Linux: `sudo apt install python3.12 python3.12-venv` (Ubuntu); use `python3.12`.
+Linux: `sudo apt install g++ python3.12 python3.12-dev python3.12-venv` (Ubuntu); use `python3.12`. The compiler `g++` and the `-dev` package are for Achird Radio.
 
 ### B2. Install Git (only for cloning)
 Download from `https://git-scm.com/download/win`, run the installer with the default options. Check: `git --version` → `git version 2.x`.
@@ -109,6 +109,8 @@ inside the `ACHIRD` folder. Outside VS Code, open PowerShell and run
 ```powershell
 python -m venv .venv
 ```
+macOS and Linux: `python3 -m venv .venv`.
+
 *What it does:* makes a private Python inside `.venv` so ACHIRD's packages do not interfere with anything else.
 *You should see:* no output, and a new `.venv` folder.
 *Error:* `No module named venv` (Linux) → `sudo apt install python3.12-venv`.

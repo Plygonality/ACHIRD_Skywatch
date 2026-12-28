@@ -6,6 +6,8 @@
 |---|---|---|
 | Missing dependency | `OptionalDependencyError: ... pip install achird[archives]` | `python -m pip install -e ".[archives]"` (the extra named in the message) |
 | Wrong Python version | `requires a different Python: 3.10 not in '>=3.11'` | install 3.12; recreate the venv with `py -3.12 -m venv .venv` |
+| No compiler | `Achird Radio needs a C++ compiler`, or `CMAKE_CXX_COMPILER not set` in older versions | [install what your system needs](installation.md#requirements), then install again |
+| WSClean missing | `makes its image with WSClean, which is missing or does not start` | [install it or use the built-in imager](installation.md#programs-that-achird-radio-runs-in-a-container) |
 | Several Pythons | `achird` works in one terminal but not another | activate the venv ([guide B6](click_by_click_guide.md#b6-activate-it-differs-per-terminal)); `where python` (CMD/PowerShell) should point into `.venv` |
 | Command not found | `'achird' is not recognized` | activate the venv, or use `python -m achird.cli ...` |
 | Invalid file | `AdapterNotFoundError` / `UnsupportedProductError` | use a calibrated product ([guide C1](click_by_click_guide.md#c1-via-the-mast-portal-jwst-hubble-tess-roman), step 4: `_cal`, `_i2d`, `_flt`, `_drz`, …); or `--adapter generic_fits` |

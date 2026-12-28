@@ -15,6 +15,7 @@ from typing import NamedTuple
 
 import numpy as np
 from astropy import units as u
+from astropy.coordinates import SkyCoord
 from astropy.table import Table
 
 from achird_radio.core.contracts import SOURCE_SCHEMA
@@ -303,7 +304,10 @@ def find_sources(
     rms: np.ndarray | None = None,
     background: np.ndarray | None = None,
 ) -> Table:
-    """Detect and fit sources in an image in Jy/beam. Returns a table in the standard source schema."""
+    """Detect sources in an image in Jy/beam and fit Gaussians. Returns a table in the standard source
+    schema, with one row per Gaussian: a bright or extended source can take several. Use
+    :func:`group_components` for the flux of whole sources.
+    """
     cfg = config or FinderConfig()
     if img.is_cube:
         raise InvalidDataError("find_sources works on one plane.")
@@ -340,6 +344,88 @@ def find_sources(
         config={k: getattr(cfg, k) for k in cfg.__dataclass_fields__},
     )
     return SOURCE_SCHEMA.validate(t)
+
+
+def _one_source(a: Table.Row, b: Table.Row, east: float, north: float, comps: list[tuple]) -> bool:
+    """Whether two Gaussians belong together by the rule of PyBDSF: they overlap, and the brightness between
+    them does not fall more than the noise below the fainter peak. ``b`` lies at (east, north) from ``a``.
+    """
+    apart = np.hypot(east, north)
+    if apart == 0:
+        return True
+    along = np.array([east, north]) / apart
+
+    def half_width(r) -> float:
+        c = np.linalg.inv(Beam(float(r["maj"]), float(r["min"]), float(r["pa"])).covariance())
+        return np.sqrt(2 * np.log(2) / (along @ c @ along))
+
+    if apart > half_width(a) + half_width(b):
+        return False
+    line = np.linspace(0, 1, 25)[:, None] * [east, north]
+    values = np.zeros(len(line))
+    for peak, inverse, centre in comps:
+        d = line - centre
+        values += peak * np.exp(-0.5 * np.einsum("ij,jk,ik->i", d, inverse, d))
+    return values.min() >= min(values[0], values[-1]) - float(a["rms"])
+
+
+def group_components(t: Table, beam: Beam) -> Table:
+    """Join the Gaussians of :func:`find_sources` that describe one source, as PyBDSF and the LoTSS catalogues
+    do.
+
+    A bright or extended source takes several Gaussians, so a single one of them holds only a part of its
+    flux. The total flux of a source is their sum, the position is the centroid, the size follows from the
+    second moments, and ``n_gauss`` counts them. Errors add in quadrature. PyBDSF remains the better choice
+    for extended sources, because it also finds faint emission on larger scales.
+    """
+    drop, out = [], t.copy()
+    island = np.asarray(t["island_id"])
+    for k in np.unique(island):
+        rows = np.flatnonzero(island == k)
+        if len(rows) < 2:
+            continue
+        pos = SkyCoord(np.asarray(t["ra"], float)[rows], np.asarray(t["dec"], float)[rows], unit="deg")
+        xy = np.array([v.arcsec for v in pos[0].spherical_offsets_to(pos)]).T
+        cov = [Beam(*(float(t[c][i]) for c in ("maj", "min", "pa"))).covariance() for i in rows]
+        peaks = np.asarray(t["peak_flux"], float)[rows]
+        label = np.arange(len(rows))
+        for i in range(len(rows)):
+            comps = [(p, np.linalg.inv(c), q - xy[i]) for p, c, q in zip(peaks, cov, xy)]
+            for j in range(i):
+                if label[i] != label[j] and _one_source(t[rows[i]], t[rows[j]], *(xy[j] - xy[i]), comps):
+                    label[label == label[i]] = label[j]
+        for g in np.unique(label):
+            m = np.flatnonzero(label == g)
+            first = rows[m[np.argmax(peaks[m])]]  # the source takes the place of its brightest Gaussian
+            out["n_gauss"][first] = len(m)
+            if len(m) == 1:
+                continue
+            f = np.asarray(t["total_flux"], float)[rows[m]]
+            w = f / f.sum()
+            centre = w @ xy[m]
+            d = xy[m] - centre
+            size = Beam.from_covariance(np.einsum("i,ijk->jk", w, np.array(cov)[m]) + (d.T * w) @ d)
+            dc = size.deconvolve(beam)
+            c = pos[0].spherical_offsets_by(centre[0] * u.arcsec, centre[1] * u.arcsec)
+            e = {n: np.asarray(t[n], float)[rows[m]] for n in ("e_total_flux", "e_ra", "e_dec")}
+            new = {
+                "ra": c.ra.deg % 360,
+                "dec": c.dec.deg,
+                "total_flux": f.sum(),
+                "e_total_flux": np.sqrt((e["e_total_flux"] ** 2).sum()),
+                "e_ra": np.sqrt(((w * e["e_ra"]) ** 2).sum()),
+                "e_dec": np.sqrt(((w * e["e_dec"]) ** 2).sum()),
+                **dict(zip(("maj", "min", "pa"), (size.maj, size.min, size.pa))),
+                **dict(zip(("dc_maj", "dc_min", "dc_pa"), (dc.maj, dc.min, dc.pa) if dc else (0.0,) * 3)),
+                "flag": int(np.bitwise_or.reduce(np.asarray(t["flag"], int)[rows[m]])),
+            }
+            for name, value in new.items():
+                out[name][first] = value
+            drop += [r for r in rows[m] if r != first]
+    out.remove_rows(sorted(drop))
+    out["source_id"] = [f"src{i:05d}" for i in range(1, len(out) + 1)]
+    out.meta["grouped"] = True
+    return SOURCE_SCHEMA.validate(out)
 
 
 def model_image(cat: Table, img: RadioImage, only: Sequence[int] | None = None) -> np.ndarray:

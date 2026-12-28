@@ -303,3 +303,10 @@ def test_one_database_for_all_tools(tmp_path, monkeypatch):
         assert default_db() == name and shared_db() == everywhere
     monkeypatch.setenv("ACHIRD_DB", str(tmp_path / "all.db"))
     assert default_db() == shared_db() == str(tmp_path / "all.db")
+
+
+def test_an_unknown_status_is_an_error_that_lists_the_known_ones(tmp_path):
+    store = CandidateStore(tmp_path / "c.db")
+    assert store.list(status=["DETECTED", "REJECTED"]).empty
+    with pytest.raises(InvalidDataError, match="Unknown status 'DETECED'.*DETECTED"):
+        store.list(status=["DETECED"])

@@ -248,6 +248,8 @@ def write_catalog(t: Table, path: str | Path, overwrite: bool = True) -> Path:
     out = Table(t, copy=True)
     if fmt != "ascii.ecsv":
         out.meta = {k: v for k, v in out.meta.items() if isinstance(v, (str, int, float, bool))}
+    if fmt == "fits":  # says that a name is longer than the eight characters of a plain keyword
+        out.meta = {f"HIERARCH {k}" if len(k) > 8 else k: v for k, v in out.meta.items()}
     out.write(path, format=fmt, overwrite=overwrite)
     return path
 

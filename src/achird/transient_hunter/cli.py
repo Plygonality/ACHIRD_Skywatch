@@ -62,7 +62,7 @@ def main(argv: list[str] | None = None, prog: str = "hunter") -> int:
     p.add_argument(
         "--home", default=os.environ.get("HUNTER_HOME", str(Path.home() / "transient-hunter-data"))
     )
-    p.add_argument("cmd", choices=["init", "doctor", "run", "open", "test-push"])
+    p.add_argument("cmd", choices=["init", "doctor", "run", "open", "test-push", "compare-again"])
     args = p.parse_args(argv)
     if args.cmd in ("doctor", "run", "test-push"):
         problem = missing_dependency()
@@ -85,6 +85,10 @@ def main(argv: list[str] | None = None, prog: str = "hunter") -> int:
 
         sent = push(cfg, "Transient Hunter", "Test alert. Notifications work.")
         print("sent" if sent else "failed, see hunter.log")
+    elif args.cmd == "compare-again":
+        from .cycle import compare_again
+
+        print(f"The next cycle compares {compare_again(Store(home))} catalogues again, without downloads.")
     elif args.cmd == "doctor":
         return doctor(home, cfg)
     else:

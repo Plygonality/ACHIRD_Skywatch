@@ -58,7 +58,9 @@ def test_statuses_and_proper_motion(candidates_frame):
     assert s.loc[("gaia_dr3", 0), "pm_status"].startswith("PROPAGATED")
     assert s.loc[("gaia_dr3", 1), "status"] == MatchStatus.AMBIGUOUS
     assert s.loc[("gaia_dr3", 2), "status"] == MatchStatus.NO_MATCH
-    assert (xm["summary"].query("catalog == 'simbad'")["status"] == MatchStatus.QUERY_FAILED).all()
+    simbad = xm["summary"].query("catalog == 'simbad'")["status"].tolist()
+    assert simbad[0] == MatchStatus.QUERY_FAILED  # and the others were not asked, because it is down
+    assert set(simbad[1:]) == {MatchStatus.NOT_QUERIED}
     assert "not evidence of novelty" in xm["interpretation"]
 
 

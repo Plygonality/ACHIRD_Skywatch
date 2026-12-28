@@ -19,24 +19,47 @@ small,.m{font:11px ui-monospace,Consolas,monospace;color:#a0a0a0}
 article{background:#121212;border-radius:18px;padding:18px;margin:18px 0}a{color:#fff}img,svg{width:100%;\
 max-width:640px;height:auto;display:block;margin:12px 0}
 li{margin:2px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b0b0b;padding:12px;\
-border-radius:10px;font-size:12px}.w{border:1px solid #777;border-radius:12px;padding:10px 14px}"""
+border-radius:10px;font-size:12px}.w{border:1px solid #777;border-radius:12px;padding:10px 14px}
+.s{margin:32px 0 0}table{border-collapse:collapse;margin:18px 0}caption{text-align:left;color:#a0a0a0}
+td,th{text-align:left;font-weight:400;padding:4px 14px 4px 0;border-bottom:1px solid #333}"""
 
 
 # one per imaging filter of Roman; two more greys would look like the others
 COLOURS = ("#fff", "#aaa", "#777", "#ccc", "#999", "#666", "#e8a33d", "#5aa9e6")
 
 
+# heading, statuses and how many are shown; the best ones come first
+SECTIONS = (
+    ("To review", ("new",), 100),
+    ("Known objects", ("known", "star"), 50),
+    (
+        "Set aside: artefacts, and candidates that a new comparison did not find",
+        ("artefact", "withdrawn"),
+        50,
+    ),
+)
+SERVICES = ("TNS", "SIMBAD", "Gaia DR3", "Images")
+
+
 def build(store, cfg: dict, home: Path) -> None:
     """Write the dashboard and one draft per candidate."""
-    rows = store.q("SELECT * FROM cands ORDER BY (status='new') DESC, score DESC LIMIT 100")
-    parts = [head(), summary(store, len(rows)), *notices(store.get("last_error"), cfg, bool(rows))]
+    everything = store.q("SELECT * FROM cands ORDER BY score DESC")
+    parts = [head(), summary(store, len(everything))]
+    parts += notices(store.get("last_error"), cfg, bool(everything))
+    parts.append(check_table(everything, cfg["alert"]["min_score"]))
     (home / "drafts").mkdir(exist_ok=True)
-    for row in rows:
-        data = json.loads(row["data"])
-        bands, checks = data["bands"], data.get("checks", {})
-        text = draft(row["id"], bands, cfg, checks)
-        (home / "drafts" / f"TH-{row['id']:04d}.txt").write_text(text, "utf-8")
-        parts.append(article(row, bands, checks, text))
+    for title, statuses, limit in SECTIONS:
+        rows = [r for r in everything if r["status"] in statuses]
+        if not rows:
+            continue
+        shown = f", the best {limit} shown" if len(rows) > limit else ""
+        parts.append(f'<h2 class="s">{title} ({len(rows)}{shown})</h2>')
+        for row in rows[:limit]:
+            data = json.loads(row["data"])
+            bands, checks = data["bands"], data.get("checks", {})
+            text = draft(row["id"], bands, cfg, checks)
+            (home / "drafts" / f"TH-{row['id']:04d}.txt").write_text(text, "utf-8")
+            parts.append(article(row, bands, checks, text))
     tmp = home / "dashboard.tmp"
     tmp.write_text("\n".join(parts), "utf-8")
     tmp.replace(home / "dashboard.html")
@@ -66,12 +89,38 @@ def summary(store, n_candidates: int) -> str:
     )
 
 
+def check_table(rows: list, min_score: float) -> str:
+    """How many of the candidates to review were checked where, so that a gap cannot be missed."""
+    from .known import state
+
+    rows = [r for r in rows if r["status"] == "new" and r["score"] >= min_score]
+    if not rows:
+        return ""
+    states = ("match", "no match", "not checked", "query failed")
+    lines = []
+    for service in SERVICES:
+        notes = [json.loads(r["data"]).get("checks", {}).get(service) for r in rows]
+        if service == "Images":
+            done = sum(not str(n or "not checked").startswith(("not checked", "waiting")) for n in notes)
+            cells = f"<td colspan=2>{done} looked at</td><td>{len(notes) - done}</td><td></td>"
+        else:
+            found = [state(n) for n in notes]
+            cells = "".join(f"<td>{found.count(s)}</td>" for s in states)
+        lines.append(f"<tr><th>{service}</th>{cells}</tr>")
+    heads = "".join(f"<th>{s}</th>" for s in states)
+    return (
+        f"<table><caption>Checks of the {len(rows)} candidates to review with a score of {min_score:g} or "
+        f"more. Not checked and query failed do not mean unknown.</caption>"
+        f"<tr><th></th>{heads}</tr>{''.join(lines)}</table>"
+    )
+
+
 def notices(error: str | None, cfg: dict, any_candidates: bool) -> list[str]:
     """What the reader has to know before looking at the candidates."""
     out = []
     if error:
         out.append(f'<p class="w">Last cycle failed: {html.escape(error)}</p>')
-    if not cfg["tns"]["user_id"]:
+    if not cfg["tns"]["user_id"] or not cfg["tns"]["user_name"]:
         out.append(
             '<p class="w">TNS is not being checked. Set tns.user_id and tns.user_name in config.toml.</p>'
         )
@@ -107,7 +156,8 @@ def article(row, bands: dict[str, dict], checks: dict, draft_text: str) -> str:
     items += [f"Caution: {e(flag)}" for flag in flags]
     checks_and_draft = (
         f"<ul>{''.join(f'<li>{item}</li>' for item in items)}</ul>"
-        f'<p><a href="{e(tns_link(best))}">Live TNS check</a> (do this right before submitting)</p>'
+        f'<p>Live TNS check, right before submitting: <a href="{e(tns_link(best))}">within 5 arcsec</a>, '
+        f'and <a href="{e(tns_link(best, 60))}">within 60 arcsec</a> in case the first finds nothing</p>'
         "<details><summary>TNS report draft</summary>"
         f"<pre>{e(draft_text)}</pre></details></article>"
     )
@@ -156,10 +206,10 @@ def curve(bands: dict[str, dict]) -> str:
 # ---------------------------------------------------------------- TNS
 
 
-def tns_link(cand: dict) -> str:
+def tns_link(cand: dict, radius: int = 5) -> str:
     """The search page of the TNS for this position, for a person to open."""
     return "https://www.wis-tns.org/search?" + urlencode(
-        dict(ra=f"{cand['ra']:.6f}", decl=f"{cand['dec']:.6f}", radius=5, coords_unit="arcsec")
+        dict(ra=f"{cand['ra']:.6f}", decl=f"{cand['dec']:.6f}", radius=radius, coords_unit="arcsec")
     )
 
 

@@ -22,6 +22,7 @@ RNG = np.random.default_rng(7)
 def _isolated_database(tmp_path, monkeypatch):
     """No test writes to the user's candidate database, where nothing can be deleted."""
     monkeypatch.setenv("ACHIRD_DB", str(tmp_path / "shared.db"))
+    monkeypatch.setenv("ACHIRD_QUERY_RETRIES", "0")  # no waits; tests of the retries set their own
 
 
 @pytest.fixture(scope="session")

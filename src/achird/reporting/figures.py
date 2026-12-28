@@ -151,6 +151,28 @@ def completeness_plot(report: dict, path: Path) -> Path:
     return path
 
 
+def injection_stamps(report: dict, path: Path) -> Path:
+    """Injected sources before, after and as a difference, with what happened to them."""
+    stamps = report["stamps"]
+    fig, axes = plt.subplots(3, len(stamps), figsize=(1.35 * len(stamps) + 0.6, 4.6), squeeze=False)
+    for column, item in enumerate(stamps):
+        panels = (item["before"], item["after"], item["after"] - item["before"])
+        norm = _norm(item["after"])
+        for ax, name, data in zip(axes[:, column], ("before", "after", "difference"), panels):
+            ax.imshow(data, origin="lower", cmap="magma", norm=norm, interpolation="nearest")
+            ax.set_xticks([])
+            ax.set_yticks([])
+            if column == 0:
+                ax.set_ylabel(name, fontsize=8)
+        title = f"{item['outcome'].replace('_', ' ').lower()}\nlocal SNR {item['snr_local']:.0f}"
+        axes[0, column].set_title(title, fontsize=5.5)
+    stamp(fig, report["observation"]["data_kind"], "injected (artificial) sources")
+    fig.tight_layout(rect=(0, 0.04, 1, 1))
+    fig.savefig(path, dpi=130)
+    plt.close(fig)
+    return path
+
+
 def lightcurve_plot(ts: dict, path: Path) -> Path:
     fr = ts["frame"]
     fig, axes = plt.subplots(3, 1, figsize=(8, 7.5))

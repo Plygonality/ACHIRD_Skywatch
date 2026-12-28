@@ -12,7 +12,8 @@ field:
   comparison: nvss          # from VizieR: nvss, first, racs_low, wenss, tgss, gleam or vlssr
                             # from the ASTRON VO: apertif_dr1, apertif_bootes, apertif_elais, apertif_lockman, tgssadr or lolss
   comparison_flux_scale_error: 0.05  # fraction, for comparisons from the ASTRON VO; VizieR catalogues have their own value
-  comparison_limit_mjy: 2.5 # flux density at which the comparison catalogue is complete
+  comparison_limit_mjy: 2.5 # flux density at which the comparison catalogue is complete; 2.5 is for NVSS.
+                            # A survey without sources this faint gets an estimate from its own catalogue
 
 analysis:
   count_bins: 12

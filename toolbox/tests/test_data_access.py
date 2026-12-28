@@ -13,7 +13,12 @@ import numpy as np
 import pytest
 from astropy.table import MaskedColumn, Table
 
-from achird_radio.core.errors import ArchiveError, AuthenticationRequired, InvalidDataError
+from achird_radio.core.errors import (
+    ArchiveError,
+    AuthenticationRequired,
+    InvalidDataError,
+    ServiceUnavailable,
+)
 from achird_radio.data_access import (
     apertif,
     astron_vo,
@@ -177,6 +182,66 @@ def test_tap_cache_retry_and_rejection(monkeypatch):
     with pytest.raises(ArchiveError, match="no such column"):
         c.query("SELECT b FROM t")
     assert len(f.queries) == 1  # a rejected query is not repeated
+
+
+def test_a_service_that_does_not_answer_is_told_apart_and_left_alone(monkeypatch):
+    monkeypatch.setattr(tap.time, "sleep", lambda s: None)
+    # pyvo wraps the error of the connection like this
+    wrapped = type("DALFormatError", (Exception,), {"cause": ConnectionError("reset by peer")})
+    c, f = client("vizier", ("SELECT", Table({"a": [1]})), fail=[wrapped()] * 3)
+    with pytest.raises(ServiceUnavailable, match="problem of the service or the connection"):
+        c.query("SELECT a FROM t")
+    with pytest.raises(ServiceUnavailable, match="was not asked"):
+        c.query("SELECT a FROM t")
+    assert len(f.queries) == 3
+    monkeypatch.setattr(tap, "PAUSE_S", 0.0)  # later
+    assert len(c.query("SELECT a FROM t")) == 1
+    DALQueryError = type("DALQueryError", (Exception,), {})
+    c, _ = client("gaia", fail=[DALQueryError("no such column")])
+    with pytest.raises(ArchiveError) as e:
+        c.query("SELECT b FROM t")
+    assert not isinstance(e.value, ServiceUnavailable)
+
+
+def test_search_by_position_fits_the_service():
+    """The Chandra service has no CIRCLE and distinguishes capitals; both were seen on the live service."""
+    from astropy.coordinates import angular_separation
+
+    q = tap.obscore_query(registry.get("chandra"), 83.8, -5.4, 0.05)
+    assert "FROM ivoa.ObsCore" in q and "CIRCLE" not in q
+    assert "CIRCLE" in tap.obscore_query(registry.get("eso"), 83.8, -5.4, 0.05)
+    # run the condition itself, also across right ascension 0
+    r = np.random.default_rng(0)
+    ra, dec = (359.99 + r.uniform(-0.2, 0.2, 2000)) % 360, 60 + r.uniform(-0.1, 0.1, 2000)
+    text = tap.cone_without_geometry(359.99, 60.0, 0.05)
+    low, high = map(float, re.search(r"BETWEEN (\S+) AND (\S+) AND", text).groups())
+    names = {"SIN": np.sin, "COS": np.cos, "RADIANS": np.radians, "ra": ra, "dec": dec}
+    inside = eval(text.split(" AND ", 2)[2], {}, names) & (dec >= low) & (dec <= high)
+    want = np.degrees(angular_separation(*np.radians([ra, dec]), *np.radians([359.99, 60.0]))) <= 0.05
+    assert want.sum() > 50 and np.array_equal(inside, want)
+
+
+def test_a_request_whose_parameters_got_lost_is_repeated(monkeypatch):
+    monkeypatch.setattr(tap.time, "sleep", lambda s: None)
+    lost = type("DALQueryError", (Exception,), {})("query must not be null,lang must not be null")
+    c, f = client("eso", ("SELECT", Table({"a": [1]})), fail=[lost])
+    assert len(c.query("SELECT a FROM t")) == 1 and len(f.queries) == 2 and c.timeout_s == 300
+
+
+def test_a_query_that_hangs_ends():
+    import threading
+
+    class Hangs:
+        def search(self, adql, **kw):
+            threading.Event().wait(5)
+
+    c = tap.TapClient("gaia", service=Hangs(), retries=1, timeout_s=0.05)
+    with pytest.raises(ServiceUnavailable, match="no answer within 0.05 s"):
+        c.query("SELECT a FROM t")
+    with pytest.raises(ServiceUnavailable, match="cone search.*TimeoutError"):
+        vo.limited("The cone search", lambda: (_ for _ in ()).throw(TimeoutError("x")))
+    with pytest.raises(InvalidDataError, match="above 0"):
+        tap.TapClient("gaia", timeout_s=0)
 
 
 def test_truncated_results_are_not_silent():
@@ -694,6 +759,7 @@ def test_unified_search_keeps_failures_visible(monkeypatch):
     )
     assert len(t) == 1 and t["freq_max_hz"][0] == pytest.approx(299792458 / 0.0013)
     assert t.meta["searched"] == {"alma": 1, "eso": 0} and "down" in t.meta["failed"]["casda"]
+    assert t.meta["unavailable"] == ["casda"]
     with pytest.raises(InvalidDataError, match="No TAP service was found"):
         unified.search((10, 20), archives=["meerkat"])
 
@@ -799,3 +865,10 @@ def test_live_services_answer():
     """Fails as well when the network does not allow an archive's host."""
     t = unified.check()
     assert all(t["ok"]), t[~t["ok"]]
+
+
+@pytest.mark.live
+@pytest.mark.parametrize("key", ["chandra", "eso"])
+def test_live_search_by_position(key):
+    t = unified.search((83.8, -5.4), 0.05, [key], top=3)
+    assert not t.meta["failed"] and len(t) == 3

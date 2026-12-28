@@ -17,6 +17,7 @@ from astropy.time import Time
 log = logging.getLogger("hunter")
 COLS = ["fileSetName", "program", "detector", "optical_element", "exposure_type", "exposure_start_time"]
 ROW_CAP = 5000
+FILTERS = ("F062", "F087", "F106", "F129", "F146", "F158", "F184", "F213")
 
 
 class Mast:
@@ -47,18 +48,52 @@ class Mast:
 
     def _tables(self, program: int | None) -> Iterator:
         """The rows of one programme, or of all: in one table if they fit, otherwise per detector."""
-        of_program = {"program": program} if program else {}
         if program:
-            table = self._query(product_type="l2", **of_program)
+            table = self._query(product_type="l2", program=program)
             if table is not None and len(table) < ROW_CAP:
                 yield table
                 return
         for number in range(1, 19):
-            table = self._query(product_type="l2", detector=f"WFI{number:02d}", **of_program)
+            detector = f"WFI{number:02d}"
+            if program:
+                yield from self._one_programme(program, detector)
+            else:
+                yield from self._all_programmes(detector)
+
+    def _all_programmes(self, detector: str) -> Iterator:
+        """All rows of a detector. The answers are sorted by programme, so after a full one the search goes on
+        with the last programme in it, which may be cut off.
+        """
+        criteria: dict = {}
+        while True:
+            table = self._query(product_type="l2", detector=detector, **criteria)
+            if table is None or len(table) < ROW_CAP:
+                yield table if table is not None else []
+                return
+            programmes = [int(p) for p in table["program"]]
+            last = programmes[-1]
+            if programmes != sorted(programmes):
+                log.warning("%s: the answer of MAST is not sorted, so exposures can be missing", detector)
+            yield table
+            if programmes[0] == last:  # nothing but this programme fits in one answer
+                yield from self._one_programme(last, detector)
+                criteria = {"program": f">{last}"}
+            else:
+                criteria = {"program": f">={last}"}
+
+    def _one_programme(self, program: int, detector: str) -> Iterator:
+        """All rows of a detector and programme: in one table if they fit, otherwise per filter."""
+        table = self._query(product_type="l2", detector=detector, program=program)
+        if table is None or len(table) < ROW_CAP:
+            yield table if table is not None else []
+            return
+        for name in FILTERS:
+            table = self._query(product_type="l2", detector=detector, program=program, optical_element=name)
             if table is not None and len(table) >= ROW_CAP:
                 log.warning(
-                    "programme %s WFI%02d hit the %d row cap: results incomplete", program, number, ROW_CAP
-                )
+                    "programme %s %s %s hit the %d row cap: results incomplete",
+                    program, detector, name, ROW_CAP,
+                )  # fmt: skip
             yield table if table is not None else []
 
     def exposures(self, programs: Iterable[int]) -> list[dict]:

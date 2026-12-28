@@ -10,9 +10,9 @@ from typing import Any
 import numpy as np
 from astropy.table import Table
 
-from achird_radio.core.errors import InvalidDataError
+from achird_radio.core.errors import InvalidDataError, ServiceUnavailable
 from achird_radio.data_access import registry, space, vo
-from achird_radio.data_access.tap import TapClient, obscore_query
+from achird_radio.data_access.tap import TapClient, obscore_query, unavailable
 
 COLUMNS = {
     "archive": "U16",
@@ -117,7 +117,8 @@ def search(
 ) -> Table:
     """Search many archives at once and return one table with the columns in :data:`COLUMNS`.
 
-    Archives that fail do not stop the others. They are listed with the reason in ``table.meta["failed"]``; an
+    Archives that fail do not stop the others. They are listed with the reason in ``table.meta["failed"]``,
+    and those that did not answer at all also in ``table.meta["unavailable"]``; an
     empty result from an archive that answered is listed in ``table.meta["searched"]`` with 0 rows. Check both
     before concluding that no data exist.
     """
@@ -158,7 +159,8 @@ def search(
                 None,
             )
         except Exception as exc:  # noqa: BLE001 - reported per archive
-            return name, None, f"{type(exc).__name__}: {str(exc).splitlines()[0]}"
+            down = isinstance(exc, ServiceUnavailable) or unavailable(exc)
+            return name, None, (f"{type(exc).__name__}: {str(exc).splitlines()[0]}", down)
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         res = list(pool.map(one, names))
@@ -182,7 +184,8 @@ def search(
         target=(float(p.ra.deg), float(p.dec.deg)),
         radius_deg=radius_deg,
         searched={n: len(t) for n, t, e in res if e is None},
-        failed={n: e for n, _, e in res if e is not None},
+        failed={n: e[0] for n, _, e in res if e is not None},
+        unavailable=[n for n, _, e in res if e is not None and e[1]],
         row_limit=top,
     )
     return out

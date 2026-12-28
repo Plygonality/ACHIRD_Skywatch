@@ -18,7 +18,7 @@ from achird_radio.core.provenance import RunRecord
 from achird_radio.multiwavelength import astrometry, crossid, forced, sed
 from achird_radio.source_finding import catalog as cats
 from achird_radio.visualisation import plots
-from achird_radio.workflows.common import Report, read_json, write_json
+from achird_radio.workflows.common import Report, number, read_json, write_json
 
 logger = logging.getLogger(__name__)
 TRUE_Q0, TRUE_OFFSET, ZERO_POINT = 0.8, (0.35, -0.20), 28.0
@@ -431,8 +431,9 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
     r.add(
         "Identified",
         (
-            f"{i['n_identified']} of {i['n_radio']}; estimated reliability {i['reliability']:.3f}, "
-            f"completeness {i['completeness']:.3f}"
+            f"{i['n_identified']} of {i['n_radio']}; estimated reliability "
+            f"{number(i['reliability'], '.3f')}, "
+            f"completeness {number(i['completeness'], '.3f')}"
         ),
         n_identified=i["n_identified"],
         reliability=i["reliability"],
@@ -448,7 +449,7 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
         )
     r.add(
         "Radio spectra",
-        f"{s['n_fitted']} sources, median index {s['median_alpha']:.3f}",
+        f"{s['n_fitted']} sources, median index {number(s['median_alpha'], '.3f')}",
         median_alpha=s["median_alpha"],
     )
     r.add(

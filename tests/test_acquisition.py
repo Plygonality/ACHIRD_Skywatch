@@ -9,13 +9,17 @@ import os
 import stat
 import tarfile
 
+import numpy as np
 import pandas as pd
 import pytest
 from astropy.table import Table
 
 import achird.acquisition.downloader as dl
 from achird.acquisition import download, mast_products, mast_search, obscore_search, verify_download
-from achird.core.errors import ArchiveError, IntegrityError
+from achird.acquisition.derived import cutout
+from achird.adapters.base import classify_kind, open_dataset
+from achird.cli import main as cli_main
+from achird.core.errors import ArchiveError, IntegrityError, InvalidDataError
 
 
 class Resp:
@@ -291,3 +295,127 @@ def test_records_with_the_old_name_still_count(tmp_path, fits_bytes):
     assert verify_download(tmp_path / "o.fits")["status"] == "VERIFIED"
     again = download(URL, tmp_path, archive="MAST", filename="o.fits", session=s)
     assert len(s.calls) == 1 and again.sha256 == rec.sha256 and again.achird_version == rec.achird_version
+
+
+# ---------------------------------------------------------------- redirects, folders and derived files
+
+BUCKET = "https://stpubdata.s3.us-east-1.amazonaws.com/tess/public/x_lc.fits"
+
+
+class Redirect(Session):
+    """MAST answers with a redirect to where the file is."""
+
+    def __init__(self, body, target):
+        super().__init__(body)
+        self.target = target
+
+    def get(self, url, headers=None, **kw):
+        if "mast.stsci.edu" in url:
+            self.calls.append((url, dict(headers or {})))
+            return Resp(307, headers={"Location": self.target})
+        return super().get(url, headers, **kw)
+
+
+def test_mast_may_redirect_to_its_public_bucket(tmp_path, fits_bytes, monkeypatch):
+    monkeypatch.setenv("MAST_API_TOKEN", "secret")
+    s = Redirect(fits_bytes, BUCKET)
+    rec = download(
+        "https://mast.stsci.edu/api/v0.1/Download/file?uri=x",
+        tmp_path,
+        archive="MAST",
+        filename="l.fits",
+        session=s,
+    )
+    assert rec.served_by == "stpubdata.s3.us-east-1.amazonaws.com"
+    assert "Authorization" in s.calls[0][1] and "Authorization" not in s.calls[1][1]
+    assert verify_download(tmp_path / "l.fits")["status"] == "VERIFIED"
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        BUCKET.replace("https", "http"),
+        BUCKET.replace("stpubdata", "evil"),
+        BUCKET.replace("stpubdata", "stpubdata.evil"),
+        "https://s3.us-east-1.amazonaws.com/evil/x.fits",
+    ],
+)
+def test_other_buckets_are_refused(tmp_path, fits_bytes, target):
+    with pytest.raises(ArchiveError):
+        download(
+            "https://mast.stsci.edu/f",
+            tmp_path,
+            archive="MAST",
+            filename="l.fits",
+            session=Redirect(fits_bytes, target),
+        )
+    assert not (tmp_path / "l.fits").exists()
+
+
+@pytest.fixture
+def folder(tmp_path, fits_bytes):
+    for name in ("a.fits", "sub/b.fits"):
+        target = tmp_path / name
+        download(URL, target.parent, archive="MAST", filename=target.name, session=Session(fits_bytes))
+    (tmp_path / "notes.txt").write_text("no record")
+    return tmp_path
+
+
+def test_verify_a_folder(folder, capsys):
+    assert cli_main(["verify", str(folder)]) == 0
+    reports = json.loads(capsys.readouterr().out)
+    assert [r["status"] for r in reports] == ["VERIFIED", "VERIFIED"]
+    (folder / "a.fits").chmod(0o644)
+    (folder / "a.fits").write_bytes(b"changed")
+    (folder / "sub" / "b.fits").chmod(0o644)  # Windows does not delete a read-only file
+    (folder / "sub" / "b.fits").unlink()
+    assert cli_main(["verify", str(folder)]) == 1
+    captured = capsys.readouterr()
+    assert [r["status"] for r in json.loads(captured.out)] == ["MODIFIED_SINCE_DOWNLOAD", "FILE_MISSING"]
+    assert "0 of 2 files verified" in captured.err
+
+
+def test_verify_an_empty_folder_is_no_success(tmp_path, capsys):
+    assert cli_main(["verify", str(tmp_path)]) == 1
+    assert json.loads(capsys.readouterr().out)[0]["status"] == "NO_ACQUISITION_RECORD"
+
+
+def test_a_cutout_keeps_the_record_of_its_parent(folder, capsys):
+    out = folder / "cut.fits"
+    args = ["cutout", str(folder / "a.fits"), "--out", str(out), "--x", "80", "--y", "70", "--size", "64"]
+    assert cli_main(args) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["status"] == "VERIFIED_DERIVED"
+    parent = verify_download(folder / "a.fits")
+    assert report["derived_from"][0]["sha256"] == parent["sha256"]
+    whole, part = open_dataset(folder / "a.fits"), open_dataset(out)
+    assert part.shape == (64, 64)
+    np.testing.assert_array_equal(part.science, whole.science[38:102, 48:112])
+    np.testing.assert_allclose(part.pixel_to_world(0, 0), whole.pixel_to_world(48, 38))
+    # and a cutout of the cutout still leads back to the download
+    again = cutout(out, folder / "again.fits", 30, 30, 20)
+    assert verify_download(again)["status"] == "VERIFIED_DERIVED"
+    assert verify_download(again)["derived_from"][0]["derived_from"][0]["sha256"] == parent["sha256"]
+
+
+def test_what_a_derived_file_counts_as(folder):
+    verified = {
+        "derived_from": [{"file": "a", "sha256": "1", "verified": True}],
+        "archive": "MAST",
+        "operation": "cut",
+    }
+    kind, note = classify_kind(verified, observatory="HST")
+    assert kind == "OBSERVATION" and "Derived product" in note and "Not an archive product" in note
+    verified["derived_from"][0]["verified"] = False
+    kind, note = classify_kind(verified, observatory="HST")
+    assert kind == "UNVERIFIED" and "Derived product" in note
+    assert "Derived" not in classify_kind(None, observatory="HST")[1]
+
+
+def test_a_cutout_of_an_unknown_file_stays_unverified(tmp_path, small_fits):
+    out = cutout(small_fits, tmp_path / "c.fits", 50, 50, 30)
+    assert verify_download(out)["status"] == "DERIVED_FROM_UNVERIFIED"
+    with pytest.raises(InvalidDataError):
+        cutout(small_fits, tmp_path / "c.fits", 5000, 50, 30)
+    with pytest.raises(InvalidDataError):
+        cutout(out, out, 5, 5, 3)

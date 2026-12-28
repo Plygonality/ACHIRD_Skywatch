@@ -5,21 +5,28 @@ from __future__ import annotations
 from typing import Any
 
 import numpy as np
+from achird.core.services import _number, with_deadline
 from astropy import units as u
 from astropy.coordinates import SkyCoord
 from astropy.table import Table
 
 from achird_radio.core.cache import TableCache, key_for
-from achird_radio.core.errors import ArchiveError, InvalidDataError, need
+from achird_radio.core.errors import ArchiveError, InvalidDataError, ServiceUnavailable, need
+from achird_radio.data_access.tap import TIMEOUT_S, unavailable
+
+
+def limited(what: str, function):
+    """The result of a request, within the time limit of all queries."""
+    try:
+        return with_deadline(function, _number("ACHIRD_QUERY_TIMEOUT", TIMEOUT_S))
+    except Exception as exc:  # noqa: BLE001 - pyvo raises many types
+        kind = ServiceUnavailable if unavailable(exc) else ArchiveError
+        raise kind(f"{what} failed: {type(exc).__name__}: {exc}") from exc
 
 
 def _call(kind: str, url: str, func, use_cache: bool, **params: Any) -> Table:
     def make() -> Table:
-        try:
-            r = func()
-        except Exception as exc:  # noqa: BLE001 - pyvo raises many types
-            raise ArchiveError(f"The {kind} request to {url} failed: {type(exc).__name__}: {exc}") from exc
-        t = r.to_table()
+        t = limited(f"The {kind} request to {url}", func).to_table()
         for c in t.colnames:
             if t[c].dtype == object:
                 t[c] = ["" if v is None else str(v) for v in t[c]]
@@ -85,10 +92,7 @@ def spectrum_search(url: str, ra: float, dec: float, diameter_deg: float, use_ca
 def datalink(url: str, semantics: str | None = "#this") -> Table:
     """Resolve a DataLink document into its links. ``semantics=None`` returns all of them."""
     mod = need("pyvo.dal.adhoc", purpose="DataLink")
-    try:
-        res = mod.DatalinkResults.from_result_url(url)
-    except Exception as exc:  # noqa: BLE001
-        raise ArchiveError(f"Could not read the DataLink document {url}: {exc}") from exc
+    res = limited(f"Reading the DataLink document {url}", lambda: mod.DatalinkResults.from_result_url(url))
     rows = [
         (
             str(r.get("access_url") or ""),

@@ -29,6 +29,10 @@ ntfy_topic = "{topic}"    # anyone who knows this name can read alerts, so they 
 cutouts_per_cycle = 3     # look at this many candidates in the images, two of about 200 MB each. \
 0 = off, which lets far more false finds through
 
+[network]
+timeout = 45              # seconds to wait for an answer of SIMBAD or VizieR
+retries = 2               # then the service counts as down until the next cycle
+
 [candidates]
 db = ""                   # "" = the database that all ACHIRD tools share
 

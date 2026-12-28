@@ -42,6 +42,7 @@ Conversion between Measurement Sets, FITS and CASA images.
 Exceptions. They extend the :mod:`achird` hierarchy, so `except AchirdError` catches everything raised on purpose.
 
 - class `AuthenticationRequired`: The archive needs credentials that were not supplied, or refused the ones it was given.
+- class `ServiceUnavailable`: The archive did not answer. That is an outage or a network problem, not an error in the query, and it says nothing about whether there are data.
 - class `ConvergenceError`: An iterative solver did not converge and the caller asked for that to be an error.
 - class `ExternalToolError`: An external program (WSClean, DP3, AOFlagger, ...) is missing or failed.
 - `container_only(package)`: True for a package that PyPI does not offer for this system, so that it needs the container.
@@ -270,7 +271,9 @@ TAP client with safe query building, caching, retries and truncation checks.
 - `adql_string(value)`
 - `adql_number(value)`
 - `cone(ra, dec, radius_deg, ra_col='ra', dec_col='dec')`: ADQL condition for a circle. `ra_col` and `dec_col` are column names.
+- `cone_without_geometry(ra, dec, radius_deg, ra_col='ra', dec_col='dec')`: The same circle as :func:`cone`, for services that do not know the geometry functions of ADQL.
 - `select(table, columns=None, where=None, top=None, order_by=None)`: Build a SELECT statement. The entries of `where` are complete conditions, joined with AND.
+- `unavailable(exc)`: Whether the service is the problem and not the query. pyvo keeps the original error in `cause`.
 - class `TapClient`: Client for one service. `service` replaces the network service in tests.
   - `.service(self)`
   - `.query(self, adql, *, maxrec=None, mode='sync', refresh=False, allow_truncated=False, uploads=None, timeout_s=3600)`: Run a query and return a table with units.
@@ -292,6 +295,7 @@ One search over many archives, and a check of which services answer.
 
 Simple VO protocols: cone search (SCS), image access (SIAP 1 and 2), spectra (SSAP) and DataLink.
 
+- `limited(what, function)`: The result of a request, within the time limit of all queries.
 - `cone_search(url, ra, dec, radius_deg, verbosity=2, use_cache=True)`
 - `image_search(url, ra, dec, size_deg, version=1, fmt='image/fits', use_cache=True)`
 - `spectrum_search(url, ra, dec, diameter_deg, use_cache=True)`
@@ -501,7 +505,8 @@ Island detection with elliptical Gaussian fits.
 - `condon_errors(peak, maj, mnr, pa, rms, beam)`: 1σ errors of a fitted Gaussian. Sizes are fitted (convolved) FWHM in arcsec; `peak` and `rms` have the same unit.
 - `propagate_errors(p, e, n, rms, beam, fix_shape=False)`: 1σ errors of (peak, east, north, maj, min, pa, total) per component of an unweighted least-squares fit.
 - `fit_island(z, e, n, rms, beam, max_gauss, fix_shape, ppb)`: Fit 1 to `max_gauss` Gaussians, adding one while that improves the BIC. Returns parameters, reduced χ² and convergence.
-- `find_sources(img, config=None, rms=None, background=None)`: Detect and fit sources in an image in Jy/beam. Returns a table in the standard source schema.
+- `find_sources(img, config=None, rms=None, background=None)`: Detect sources in an image in Jy/beam and fit Gaussians. Returns a table in the standard source schema, with one row per Gaussian: a bright or extended source can take several. Use :func:`group_components` for the flux of whole sources.
+- `group_components(t, beam)`: Join the Gaussians of :func:`find_sources` that describe one source, as PyBDSF and the LoTSS catalogues do.
 - `model_image(cat, img, only=None)`: Image (Jy/beam) of the fitted Gaussians, to subtract from the data or to look at the residuals.
 
 ### `source_finding.pybdsf`
@@ -803,6 +808,7 @@ Shared parts of the workflows: configuration, run records, the report, and start
   - `.ran(self)`
   - `.passed(self)`
   - `.to_dict(self)`
+- `number(value, spec='', scale=1.0)`: A number for a report. A value that could not be measured is None, because JSON has no NaN.
 - class `Report`: Collects results and writes `summary.json` and `report.md`.
   - `.add(self, name, text, **data)`
   - `.check(self, name, value, low, high, note='')`

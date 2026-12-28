@@ -52,7 +52,8 @@ undocumented and are not silently treated as good.
 achird search --ra 53.16 --dec -27.78 --radius 2 --missions JWST,HST --out found.csv
 achird products 87602960 --out products.csv     # MAST obsid(s) from the search
 achird download --products products.csv --dest data/raw
-achird verify data/raw/*.fits
+achird verify data/raw                          # everything in the folder, or name single files
+achird cutout --help                            # a part of a large image, with a record of its origin
 ```
 
 Downloads are HTTPS-only to known archive hosts, resumable, checked for size,

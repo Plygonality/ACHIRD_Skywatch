@@ -21,24 +21,33 @@ systemd timer. The extra `all` includes it too. The smaller `transient-hunter` e
 Coming from the standalone 0.1.0 package: the settings folder and database are unchanged. Rerun `setup.ps1`, or
 `pip uninstall transient-hunter` before installing, because both packages provide the `hunter` command.
 
-Commands: `achird hunter doctor`, `achird hunter run`, `achird hunter open`, `achird hunter test-push`. The first command,
+Commands: `achird hunter doctor`, `achird hunter run`, `achird hunter open`, `achird hunter test-push`,
+`achird hunter compare-again`. The last one uses the current rules on catalogues that were compared by an older version,
+without new downloads: the next run does the work, and candidates that it does not find again are set aside. The first command,
 `hunter`, still works.
 
 ## How it keeps false finds out
 
-Most sources that seem to appear or vanish in Roman's catalogues did not. Two things cause nearly all of them:
+Most sources that seem to appear or vanish in Roman's catalogues did not. Three things cause nearly all of them:
 
 * **The catalogue misses a source that is there**, for example where the diffraction spike of a bright star crosses it. So a
   source only counts as gone if the catalogues do list it in every exposure of the dates on which it is bright.
 * **The catalogue lists a piece of a diffraction spike.** Spikes lie elsewhere on every date. Something new that is wider
   than 1.2 arcsec is left out, because a point source is not that wide.
+* **The catalogue divides a galaxy into other pieces on every date.** In the COSMOS field, 83% of the 378 vanished sources
+  lie inside a neighbouring source in the exposures without them. The cautions on the dashboard name the signs: wider
+  than a star, inside a neighbour, a displaced match, or magnitudes that differ within minutes. They lower the score, but
+  drop nothing, because a supernova in a galaxy shows the same signs. AT 2026ajoc has all of them.
+
+The score is the order of looking. It follows from 57 candidates whose images were checked: a change measured on both
+dates was real in 3 of 4, a source that appeared in 5 of 18, and one that vanished in 2 of 35.
 
 What is left and reaches `alert.min_score` is looked at in the images, `alert.cutouts_per_cycle` candidates per cycle:
 
 * It measures the source in one image of each date. If it is there on both dates without a change of at least
   `detect.min_delta_mag`, it gets the status `artefact`. So does a line, such as a spike.
 * If it is there on both dates but changed, the measured change replaces the limit from the catalogue.
-* Artefacts stay on the dashboard, below the rest. They cause no alert and do not go in the shared list.
+* Artefacts stay on the dashboard, in a section of their own, as do known objects. They cause no alert and do not go in the shared list.
 * A candidate that has to wait for its turn is reported after its images were looked at. If the images cannot be read
   in three cycles, it is reported with `Images: not checked`. This is also the case with `cutouts_per_cycle = 0`, or
   without the packages of the extra `transient-hunter-images`.
@@ -57,6 +66,9 @@ What is left and reaches `alert.min_score` is looked at in the images, `alert.cu
 ## What it does not do
 
 * **It never submits to TNS.** A report is public and carries your name. You look at the cutouts, open the live TNS link, submit.
+* **It misses some transients.** An audit of 0.1.2 found 11 of 21 transients in TNS that Roman discovered. Why the other
+  10 were missed is not known. The test `tests/test_transient_hunter_benchmark.py` guards two of them, AT 2026anlz and
+  AT 2026ajoc, with real catalogue rows.
 * It finds nothing in a field with one epoch. Two epochs in the same filter are the minimum.
 * It works from catalogues, not difference images. Transients blended into a bright galaxy core are missed.
 * The TNS copy is refreshed from a daily file, so the live link matters.
@@ -65,22 +77,21 @@ What is left and reaches `alert.min_score` is looked at in the images, `alert.cu
 
 ## Status
 
-Tested end to end on synthetic catalogues and images (`pytest tests/test_transient_hunter.py`), and on 26 December 2026 on
-1,296 of Roman's public catalogues of the COSMOS field (programmes 1049 and 1095, 24 October to 8 December 2026):
+Tested end to end on synthetic catalogues and images (`pytest tests/test_transient_hunter.py`), and in December 2026 on
+1,296 of Roman's public catalogues of the COSMOS field (programmes 1049 and 1095, 24 October to 8 December 2026). Both
+versions compared the same catalogues, and the same 57 images were judged once:
 
-| Step | Candidates |
-|---|---|
-| Changed between dates according to the catalogues | 440 |
-| Reached `alert.min_score` | 58 |
-| Known star, according to Gaia | 2 |
-| Looked at in the images | 56 |
-| Dropped: did not change | 36 |
-| Dropped: diffraction spike | 10 |
-| Below `alert.min_score` with the change measured in the images | 2 |
-| Reported | 8 |
+| Step | 0.1.2 | 0.1.3 |
+|---|---|---|
+| Changed between dates according to the catalogues | 440 | 440 |
+| Reached `alert.min_score` and looked at in the images | 57 | 34 |
+| Dropped: did not change, or a diffraction spike | 47 | 26 |
+| Left | 10 | 8 |
+| Known transients among those left | 2 | 2 |
 
-AT 2026anlz, the known transient in this field, is one of the 8: it faded by 1.6 mag in F062. The others are not confirmed.
-One is a faint diffraction spike that the check missed and one was too faint to measure, so look at the images yourself.
+The two candidates that 0.1.3 no longer looks at vanished in one filter. They stay on the dashboard; lower
+`alert.min_score` to have them checked too. The known transients are AT 2026anlz, which faded by 1.7 mag in F062, and
+AT 2026ajoc, which appeared. The other six are not confirmed, so look at the images yourself.
 
 The search on MAST, the catalogues, the images and Gaia have been used live, Gaia through VizieR's mirror at Harvard. The
 connections to TNS and SIMBAD have only been tested with simulated answers. `achird hunter doctor` tests each service, with

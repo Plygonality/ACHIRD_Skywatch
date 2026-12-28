@@ -13,8 +13,8 @@ An adapter turns one file into one ACHIRD model object (an
 5. Decide :class:`~achird.core.vocabulary.DataKind` conservatively. A file is
    an ``OBSERVATION`` only when ACHIRD's own acquisition record (a sidecar
    written at download time whose SHA-256 matches the file) names a public
-   archive. Otherwise it is ``UNVERIFIED`` (or ``SIMULATION``/``SYNTHETIC``
-   when metadata says so).
+   archive, or when ACHIRD made it from such files. Otherwise it is
+   ``UNVERIFIED`` (or ``SIMULATION``/``SYNTHETIC`` when metadata says so).
 
 To add an observatory, subclass :class:`ObservatoryAdapter`, implement
 :meth:`identify` and :meth:`open`, and call :func:`register`. See
@@ -162,6 +162,8 @@ def classify_kind(
             DataKind.SIMULATION,
             f"Metadata identifies an instrument simulation, not a {observatory} exposure.",
         )
+    if acquisition and "derived_from" in acquisition:
+        return _derived_kind(acquisition)
     if acquisition and acquisition.get("archive"):
         return (
             DataKind.OBSERVATION,
@@ -174,6 +176,19 @@ def classify_kind(
         "proving it is an archive observation. Download it with 'achird download' or treat "
         "results as unverified.",
     )
+
+
+def _derived_kind(record: dict[str, Any]) -> tuple[DataKind, str]:
+    """The kind of a file that ACHIRD made from others: an observation only if all of them were verified."""
+    parents = record["derived_from"]
+    names = "; ".join(f"{p.get('file')} (sha256 {str(p.get('sha256'))[:12]}…)" for p in parents)
+    made = f"Derived product: {record.get('operation')}, made by ACHIRD from {names}"
+    if parents and all(p.get("verified") for p in parents):
+        return (
+            DataKind.OBSERVATION,
+            f"{made}, a verified download from {record.get('archive')}. Not an archive product itself.",
+        )
+    return DataKind.UNVERIFIED, f"{made}, which has no matching acquisition record."
 
 
 _BUILTIN_LOADED = False

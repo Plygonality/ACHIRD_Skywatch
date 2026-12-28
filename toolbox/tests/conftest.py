@@ -35,6 +35,7 @@ def _isolated_cache(tmp_path_factory, monkeypatch):
     """No test reads or writes the user's cache or candidate database."""
     monkeypatch.setenv("ACHIRD_DB", str(tmp_path_factory.mktemp("db") / "candidates.db"))
     monkeypatch.setenv("ACHIRD_RADIO_CACHE_DIR", str(tmp_path_factory.mktemp("cache")))
+    monkeypatch.setattr("achird_radio.data_access.tap._down", {})  # services that did not answer
 
 
 @pytest.fixture(scope="session")

@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from achird.acquisition.derived import record_derived
 from achird.core.jsonutil import json_safe
 from achird.core.provenance import write_json
 from achird.reporting import figures
@@ -28,7 +29,7 @@ def write_injection_report(report: dict, out: Path) -> dict[str, Path]:
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     paths = {"json": out / "injection_recovery.json", "table": out / "injections.csv"}
-    write_json(paths["json"], _strip(report))
+    write_json(paths["json"], _strip({k: v for k, v in report.items() if k != "stamps"}))
     report["table"].to_csv(paths["table"], index=False)
     paths["plot"] = figures.completeness_plot(report, out / "completeness.png")
     o = report["observation"]
@@ -51,6 +52,15 @@ def write_injection_report(report: dict, out: Path) -> dict[str, Path]:
     d.image(paths["plot"], "Completeness versus injected flux with Wilson 95% intervals.")
     d.h("Completeness by flux bin")
     d.table(pd.DataFrame(report["completeness_by_flux"]))
+    d.h("Completeness by local signal-to-noise ratio and crowding")
+    d.table(pd.DataFrame(report["completeness_by_local_snr"]))
+    d.table(pd.DataFrame(report["completeness_by_crowding"]))
+    d.kv(report["crowding_definitions"])
+    d.h("What happened to the injections")
+    d.kv({f"{k} ({report['outcome_definitions'][k]})": v for k, v in report["outcomes"].items()})
+    if report["stamps"]:
+        paths["stamps"] = figures.injection_stamps(report, out / "injection_stamps.png")
+        d.image(paths["stamps"], "Some injections before, after and as a difference; lost ones first.")
     d.h("Positional accuracy (recovered injections)")
     d.kv(report["positional_accuracy"] or {"status": "no recoveries"})
     d.h("Photometric accuracy")
@@ -138,6 +148,7 @@ def write_spectrum_report(sp: dict, out: Path) -> dict[str, Path]:
     for ln in sp["lines"]:
         r = {k: v for k, v in ln.items() if k != "identifications"}
         r["identification_candidates"] = ", ".join(i["line"] for i in ln["identifications"])
+        r["identification_status"] = ln["identifications"][0]["status"] if ln["identifications"] else ""
         rows.append(r)
     lines = pd.DataFrame(rows)
     lines.to_csv(paths["lines"], index=False)
@@ -179,6 +190,7 @@ def write_spectrum_report(sp: dict, out: Path) -> dict[str, Path]:
             "integrated_flux_err",
             "equivalent_width",
             "identification_candidates",
+            "identification_status",
             "fit_status",
         )
         if c in lines
@@ -207,6 +219,9 @@ def write_cube_report(mom: dict, out: Path) -> dict[str, Path]:
         if wcs is not None:
             hdr.update(wcs.to_header())
         fits.PrimaryHDU(np.asarray(mom[k], np.float32), hdr).writeto(paths[k], overwrite=True)
+        source = (mom["cube"].get("provenance") or {}).get("path")
+        if source and Path(source).is_file():
+            record_derived(paths[k], [source], f"{k} of the cube; mask: {mom['mask_rule']}")
     write_json(out / "moments.json", _strip(mom))
     paths["plot"] = figures.moments_plot(mom, out / "moments.png")
     d = Document(f"ACHIRD cube moments: {mom['cube'].get('file') or ''}")

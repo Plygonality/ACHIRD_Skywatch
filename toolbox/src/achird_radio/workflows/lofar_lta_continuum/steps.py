@@ -474,7 +474,12 @@ def image(cfg: dict[str, Any], calibrated: str | Path, out: str | Path) -> None:
 
 def _finder(cfg):
     c = cfg["finding"]
-    return lambda im: gaussfit.find_sources(im, gaussfit.FinderConfig(c["peak_sigma"], c["island_sigma"]))
+
+    def find_grouped(im):
+        t = gaussfit.find_sources(im, gaussfit.FinderConfig(c["peak_sigma"], c["island_sigma"]))
+        return gaussfit.group_components(t, im.require_beam())
+
+    return find_grouped
 
 
 def find(cfg: dict[str, Any], img: str | Path, out: str | Path) -> None:

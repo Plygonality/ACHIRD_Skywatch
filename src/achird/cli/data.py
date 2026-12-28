@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
 from achird.cli.common import print_json
 
@@ -79,11 +80,27 @@ def cmd_download(args):
 
 
 def cmd_verify(args):
+    from achird.acquisition.downloader import verify_directory, verify_download
+
+    reps = []
+    for name in args.files:
+        if not Path(name).is_dir():
+            reps.append(verify_download(name))
+            continue
+        found = verify_directory(name)
+        reps += found or [{"file": name, "status": "NO_ACQUISITION_RECORD"}]
+    print_json(reps)
+    good = sum(r["status"] in ("VERIFIED", "VERIFIED_DERIVED") for r in reps)
+    print(f"{good} of {len(reps)} files verified.", file=sys.stderr)
+    return 0 if good == len(reps) else 1
+
+
+def cmd_cutout(args):
+    from achird.acquisition.derived import cutout
     from achird.acquisition.downloader import verify_download
 
-    reps = [verify_download(f) for f in args.files]
-    print_json(reps)
-    return 0 if all(r["status"] == "VERIFIED" for r in reps) else 1
+    print_json(verify_download(cutout(args.file, args.out, args.x, args.y, args.size)))
+    return 0
 
 
 def register(add) -> None:
@@ -110,4 +127,10 @@ def register(add) -> None:
     s.add_argument("--max-files", type=int, default=10)
     s.add_argument("--yes", action="store_true", help="confirm downloading more than --max-files")
     s = add("verify", cmd_verify, "re-check downloaded files against their acquisition records")
-    s.add_argument("files", nargs="+")
+    s.add_argument("files", nargs="+", help="files, or folders to check with everything in them")
+    s = add("cutout", cmd_cutout, "save a part of a FITS image, with a record of the file it comes from")
+    s.add_argument("file")
+    s.add_argument("--out", required=True, help="the FITS file to write")
+    s.add_argument("--x", type=float, required=True, help="centre, 0-based pixels")
+    s.add_argument("--y", type=float, required=True)
+    s.add_argument("--size", type=int, default=1000, help="pixels (default 1000)")

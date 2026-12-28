@@ -131,6 +131,8 @@ def _counterpart_not_excluded(cited: list[dict]) -> str | None:
     found = set().union(*(_statuses(e) for e in crossmatches))
     if found & {"MATCHED", "AMBIGUOUS"}:
         return "a catalogue counterpart (MATCHED/AMBIGUOUS) exists."
+    if "NOT_QUERIED" in found:
+        return "at least one catalogue was not asked; run the cross-match again."
     if "QUERY_FAILED" in found:
         return "at least one catalogue query failed; re-run it."
     if "NO_MATCH" not in found:

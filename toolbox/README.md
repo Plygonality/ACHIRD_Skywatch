@@ -22,7 +22,7 @@ Existing programs do the heavy work where good ones exist: WSClean, DP3, AOFlagg
 
 ## Install
 
-Achird Radio is installed together with ACHIRD. It is partly C++, so on Linux and macOS you need a C++ compiler. From the main folder of the repository, in a virtual environment:
+Achird Radio is installed together with ACHIRD. It is partly C++, so on Linux and macOS you need a C++ compiler; on Debian and Ubuntu, `sudo apt install g++ python3-dev python3-venv`. From the main folder of the repository, in a virtual environment:
 
 ```bash
 pip install -e ".[all]" -e "./toolbox[all]"
@@ -41,25 +41,25 @@ LOFAR visibilities, PyBDSF and WSClean have no Windows version and run in a Linu
 
 On macOS and on Linux with an ARM processor, the installation leaves out `python-casacore`, which has no ready-made package there. Everything works except reading and writing Measurement Sets. For those, use the container.
 
-WSClean and AOFlagger are not Python packages. On Linux and macOS, use your system's version or the container.
+WSClean and AOFlagger are not Python packages. The workflow `lofar_lta_continuum` needs WSClean, unless you add `-s imaging.engine=builtin`. Ubuntu 26.04 has a working package, `sudo apt install wsclean`; the one of Ubuntu 24.04 does not start. Elsewhere, use the container.
 
 Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) or Docker, start it, and build the container once, from the main folder of the repository:
 
 ```powershell
-docker build -f toolbox/containers/Dockerfile -t achird-radio:0.1.2 .
-$env:ACHIRD_RADIO_CONTAINER = "docker:achird-radio:0.1.2"
+docker build -f toolbox/containers/Dockerfile -t achird-radio:0.1.3 .
+$env:ACHIRD_RADIO_CONTAINER = "docker:achird-radio:0.1.3"
 .venv\Scripts\achird.exe radio container workflow run lofar_lta_continuum -w runs\lofar
 ```
 
 ```bash
-docker build -f toolbox/containers/Dockerfile -t achird-radio:0.1.2 .
-export ACHIRD_RADIO_CONTAINER=docker:achird-radio:0.1.2        # achird radio then runs WSClean in the container
+docker build -f toolbox/containers/Dockerfile -t achird-radio:0.1.3 .
+export ACHIRD_RADIO_CONTAINER=docker:achird-radio:0.1.3        # achird radio then runs WSClean in the container
 achird radio container workflow run lofar_lta_continuum
 ```
 
 `achird radio container` takes any `achird radio` command, without `achird radio` in front. The container sees the current folder, the folder of the candidate database, and files given with their full path.
 
-On a cluster, build `toolbox/containers/achird-radio.def` with Apptainer and set `ACHIRD_RADIO_CONTAINER=apptainer:/path/achird-radio_0.1.2.sif`.
+On a cluster, build `toolbox/containers/achird-radio.def` with Apptainer and set `ACHIRD_RADIO_CONTAINER=apptainer:/path/achird-radio_0.1.3.sif`.
 
 ## First steps
 

@@ -28,6 +28,10 @@ from typing import Any
 from achird_radio.core.errors import ExternalToolError
 
 logger = logging.getLogger(__name__)
+WSCLEAN_HELP = (
+    " Ubuntu 26.04 has a working package: sudo apt install wsclean. The one of Ubuntu 24.04 does not start, "
+    "so use the container there."
+)
 
 
 def container_path(path: str) -> str:
@@ -197,7 +201,7 @@ class ToolRunner:
         except FileNotFoundError as exc:
             raise ExternalToolError(
                 f"{full[0]} was not found. Install it, or set ACHIRD_RADIO_CONTAINER to the toolbox image "
-                "(see toolbox/containers)."
+                f"(see toolbox/containers).{WSCLEAN_HELP if full[0] == 'wsclean' else ''}"
             ) from exc
         except subprocess.TimeoutExpired as exc:
             raise ExternalToolError(f"{cmd[0]} exceeded the time limit of {timeout} s.") from exc

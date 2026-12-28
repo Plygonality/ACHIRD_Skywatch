@@ -33,6 +33,8 @@ class Archive:
     hosts: tuple[str, ...] = ()  # download hosts; a leading dot allows subdomains
     max_parallel: int = 4
     evidence: str = "unconfirmed"
+    geometry: bool = True  # the service knows the ADQL functions POINT, CIRCLE and CONTAINS
+    timeout_s: float | None = None  # for one answer, where the service is slower than most
     note: str = ""
 
 
@@ -116,7 +118,7 @@ ARCHIVES: dict[str, Archive] = {
             "NRAO",
             "radio",
             "VLA, VLBA, GBT and ALMA data served by NRAO",
-            tap="https://data.nrao.edu/tap",
+            tap="https://data-query.nrao.edu/tap",
             obscore="tap_schema.obscore",
             portal="https://data.nrao.edu",
             client="radio",
@@ -124,8 +126,9 @@ ARCHIVES: dict[str, Archive] = {
             hosts=(".nrao.edu",),
             evidence="client",
             note=(
-                "The ObsCore table is tap_schema.obscore. Data requests are made in the portal and "
-                "delivered by e-mail."
+                "The ObsCore table is tap_schema.obscore. The address is the one in astroquery 0.4.12; it "
+                "answered with HTTP 404 in December 2026, as did data.nrao.edu/tap. Search in the portal "
+                "while that lasts. Data requests are made there too, and delivered by e-mail."
             ),
         ),
         Archive(
@@ -260,7 +263,9 @@ ARCHIVES: dict[str, Archive] = {
             client="space",
             auth="ESO account for proprietary data",
             hosts=("archive.eso.org", "dataportal.eso.org"),
-            evidence="client",
+            evidence="verified",
+            timeout_s=300.0,
+            note="A search by position took one to one and a half minutes in December 2026.",
         ),
         Archive(
             "heasarc",
@@ -283,6 +288,9 @@ ARCHIVES: dict[str, Archive] = {
             "x-ray",
             "Chandra observations",
             tap="https://cda.cfa.harvard.edu/cxctap",
+            obscore="ivoa.ObsCore",  # the service distinguishes capitals
+            geometry=False,
+            evidence="verified",
             portal="https://cda.cfa.harvard.edu/chaser",
             client="space",
             hosts=("cda.cfa.harvard.edu", "cxc.cfa.harvard.edu"),

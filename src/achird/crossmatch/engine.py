@@ -282,10 +282,15 @@ def crossmatch_frame(
     settings: MatchSettings | None = None,
     field_radius_arcsec: float | None = None,
     errors: dict[int, str] | None = None,
+    skipped: dict[int, str] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Match every candidate. ``tables`` is a per-candidate dict of field tables, or one shared table."""
+    """Match every candidate. ``tables`` is a per-candidate dict of field tables, or one shared table.
+
+    ``errors`` holds the candidates whose query failed, ``skipped`` those that were not asked about.
+    """
     settings = settings or MatchSettings()
     errors = errors or {}
+    skipped = skipped or {}
     rows, counterparts = [], []
     shared = None if isinstance(tables, dict) else normalise_table(tables, spec)
     for idx, cand in candidates.iterrows():
@@ -317,7 +322,7 @@ def crossmatch_frame(
                     "status": MatchStatus.NOT_QUERIED.value,
                     "coverage": "UNKNOWN",
                     "n_within": 0,
-                    "note": "Not queried.",
+                    "note": f"Not queried: {skipped[idx]}" if idx in skipped else "Not queried.",
                 }
                 within = pd.DataFrame()
             else:

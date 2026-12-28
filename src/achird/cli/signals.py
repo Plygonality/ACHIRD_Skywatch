@@ -68,6 +68,7 @@ def cmd_spectrum(args):
                     | {"identifications": [i["line"] for i in ln["identifications"]]}
                     for ln in sp["lines"]
                 ],
+                "identification_note": sp["identification_note"],
                 "report": str(paths["report_html"]),
             }
         )

@@ -125,3 +125,24 @@ def estimate_background(
 def subtract_background(data: np.ndarray, background: BackgroundResult) -> np.ndarray:
     """Return a new array; the input is never modified."""
     return np.asarray(data, dtype=np.float64) - background.background
+
+
+def local_background(image: np.ndarray, mask: np.ndarray, box: int) -> tuple[np.ndarray, np.ndarray]:
+    """Median level and noise in small boxes, for sources on top of structure.
+
+    The noise includes the structure itself, so that a bump in a dust lane is no source.
+    """
+    box = min(box, *(side // 2 for side in image.shape))
+    bad = np.asarray(mask, dtype=bool) | ~np.isfinite(image)
+    rms_kw = "bkg_rms_estimator" if "bkg_rms_estimator" in _BKG_PARAMS else "bkgrms_estimator"
+    bkg = Background2D(
+        np.where(bad, 0.0, image),
+        box_size=box,
+        filter_size=3,
+        sigma_clip=SigmaClip(sigma=3.0, maxiters=5),
+        bkg_estimator=MedianBackground(),
+        mask=bad,
+        exclude_percentile=80.0,
+        **{rms_kw: StdBackgroundRMS()},
+    )
+    return np.asarray(bkg.background, dtype=float), np.asarray(bkg.background_rms, dtype=float)

@@ -22,10 +22,14 @@ concentration, FWHM relative to the PSF, peak/flux fraction. Rows with
 non-finite features or SNR below ``min_snr`` are not scored (left NaN).
 
 Rule flags (each is an INFERRED label with a stated threshold):
-``SHARPER_THAN_PSF`` (fwhm/psf < 0.6 or peak fraction > 2× that of a point
-source → possible cosmic ray / hot pixel; for undersampled PSFs the expected
-peak fraction approaches 1 and the test correctly stops firing, which fixes
+``SHARPER_THAN_PSF`` (fwhm/psf < 0.6, or peak fraction > 2× that of a point
+source while the FWHM is not above the PSF → possible cosmic ray / hot pixel;
+for undersampled PSFs the expected peak fraction approaches 1 and the test correctly stops firing, which fixes
 RomanArtifactLens finding C-03),
+``BROADER_THAN_PSF`` (fwhm/psf > 2: resolved, blended or structure),
+``EXTENDED_REGION`` (what is left of a very large segment, such as a spiral arm,
+after the sources in it were taken out; not ranked, and a category of its own
+at the end of the candidate list),
 ``HIGHLY_ELONGATED`` (elongation > 4), ``EXTENDED_LOW_SURFACE_BRIGHTNESS``
 (area in the top 1 % and peak/flux in the bottom 10 %), ``DQ_AFFECTED``
 (masked pixels inside the segment), ``EDGE`` (touches border or mask).
@@ -47,6 +51,7 @@ from sklearn.preprocessing import StandardScaler
 logger = logging.getLogger(__name__)
 
 MIN_TRAINING_ROWS = 15
+MAX_COVARIANCE_ROWS = 20_000  # the robust covariance does not get better with more, only slower
 
 
 @dataclass
@@ -58,6 +63,7 @@ class AnomalyConfig:
     rank_threshold: float = 97.0
     sharp_ratio: float = 0.6
     sharp_peak_ratio: float = 2.0
+    broad_ratio: float = 2.0
     elongation_threshold: float = 4.0
     detectors: tuple[str, ...] = ("isolation_forest", "local_outlier_factor", "robust_mahalanobis")
     notes: list[str] = field(default_factory=list)
@@ -100,11 +106,16 @@ def score(catalog: pd.DataFrame, config: AnomalyConfig | None = None) -> tuple[p
     finite = np.isfinite(feats.to_numpy(float))
     usable = finite.all(axis=1) & np.isfinite(snr) & (snr >= config.min_snr)
     status = np.full(len(out), "RANKED", dtype=object)
+    region = np.zeros(len(out), bool)
+    if "extended_region" in out:
+        region = out["extended_region"].to_numpy(bool)
+    usable &= ~region
     low = ~(np.isfinite(snr) & (snr >= config.min_snr))
     status[low] = f"NOT_RANKED: SNR below {config.min_snr:g}"
     for i in np.flatnonzero(~low & ~finite.all(axis=1)):
         bad = [c for c, ok in zip(feats.columns, finite[i]) if not ok]
         status[i] = "NOT_RANKED: undefined feature " + ",".join(bad)
+    status[region] = "NOT_RANKED: extended region, not a single source"
     out["rank_status"] = status
     info = {
         "features": list(feats.columns),
@@ -131,7 +142,12 @@ def score(catalog: pd.DataFrame, config: AnomalyConfig | None = None) -> tuple[p
     out.loc[usable, "score_lof"] = s_lof
     ranks.append(pd.Series(s_lof).rank(pct=True).to_numpy())
     try:
-        mcd = MinCovDet(random_state=config.seed).fit(X)
+        sample = X
+        if len(X) > MAX_COVARIANCE_ROWS:
+            chosen = np.random.default_rng(config.seed).choice(len(X), MAX_COVARIANCE_ROWS, replace=False)
+            sample = X[np.sort(chosen)]
+            info["mahalanobis_note"] = f"covariance from a random {MAX_COVARIANCE_ROWS} of {len(X)} sources"
+        mcd = MinCovDet(random_state=config.seed).fit(sample)
         s_mah = np.sqrt(mcd.mahalanobis(X))
         out.loc[usable, "score_mahalanobis"] = s_mah
         ranks.append(pd.Series(s_mah).rank(pct=True).to_numpy())
@@ -157,27 +173,33 @@ def _rules(frame: pd.DataFrame, config: AnomalyConfig) -> list[str]:
     )
     pf_ratio, snr = num("peak_fraction_over_psf"), num("snr")
     peak_frac = maxv / flux.where(flux > 0)
-    area_hi = area.quantile(0.99) if area.notna().sum() >= 20 else np.inf
+    region = frame["extended_region"].astype(bool) if "extended_region" in frame else False
+    region = pd.Series(region, index=frame.index)
+    sources = area[~region]
+    area_hi = sources.quantile(0.99) if sources.notna().sum() >= 20 else np.inf
     pf_lo = peak_frac.quantile(0.10) if peak_frac.notna().sum() >= 20 else -np.inf
-    flags = []
-    for i in frame.index:
-        f = []
-        significant = snr.get(i, np.nan) >= config.min_snr
-        edge = bool(frame.at[i, "touches_edge"]) if "touches_edge" in frame else False
-        if significant and (
-            ratio.get(i, np.nan) < config.sharp_ratio or pf_ratio.get(i, np.nan) > config.sharp_peak_ratio
-        ):
-            f.append("SHARPER_THAN_PSF")
-        if significant and not edge and elong.get(i, np.nan) > config.elongation_threshold:
-            f.append("HIGHLY_ELONGATED")
-        if significant and not edge and area.get(i, np.nan) >= area_hi and peak_frac.get(i, np.nan) <= pf_lo:
-            f.append("EXTENDED_LOW_SURFACE_BRIGHTNESS")
-        if int(frame.at[i, "n_masked_pixels"]) > 0 if "n_masked_pixels" in frame else False:
-            f.append("DQ_AFFECTED")
-        if edge:
-            f.append("EDGE")
-        flags.append(";".join(f))
-    return flags
+    significant = snr >= config.min_snr
+    false = pd.Series(False, index=frame.index)
+    edge = frame["touches_edge"].astype(bool) if "touches_edge" in frame else false
+    masked = frame["n_masked_pixels"] > 0 if "n_masked_pixels" in frame else false
+    # A peaked profile only means "sharper than the PSF" while the source itself is not wider than the PSF:
+    # a bright star on a wide spiral arm also has a high share of its light in one pixel.
+    narrow = ratio < config.sharp_ratio
+    peaked = (pf_ratio > config.sharp_peak_ratio) & ~(ratio > 1.0)
+    rules = {
+        "SHARPER_THAN_PSF": significant & ~region & (narrow | peaked),
+        "BROADER_THAN_PSF": significant & (region | (ratio > config.broad_ratio)),
+        "HIGHLY_ELONGATED": significant & ~edge & (elong > config.elongation_threshold),
+        "EXTENDED_LOW_SURFACE_BRIGHTNESS": significant & ~edge & (area >= area_hi) & (peak_frac <= pf_lo),
+        "EXTENDED_REGION": region,
+        "DQ_AFFECTED": masked,
+        "EDGE": edge,
+    }
+    flags = np.full(len(frame), "", dtype=object)
+    for name, hit in rules.items():
+        hit = hit.to_numpy(bool)
+        flags[hit] = [f"{old};{name}" if old else name for old in flags[hit]]
+    return list(flags)
 
 
 SCIENCE_RULES = {"HIGHLY_ELONGATED", "EXTENDED_LOW_SURFACE_BRIGHTNESS"}
@@ -191,10 +213,11 @@ def select_candidates(scored: pd.DataFrame, config: AnomalyConfig | None = None)
     among the ``top_n`` ranks, or (b) a science rule fired. Artefact rules are
     *not* selection reasons on their own; they are carried as warnings so a
     DQ-affected source is still reviewed if selected by (a) or (b).
+    Extended regions come last, with ``candidate_category`` ``EXTENDED_REGION``.
     """
     config = config or AnomalyConfig()
     rank = pd.to_numeric(scored["anomaly_rank"], errors="coerce")
-    top = rank.nlargest(config.top_n).index
+    top = set(rank.nlargest(config.top_n).index)
     reasons = {}
     for i in scored.index:
         r = []
@@ -210,4 +233,8 @@ def select_candidates(scored: pd.DataFrame, config: AnomalyConfig | None = None)
         ";".join(sorted(set(filter(None, str(f).split(";"))) & ARTEFACT_RULES))
         for f in selected["rule_flags"]
     ]
-    return selected.sort_values("anomaly_rank", ascending=False, na_position="last")
+    region = selected["rule_flags"].astype(str).str.contains("EXTENDED_REGION")
+    selected["candidate_category"] = np.where(region, "EXTENDED_REGION", "SOURCE")
+    return selected.sort_values(
+        ["candidate_category", "anomaly_rank"], ascending=[False, False], na_position="last", kind="stable"
+    )

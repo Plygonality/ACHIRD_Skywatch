@@ -18,11 +18,18 @@ from achird_radio.source_finding import catalog as cats
 from achird_radio.statistics import populations as pop
 from achird_radio.statistics.resample import bootstrap
 from achird_radio.visualisation import plots
-from achird_radio.workflows.common import Report, read_json
+from achird_radio.workflows.common import Report, number, read_json
 
+MIN_LOG_RATIO = 0.18  # ln of the frequency ratio, 20 %; below it flux errors swamp the spectral index
 TRUE_ALPHA, TRUE_SCATTER, TRUE_OFFSET = -0.73, 0.22, 0.30
 # The restoring beam is 6 arcsec. Phase errors that remain after calibration blur real survey images like this
 TRUE_PSF = 6.6  # arcsec
+LOLSS_POSITIONS = (
+    "The positions of the LoLSS preliminary release are off by up to several arcsec, in a direction that "
+    "changes over the sky. In December 2026 it was shifted by the same amount against TGSS, which agrees "
+    "with LoTSS. So a failure here is a property of that release. Do not use its positions without a "
+    "correction."
+)
 COUNT_NORM, COUNT_SLOPE = 40.0, 2.1
 
 
@@ -240,9 +247,32 @@ def counts(cfg: dict[str, Any], cat: str | Path, out: str | Path) -> None:
         )
 
 
+def _complete_above(flux: np.ndarray, configured: float) -> float:
+    """The flux density above which the comparison catalogue is complete.
+
+    That is the configured value, unless the catalogue has nothing that faint: then it belongs to another
+    survey, and the peak of the number of sources per flux interval is used.
+    """
+    flux = flux[np.isfinite(flux) & (flux > 0)]
+    if len(flux) < 10 or np.min(flux) <= 1.5 * configured:
+        return configured
+    n, edges = np.histogram(np.log(flux), 20)
+    return float(np.exp(edges[np.argmax(n) + 1]))
+
+
+def _median_index(al: np.ndarray, lim: np.ndarray, sign: int) -> float:
+    """Median spectral index. A limit is an upper one for a survey at a higher frequency (``sign`` 1) and a
+    lower one for a survey at a lower frequency (``sign`` -1). NaN when the limits leave it open.
+    """
+    if (~lim).sum() < 2:
+        return float("nan")
+    return sign * pop.km_median(pop.kaplan_meier(sign * al, lim))
+
+
 def spectra(cfg: dict[str, Any], cat: str | Path, other: str | Path, out: str | Path) -> None:
-    """Spectral indices of a flux-limited LOFAR sample. Sources without a counterpart give an upper limit
-    on α and stay in the sample; without them the average would be too flat.
+    """Spectral indices of a flux-limited LOFAR sample. Sources without a counterpart give a limit on α and
+    stay in the sample; without them the average would be off. Surveys at almost the same frequency give a
+    flux ratio only.
     """
     out, a, f = Path(out), cfg["analysis"], cfg["field"]
     syn = cfg["mode"] == "synthetic"
@@ -276,13 +306,17 @@ def spectra(cfg: dict[str, Any], cat: str | Path, other: str | Path, out: str | 
         )
         lim = np.ones(len(sel), bool)
         lim[i] = False
-        al = cats.spectral_index_limit(s1, nu1, f["comparison_limit_mjy"] * 1e-3, nu2)
+        s2 = np.asarray(o["total_flux"], float)
+        limit = _complete_above(s2, f["comparison_limit_mjy"] * 1e-3)
+        measurable = abs(np.log(nu2 / nu1)) > MIN_LOG_RATIO
+        sign = 1 if nu2 > nu1 else -1
+        al = cats.spectral_index_limit(s1, nu1, limit, nu2)
         err = np.full(len(sel), np.nan)
         al[i], err[i] = cats.spectral_index(
             s1[i],
             e1[i],
             nu1,
-            np.asarray(o["total_flux"], float)[j],
+            s2[j],
             np.asarray(o["e_total_flux"], float)[j],
             nu2,
         )
@@ -294,23 +328,28 @@ def spectra(cfg: dict[str, Any], cat: str | Path, other: str | Path, out: str | 
                 "s_low_jy": s1,
                 "alpha": al,
                 "e_alpha": err,
-                "upper_limit": lim,
+                "upper_limit": lim & (sign > 0),
+                "lower_limit": lim & (sign < 0),
             }
         )
         res.meta.update(
             convention="S ~ nu^alpha", freq_mhz=[nu1, nu2], data_kind="SYNTHETIC" if syn else "OBSERVATION"
         )
         res.write(out.parent / "alpha.ecsv", overwrite=True)
-        km = pop.kaplan_meier(al, lim)
-        med = pop.km_median(km)
+        med = _median_index(al, lim, sign) if measurable else float("nan")
 
         def median(k: np.ndarray) -> float:
             k = k.astype(int)
-            return pop.km_median(pop.kaplan_meier(al[k], lim[k]))
+            return _median_index(al[k], lim[k], sign)
 
-        b = bootstrap(np.arange(len(al)), median, 300, seed=cfg["seed"])
+        b = (
+            bootstrap(np.arange(len(al)), median, 300, seed=cfg["seed"])
+            if np.isfinite(med)
+            else {"low": float("nan"), "high": float("nan")}
+        )
         sys = float(
-            np.hypot(a["flux_scale_error"], float(o.meta.get("flux_scale_error", 0.03))) / np.log(nu2 / nu1)
+            np.hypot(a["flux_scale_error"], float(o.meta.get("flux_scale_error", 0.03)))
+            / abs(np.log(nu2 / nu1))
         )
         rec.metric(
             n_sample=len(sel),
@@ -321,7 +360,12 @@ def spectra(cfg: dict[str, Any], cat: str | Path, other: str | Path, out: str | 
             median_alpha_low=b["low"],
             median_alpha_high=b["high"],
             median_alpha_systematic=sys,
-            median_alpha_detections_only=float(np.median(al[~lim])),
+            median_alpha_detections_only=float(np.median(al[~lim])) if measurable else None,
+            alpha_measurable=measurable,
+            limits="upper" if sign > 0 else "lower",
+            comparison_limit_jy=limit,
+            comparison_limit_configured=limit == f["comparison_limit_mjy"] * 1e-3,
+            median_flux_ratio=float(np.median(s2[j] / s1[i])),
             offset_ra_arcsec=off.dra,
             offset_dec_arcsec=off.ddec,
             e_offset_ra_arcsec=off.e_dra,
@@ -329,14 +373,17 @@ def spectra(cfg: dict[str, Any], cat: str | Path, other: str | Path, out: str | 
             comparison=o.meta.get("catalogue"),
             freq_mhz=[nu1, nu2],
         )
+        if not measurable:
+            return
         with plots.style():
             fig, ax = plots._axes()
+            km = pop.kaplan_meier(sign * al, lim)
             ax.step(
-                km["x"],
-                km["cdf"],
+                sign * np.asarray(km["x"]),
+                km["cdf"] if sign > 0 else 1 - np.asarray(km["cdf"]),
                 where="post",
                 color=plots.SERIES[0],
-                label="With upper limits (Kaplan-Meier)",
+                label="With limits (Kaplan-Meier)",
             )
             x = np.sort(al[~lim])
             ax.step(
@@ -356,6 +403,41 @@ def spectra(cfg: dict[str, Any], cat: str | Path, other: str | Path, out: str | 
             plots._synthetic(fig, syn)
         plots.save(fig, out.parent / "alpha", ("png",))
         plt.close("all")
+
+
+def _spectral_rows(r: Report, s: dict[str, Any]) -> None:
+    """The spectral index, or why there is none."""
+    count = f"{s['n_detected']} detections, {s['n_limits']} {s['limits']} limits"
+    if not s["alpha_measurable"]:
+        nu1, nu2 = s["freq_mhz"]
+        why = f"not measured: {nu1:.0f} and {nu2:.0f} MHz are too close for a spectral index"
+    elif s["median_alpha"] is None:
+        why = f"not measured: too many limits to tell where the median lies; {count}"
+    else:
+        why = (
+            f"{number(s['median_alpha'], '.3f')} (95 % interval {number(s['median_alpha_low'], '.3f')} to "
+            f"{number(s['median_alpha_high'], '.3f')}, plus or minus {s['median_alpha_systematic']:.3f} from "
+            f"the flux scales); {count}"
+        )
+    r.add("Median spectral index", why, median_alpha=s["median_alpha"])
+    if s["alpha_measurable"]:
+        r.add(
+            "Same, detections only",
+            f"{number(s['median_alpha_detections_only'], '.3f')} (biased, for comparison)",
+            median_alpha_detections_only=s["median_alpha_detections_only"],
+        )
+    r.add(
+        "Comparison over LOFAR flux density, detections only",
+        f"{number(s['median_flux_ratio'], '.3f')}",
+        median_flux_ratio=s["median_flux_ratio"],
+    )
+    if not s["comparison_limit_configured"]:
+        r.add(
+            "Completeness limit of the comparison",
+            f"{s['comparison_limit_jy'] * 1e3:.1f} mJy, estimated from the catalogue, because it has no "
+            "sources as faint as field.comparison_limit_mjy",
+            comparison_limit_jy=s["comparison_limit_jy"],
+        )
 
 
 def report(cfg: dict[str, Any], work: str | Path) -> None:
@@ -380,20 +462,7 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
             f"{100 * c['resolved_fraction_bright']:.0f} %",
             resolved_fraction_bright=c["resolved_fraction_bright"],
         )
-    r.add(
-        "Median spectral index",
-        (
-            f"{s['median_alpha']:.3f} (95 % interval {s['median_alpha_low']:.3f} to "
-            f"{s['median_alpha_high']:.3f}, plus {s['median_alpha_systematic']:.3f} from the flux scales); "
-            f"{s['n_detected']} detections, {s['n_limits']} upper limits"
-        ),
-        median_alpha=s["median_alpha"],
-    )
-    r.add(
-        "Same, detections only",
-        f"{s['median_alpha_detections_only']:.3f} (biased, for comparison)",
-        median_alpha_detections_only=s["median_alpha_detections_only"],
-    )
+    _spectral_rows(r, s)
     r.add(
         "Offset, comparison minus LOFAR",
         (
@@ -431,18 +500,24 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
                 f"True value {TRUE_PSF**2 / 36:.2f}.",
             )
     else:
-        r.check(
-            "median spectral index",
-            s["median_alpha"],
-            -1.0,
-            -0.5,
-            "Published medians between 150 MHz and 1.4 GHz lie near -0.7 to -0.8.",
-        )
+        if s["median_alpha"] is None:
+            r.not_run("median spectral index", "It was not measured; the table says why.")
+        elif s["median_alpha_low"] is None or s["median_alpha_high"] is None:
+            r.not_run("median spectral index", "There are too many limits to know its error.")
+        else:
+            r.check(
+                "median spectral index",
+                s["median_alpha"],
+                -1.0,
+                -0.5,
+                "Published medians between 150 MHz and 1.4 GHz lie near -0.7 to -0.8.",
+            )
         r.check(
             "astrometric offset (arcsec)",
             float(np.hypot(s["offset_ra_arcsec"], s["offset_dec_arcsec"])),
             0,
             1.5,
+            LOLSS_POSITIONS if cfg["field"]["comparison"] == "lolss" else "",
         )
         if c["point_ratio"] is None:
             r.not_run(
@@ -453,10 +528,9 @@ def report(cfg: dict[str, Any], work: str | Path) -> None:
                 ),
             )
     r.check("chance matches (fraction)", s["expected_false_matches"] / max(1, s["n_detected"]), 0, 0.05)
-    r.figures += [
-        ("counts/counts.png", "Euclidean-normalised source counts"),
-        ("spectra/alpha.png", "Cumulative distribution of the spectral index"),
-    ]
+    r.figures.append(("counts/counts.png", "Euclidean-normalised source counts"))
+    if s["alpha_measurable"]:
+        r.figures.append(("spectra/alpha.png", "Cumulative distribution of the spectral index"))
     r.limits += [
         (
             "The counts are not corrected for Eddington bias, for resolved sources below the peak-flux "

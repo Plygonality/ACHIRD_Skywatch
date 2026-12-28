@@ -22,9 +22,9 @@ Made by `docs/generate.py` from `achird_radio.data_access`.
 | `mast` | [MAST](https://mast.stsci.edu) | HST, JWST, Roman, TESS, Kepler/K2, GALEX, Pan-STARRS | Portal or own API | `space` | MAST_API_TOKEN for proprietary data | queries against the live service, December 2026 |
 | `esa_hst` | [ESA Hubble Science Archive](https://hst.esac.esa.int) | HST | TAP | `space` | none | the astroquery package |
 | `esa_jwst` | [ESA JWST Science Archive](https://jwst.esac.esa.int) | JWST | TAP | `space` | none | **not confirmed** |
-| `eso` | [ESO Science Archive](https://archive.eso.org) | VLT, VISTA, VST, APEX and La Silla | TAP | `space` | ESO account for proprietary data | the astroquery package |
+| `eso` | [ESO Science Archive](https://archive.eso.org) | VLT, VISTA, VST, APEX and La Silla | TAP | `space` | ESO account for proprietary data | queries against the live service, December 2026 |
 | `heasarc` | [HEASARC](https://heasarc.gsfc.nasa.gov) | Chandra, XMM-Newton, Swift, NuSTAR, Fermi, ROSAT, eROSITA | TAP | `space` | none | the astroquery package |
-| `chandra` | [Chandra Data Archive](https://cda.cfa.harvard.edu/chaser) | Chandra observations | TAP | `space` | none | **not confirmed** |
+| `chandra` | [Chandra Data Archive](https://cda.cfa.harvard.edu/chaser) | Chandra observations | TAP | `space` | none | queries against the live service, December 2026 |
 | `xmm` | [XMM-Newton Science Archive](https://nxsa.esac.esa.int) | XMM-Newton observations and 4XMM | TAP | `space` | none | the astroquery package |
 | `gaia` | [Gaia Archive](https://gea.esac.esa.int/archive) | Gaia DR3 and earlier | TAP | `space` | none | the astroquery package |
 | `vizier` | [VizieR](https://vizier.cds.unistra.fr) | More than 20 000 published catalogues | TAP | `catalogs` | none | **not confirmed** |
@@ -39,11 +39,12 @@ Made by `docs/generate.py` from `achird_radio.data_access`.
 - **ASTRON Virtual Observatory**: LoTSS DR3 mosaics are redirected to the SURF Data Repository, Apertif files to alta.astron.nl.
 - **LOFAR Long Term Archive**: Data are on tape and must be staged first. ASTRON asks for no more than four parallel transfers.
 - **Apertif (ALTA)**: Raw visibilities and most time-domain pointings are on tape; the ASTRON help desk stages them.
-- **NRAO Archive**: The ObsCore table is tap_schema.obscore. Data requests are made in the portal and delivered by e-mail.
+- **NRAO Archive**: The ObsCore table is tap_schema.obscore. The address is the one in astroquery 0.4.12; it answered with HTTP 404 in December 2026, as did data.nrao.edu/tap. Search in the portal while that lasts. Data requests are made there too, and delivered by e-mail.
 - **Australia Telescope Online Archive**: Being moved into CASDA, so this service may close.
 - **MeerKAT archive**: No TAP service was found. Search in the portal, copy the tokenised link, and open it with katdal.
 - **GMRT Online Archive**: Web portal only. TGSS ADR images made from GMRT data are in the ASTRON VO.
 - **e-MERLIN archive**: Web portal only.
+- **ESO Science Archive**: A search by position took one to one and a half minutes in December 2026.
 - **HEASARC**: One table per mission, for example chanmaster and xmmmaster.
 
 ## ASTRON VO collections

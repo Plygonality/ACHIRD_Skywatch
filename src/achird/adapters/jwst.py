@@ -199,6 +199,7 @@ class JWSTAdapter(ObservatoryAdapter):
             target=fc.first([primary], "TARGPROP", "TARGNAME"),
             ra_deg=fc.as_float(primary.get("TARG_RA")),
             dec_deg=fc.as_float(primary.get("TARG_DEC")),
+            wavelength_medium="VACUUM",
             metadata={"primary_header": fc.header_subset(primary)},
         )
 

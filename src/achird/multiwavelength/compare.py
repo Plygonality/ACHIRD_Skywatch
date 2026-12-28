@@ -13,7 +13,17 @@ Three operations:
     Two observations of the same field in the same band: sources are matched
     on the sky; for each one forced photometry in both epochs gives a flux
     change and its significance. Classes are ``NEW_IN_EPOCH2``,
-    ``ABSENT_IN_EPOCH2``, ``VARIABLE``, ``STABLE``, ``NOT_COVERED_IN_OTHER``.
+    ``ABSENT_IN_EPOCH2``, ``VARIABLE``, ``STABLE``, ``NOT_COVERED_IN_OTHER``
+    and ``EDGE_AFFECTED``: covered, but so close to the footprint edge or to
+    unusable pixels of one epoch that the flux cannot be trusted. Its
+    ``photometric_class`` still says what the fluxes alone would give, and
+    ``reason`` explains every class.
+
+    The significance contains a systematic error, estimated from the sources
+    themselves: most do not vary, so the scatter of the bright ones beyond their
+    noise is a fraction of the flux that this comparison cannot resolve
+    (``delta_err_sys``). ``delta_err_stat`` is the noise alone, scaled up when the
+    faint sources scatter more than it says.
     They are *photometric* labels on a 2-epoch comparison, not astrophysical
     classifications (a "new" source may be a moving object, a cosmic ray or a
     PSF difference). Different bands or instruments are refused unless
@@ -39,6 +49,9 @@ from achird.core.errors import InvalidDataError
 from achird.models.observation import Observation
 
 GAUSS_FWHM = 2.0 * np.sqrt(2.0 * np.log(2.0))
+EDGE_FWHM = 3.0  # sources closer than this × the PSF FWHM to unusable pixels are not trusted
+MAX_SIZE_PX = 50.0  # an extended region is not one source, so its size is no reason to widen the margin
+MIN_REFERENCES = 20  # sources needed to estimate a scatter
 
 
 def point_source_limit(rms: float, fwhm_px: float | None, n_sigma: float = 5.0) -> float | None:
@@ -55,6 +68,7 @@ class BandInfo:
     rms: float
     fwhm_px: float | None
     image: np.ndarray | None = None  # background-subtracted image, when available
+    mask: np.ndarray | None = None  # pixels that the analysis did not use
 
     @classmethod
     def from_result(cls, result, label: str | None = None) -> BandInfo:
@@ -65,7 +79,20 @@ class BandInfo:
             result.background.median_rms,
             result.run_record.get("psf_fwhm_px_used"),
             result.image,
+            result.mask,
         )
+
+    def valid(self) -> np.ndarray:
+        """The pixels with a measurement: finite, not masked, and with exposure time in a drizzled image."""
+        ok = np.isfinite(np.asarray(self.observation.science, dtype=float))
+        if self.image is not None:
+            ok &= np.isfinite(self.image)
+        if self.mask is not None:
+            ok &= ~np.asarray(self.mask, bool)
+        weight = self.observation.extra_planes.get("wht")
+        if weight is not None and np.shape(weight) == ok.shape:
+            ok &= np.nan_to_num(np.asarray(weight, dtype=float)) > 0
+        return ok
 
     def describe(self) -> dict[str, Any]:
         o = self.observation
@@ -113,7 +140,7 @@ def forced_photometry(
     scale = o.pixel_scale_or_none()
     r = (radius_arcsec / scale) if (radius_arcsec and scale) else max(1.5, band.fwhm_px or 2.0)
     data = np.array(band.image if band.image is not None else o.science, dtype=float)
-    finite = np.isfinite(data)
+    finite = band.valid()
     ny, nx = data.shape
     inside = (x >= r) & (x < nx - r) & (y >= r) & (y < ny - r)
     rows["x"], rows["y"], rows["aper_radius_px"] = x, y, r
@@ -127,8 +154,7 @@ def forced_photometry(
         phot = aperture_photometry(work, ap, mask=~finite)
         bkg = []
         for m in ann.to_mask(method="center"):
-            vals = m.get_values(data)
-            vals = vals[np.isfinite(vals)]
+            vals = m.get_values(data, mask=~finite)
             bkg.append(np.median(vals) if vals.size > 5 else 0.0)
         bkg = np.asarray(bkg)
         flux[inside] = np.asarray(phot["aperture_sum"], float) - bkg * ap.area
@@ -220,6 +246,89 @@ def associate(
     return merged
 
 
+def distance_to_edge(valid: np.ndarray, x, y) -> np.ndarray:
+    """Pixels between each position and the nearest unusable pixel or the border. 0 outside the image."""
+    from scipy.ndimage import distance_transform_edt
+
+    distance = distance_transform_edt(np.pad(valid, 1))[1:-1, 1:-1]
+    column, row = (np.nan_to_num(np.asarray(v, float), nan=-1).round().astype(int) for v in (x, y))
+    inside = (column >= 0) & (row >= 0) & (column < valid.shape[1]) & (row < valid.shape[0])
+    out = np.zeros(len(column))
+    out[inside] = distance[row[inside], column[inside]]
+    return out
+
+
+def _robust_scatter(values: np.ndarray) -> tuple[float, float]:
+    centre = float(np.median(values))
+    return centre, float(1.4826 * np.median(np.abs(values - centre)))
+
+
+def _significance(out: pd.DataFrame, usable: pd.Series) -> dict[str, Any]:
+    """Add the change with its errors to ``out``. Returns how the systematic error was estimated.
+
+    Faint sources tell how far the noise is underestimated, bright ones which fraction of the flux never
+    repeats. Both use the median and the median deviation, so real variables hardly count.
+    """
+    flux1, flux2 = out["flux1"].to_numpy(float), out["flux2"].to_numpy(float)
+    stat = np.hypot(out["flux_err1"], out["flux_err2"]).to_numpy(float)
+    level = np.fmax(np.fmax(flux1, flux2), 0.0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        snr = np.sqrt(2) * level / stat
+        change = (flux2 - flux1) / stat
+        fraction = (flux2 - flux1) / level
+    good = usable.to_numpy(bool) & np.isfinite(snr) & np.isfinite(change)
+    faint, bright = good & (snr > 3) & (snr < 10), good & (snr >= 20)
+    info: dict[str, Any] = {"n_faint": int(faint.sum()), "n_bright": int(bright.sum())}
+    scale, relative = 1.0, 0.0
+    if faint.sum() >= MIN_REFERENCES:
+        scale = max(1.0, _robust_scatter(change[faint])[1])
+    if bright.sum() >= MIN_REFERENCES:
+        offset, spread = _robust_scatter(fraction[bright])
+        noise = float(np.median(scale * stat[bright] / level[bright]))
+        relative = float(np.sqrt(max(0.0, spread**2 - noise**2) + offset**2))
+        info["median_fractional_change"] = offset
+    info["status"] = "ESTIMATED" if min(info["n_faint"], info["n_bright"]) >= MIN_REFERENCES else "INCOMPLETE"
+    info.update(noise_scale=scale, systematic_fraction=relative, min_references=MIN_REFERENCES)
+    out["delta_flux"] = flux2 - flux1
+    out["delta_err_stat"], out["delta_err_sys"] = scale * stat, relative * level
+    total = np.hypot(out["delta_err_stat"], out["delta_err_sys"])
+    out["delta_sigma_stat"], out["delta_sigma"] = change, out["delta_flux"] / total
+    out["ratio"] = out["flux2"] / out["flux1"]
+    return info
+
+
+def _photometric_class(out: pd.DataFrame, n_sigma: float) -> np.ndarray:
+    sig1, sig2 = out["flux1"] / out["flux_err1"], out["flux2"] / out["flux_err2"]
+    return np.select(
+        [
+            (sig1 < 3) & (sig2 >= n_sigma) & (out["delta_sigma"] >= n_sigma),
+            (sig2 < 3) & (sig1 >= n_sigma) & (out["delta_sigma"] <= -n_sigma),
+            out["delta_sigma"].abs() >= n_sigma,
+        ],
+        ["NEW_IN_EPOCH2", "ABSENT_IN_EPOCH2", "VARIABLE"],
+        "STABLE",
+    )
+
+
+def _reasons(out: pd.DataFrame, n_sigma: float) -> list[str]:
+    """One sentence per source: why it has its class."""
+    texts = []
+    for row in out.itertuples():
+        change = f"{row.delta_sigma:+.1f} sigma, {row.delta_sigma_stat:+.1f} without the systematic error"
+        edge = min(row.edge_distance_px1, row.edge_distance_px2)
+        if row.change_class == "NOT_COVERED_IN_OTHER":
+            texts.append("outside the usable pixels of one epoch")
+        elif row.change_class == "EDGE_AFFECTED":
+            texts.append(f"{edge:.0f} px from unusable pixels in one epoch; by flux {row.photometric_class}")
+        elif row.change_class == "STABLE" and abs(row.delta_sigma_stat) >= n_sigma:
+            texts.append(f"change within the systematic error ({change})")
+        elif row.change_class == "STABLE":
+            texts.append("no significant change")
+        else:
+            texts.append(change)
+    return texts
+
+
 def compare_epochs(
     result1,
     result2,
@@ -243,11 +352,11 @@ def compare_epochs(
     b1, b2 = BandInfo.from_result(result1, "epoch1"), BandInfo.from_result(result2, "epoch2")
     pos = pd.concat(
         [
-            result1.catalog[["ra", "dec"]].assign(origin="epoch1"),
-            result2.catalog[["ra", "dec"]].assign(origin="epoch2"),
+            result1.catalog.reindex(columns=["ra", "dec", "fwhm"]).assign(origin="epoch1"),
+            result2.catalog.reindex(columns=["ra", "dec", "fwhm"]).assign(origin="epoch2"),
         ],
         ignore_index=True,
-    ).dropna()
+    ).dropna(subset=["ra", "dec"])
     scale = o1.pixel_scale_or_none() or 0.1
     link = match_radius_arcsec or max(1.0, (b1.fwhm_px or 2.0)) * scale
     import astropy.units as u
@@ -261,30 +370,27 @@ def compare_epochs(
         dup = np.flatnonzero(~e1)[sep.arcsec < link]
         keep[dup] = False
     src = pos[keep].reset_index(drop=True)
-    f1 = forced_photometry(b1, src["ra"].to_numpy(), src["dec"].to_numpy())
-    f2 = forced_photometry(b2, src["ra"].to_numpy(), src["dec"].to_numpy())
     out = src.copy()
-    for tag, f in (("1", f1), ("2", f2)):
+    margin = np.full(len(src), np.inf)
+    for tag, band in (("1", b1), ("2", b2)):
+        f = forced_photometry(band, src["ra"].to_numpy(), src["dec"].to_numpy())
         out[f"flux{tag}"], out[f"flux_err{tag}"], out[f"status{tag}"] = f["flux"], f["flux_err"], f["status"]
-    diff = out["flux2"] - out["flux1"]
-    derr = np.hypot(out["flux_err1"], out["flux_err2"])
-    out["delta_flux"], out["delta_sigma"] = diff, diff / derr
-    out["ratio"] = out["flux2"] / out["flux1"]
+        near = distance_to_edge(band.valid(), f["x"], f["y"])
+        out[f"edge_distance_px{tag}"] = near
+        margin = np.minimum(margin, near - EDGE_FWHM * (band.fwhm_px or 2.0))
+    # a wide source reaches further, so half its size counts too
+    margin -= 0.5 * out.pop("fwhm").fillna(0.0).clip(upper=MAX_SIZE_PX).to_numpy()
     covered = (out["status1"] != "NOT_COVERED") & (out["status2"] != "NOT_COVERED")
-    sig1 = out["flux1"] / out["flux_err1"]
-    sig2 = out["flux2"] / out["flux_err2"]
+    systematics = _significance(out, covered & (margin >= 0))
+    out["photometric_class"] = _photometric_class(out, n_sigma)
     out["change_class"] = np.select(
-        [
-            ~covered,
-            (sig1 < 3) & (sig2 >= n_sigma) & (out["delta_sigma"] >= n_sigma),
-            (sig2 < 3) & (sig1 >= n_sigma) & (out["delta_sigma"] <= -n_sigma),
-            out["delta_sigma"].abs() >= n_sigma,
-        ],
-        ["NOT_COVERED_IN_OTHER", "NEW_IN_EPOCH2", "ABSENT_IN_EPOCH2", "VARIABLE"],
-        "STABLE",
+        [~covered, margin < 0], ["NOT_COVERED_IN_OTHER", "EDGE_AFFECTED"], out["photometric_class"]
     )
+    out.loc[~covered, "photometric_class"] = "NOT_COVERED_IN_OTHER"
+    out["reason"] = _reasons(out, n_sigma)
     if not same:
         out["change_class"] = out["change_class"] + ":CROSS_INSTRUMENT"
+    out.attrs["systematics"] = systematics
     out.attrs["note"] = (
         "Two-epoch photometric labels at the stated significance. Systematics (PSF change, "
         "astrometric offset, calibration drift, cosmic rays) are not removed; inspect every case."

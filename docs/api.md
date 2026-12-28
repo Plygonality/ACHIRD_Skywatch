@@ -75,7 +75,8 @@ crossmatch(res.candidates, [local_catalog("mine")], local_tables={"mine": my_dat
 ```python
 from achird.multiwavelength.compare import associate, compare_epochs, difference_image
 table = associate([res_optical, res_ir], labels=["optical", "infrared"])   # MEASURED / UPPER_LIMIT / NOT_COVERED
-changes = compare_epochs(res_epoch1, res_epoch2, n_sigma=5.0)              # NEW_IN_EPOCH2, VARIABLE, ...
+changes = compare_epochs(res_epoch1, res_epoch2, n_sigma=5.0)              # change_class: NEW_IN_EPOCH2, VARIABLE, EDGE_AFFECTED, ...
+changes.attrs["systematics"]                                                # the systematic error and how it was estimated
 diff, info = difference_image(obs1, obs2)                                  # needs the [align] extra if grids differ
 ```
 

@@ -22,6 +22,8 @@ from achird_radio.data_access import registry
 
 logger = logging.getLogger(__name__)
 TIMEOUT_S = 120.0  # for one answer; a catalogue of a large field takes longer than a cross-match
+# ESO answers like this when the parameters of a request did not arrive, and not to a wrong query
+LOST = "must not be null"
 PAUSE_S = 600.0  # a service that did not answer is left alone for this long
 _down: dict[str, tuple[float, str]] = {}  # service address: when it stopped answering, and how
 _NAME = re.compile(r'^(?:[A-Za-z_][A-Za-z0-9_]*|"[^"\x00]+")(?:\.(?:[A-Za-z_][A-Za-z0-9_]*|"[^"\x00]+"))*$')
@@ -56,6 +58,21 @@ def cone(ra: float, dec: float, radius_deg: float, ra_col: str = "ra", dec_col: 
     return (
         f"1 = CONTAINS(POINT('ICRS', {adql_name(ra_col)}, {adql_name(dec_col)}), "
         f"CIRCLE('ICRS', {adql_number(float(ra) % 360)}, {adql_number(dec)}, {adql_number(radius_deg)}))"
+    )
+
+
+def cone_without_geometry(
+    ra: float, dec: float, radius_deg: float, ra_col: str = "ra", dec_col: str = "dec"
+) -> str:
+    """The same circle as :func:`cone`, for services that do not know the geometry functions of ADQL."""
+    cone(ra, dec, radius_deg, ra_col, dec_col)  # checks the values
+    ra, dec, r = float(ra) % 360, float(dec), float(radius_deg)
+    lo, hi = adql_number(max(-90.0, dec - r)), adql_number(min(90.0, dec + r))
+    return (
+        f"{dec_col} BETWEEN {lo} AND {hi} AND "
+        f"SIN(RADIANS({dec_col})) * {adql_number(np.sin(np.radians(dec)))} + "
+        f"COS(RADIANS({dec_col})) * {adql_number(np.cos(np.radians(dec)))} * "
+        f"COS(RADIANS({ra_col} - {adql_number(ra)})) >= {adql_number(np.cos(np.radians(r)))}"
     )
 
 
@@ -111,7 +128,9 @@ class TapClient:
         self._service = service
         self.cache = (cache or TableCache(f"tap/{a.key}")) if use_cache else None
         self.retries = retries
-        self.timeout_s = _number("ACHIRD_QUERY_TIMEOUT", TIMEOUT_S) if timeout_s is None else timeout_s
+        self.timeout_s = (
+            _number("ACHIRD_QUERY_TIMEOUT", a.timeout_s or TIMEOUT_S) if timeout_s is None else timeout_s
+        )
         if not self.timeout_s > 0:
             raise InvalidDataError("The time limit of a query must be above 0 seconds.")
 
@@ -196,7 +215,7 @@ class TapClient:
                 return with_deadline(call, limit)
             except Exception as exc:  # noqa: BLE001 - pyvo raises many types
                 err = exc
-                if type(exc).__name__ == "DALQueryError":
+                if type(exc).__name__ == "DALQueryError" and LOST not in str(exc):
                     break  # the service rejected the query; trying again will not help
                 if attempt < self.retries - 1:
                     time.sleep(2.0**attempt)
@@ -277,7 +296,8 @@ def obscore_query(
     """
     if not archive.obscore:
         raise ArchiveError(f"{archive.name} has no ObsCore table. {archive.note}")
-    w = [cone(ra, dec, radius_deg, "s_ra", "s_dec")]
+    circle = cone if archive.geometry else cone_without_geometry
+    w = [circle(ra, dec, radius_deg, "s_ra", "s_dec")]
     if product:
         w.append(f"dataproduct_type = {adql_string(product)}")
     if instrument:

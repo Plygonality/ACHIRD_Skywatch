@@ -203,6 +203,31 @@ def test_a_service_that_does_not_answer_is_told_apart_and_left_alone(monkeypatch
     assert not isinstance(e.value, ServiceUnavailable)
 
 
+def test_search_by_position_fits_the_service():
+    """The Chandra service has no CIRCLE and distinguishes capitals; both were seen on the live service."""
+    from astropy.coordinates import angular_separation
+
+    q = tap.obscore_query(registry.get("chandra"), 83.8, -5.4, 0.05)
+    assert "FROM ivoa.ObsCore" in q and "CIRCLE" not in q
+    assert "CIRCLE" in tap.obscore_query(registry.get("eso"), 83.8, -5.4, 0.05)
+    # run the condition itself, also across right ascension 0
+    r = np.random.default_rng(0)
+    ra, dec = (359.99 + r.uniform(-0.2, 0.2, 2000)) % 360, 60 + r.uniform(-0.1, 0.1, 2000)
+    text = tap.cone_without_geometry(359.99, 60.0, 0.05)
+    low, high = map(float, re.search(r"BETWEEN (\S+) AND (\S+) AND", text).groups())
+    names = {"SIN": np.sin, "COS": np.cos, "RADIANS": np.radians, "ra": ra, "dec": dec}
+    inside = eval(text.split(" AND ", 2)[2], {}, names) & (dec >= low) & (dec <= high)
+    want = np.degrees(angular_separation(*np.radians([ra, dec]), *np.radians([359.99, 60.0]))) <= 0.05
+    assert want.sum() > 50 and np.array_equal(inside, want)
+
+
+def test_a_request_whose_parameters_got_lost_is_repeated(monkeypatch):
+    monkeypatch.setattr(tap.time, "sleep", lambda s: None)
+    lost = type("DALQueryError", (Exception,), {})("query must not be null,lang must not be null")
+    c, f = client("eso", ("SELECT", Table({"a": [1]})), fail=[lost])
+    assert len(c.query("SELECT a FROM t")) == 1 and len(f.queries) == 2 and c.timeout_s == 300
+
+
 def test_a_query_that_hangs_ends():
     import threading
 
@@ -840,3 +865,10 @@ def test_live_services_answer():
     """Fails as well when the network does not allow an archive's host."""
     t = unified.check()
     assert all(t["ok"]), t[~t["ok"]]
+
+
+@pytest.mark.live
+@pytest.mark.parametrize("key", ["chandra", "eso"])
+def test_live_search_by_position(key):
+    t = unified.search((83.8, -5.4), 0.05, [key], top=3)
+    assert not t.meta["failed"] and len(t) == 3

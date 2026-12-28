@@ -254,7 +254,7 @@ def _complete_above(flux: np.ndarray, configured: float) -> float:
     survey, and the peak of the number of sources per flux interval is used.
     """
     flux = flux[np.isfinite(flux) & (flux > 0)]
-    if len(flux) < 10 or np.percentile(flux, 1) <= configured:
+    if len(flux) < 10 or np.min(flux) <= 1.5 * configured:
         return configured
     n, edges = np.histogram(np.log(flux), 20)
     return float(np.exp(edges[np.argmax(n) + 1]))

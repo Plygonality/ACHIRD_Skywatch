@@ -4,8 +4,8 @@ Order of operations (each step recorded in the run record):
 
 1. DQ mask from the observation's own flag dictionary and the chosen policy.
 2. Background (Background2D) → first detection → source-masked background refit.
-3. First catalogue → empirical PSF FWHM from bright isolated compact sources.
-4. Final detection with a kernel matched to the measured (or reference) PSF.
+3. PSF FWHM from bright isolated stars, checked against the instrument's reference value.
+4. Final detection with a kernel matched to that PSF; large regions are searched again on its scale.
 5. Final catalogue: segment + aperture photometry, morphology, uncertainties, RA/Dec.
 6. Anomaly ensemble ranks and rule flags → candidate selection with reasons.
 
@@ -23,17 +23,18 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from scipy.ndimage import binary_dilation
 
 from achird.anomaly.ensemble import AnomalyConfig, score, select_candidates
 from achird.core.dq import applied_policy, quality_mask
 from achird.core.errors import InvalidDataError
 from achird.core.provenance import software_versions, utc_now
 from achird.core.vocabulary import SCIENTIFIC_DISCLAIMER
-from achird.detection.sources import DetectionSettings, detect, settings_for
+from achird.detection.sources import DetectionSettings, detect_two_scales, settings_for
 from achird.models.observation import Observation
 from achird.photometry.catalog import build_catalog
 from achird.processing.background import BackgroundResult, estimate_background, subtract_background
-from achird.processing.psf import measure_psf_fwhm
+from achird.processing.psf import FALLBACK_FWHM_PX, PsfEstimate, choose_psf
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +49,7 @@ class AnalysisConfig:
     refine_background: bool = True
     measure_psf: bool = True
     deblend: bool = True
+    tile_size: int | None = None  # pixels; None = the whole image at once
     anomaly: AnomalyConfig = field(default_factory=AnomalyConfig)
 
     @classmethod
@@ -101,38 +103,24 @@ def analyze(
     if mask.all():
         raise InvalidDataError("Every pixel is masked by the DQ policy; nothing to analyse.")
 
+    logger.info("Background of %d x %d pixels.", *obs.shape[::-1])
     bkg = estimate_background(obs.science, mask, config.background_box)
     image = subtract_background(obs.science, bkg)
-    pre = settings_for(obs, config.threshold_sigma, config.n_pixels, config.kernel_fwhm_px)
-    pre.deblend = config.deblend
-    segm = detect(image, mask, bkg.rms, pre)
-    if segm is not None and config.refine_background:
-        bkg = estimate_background(
-            obs.science,
-            mask,
-            config.background_box,
-            source_mask=segm.make_source_mask(size=5)
-            if hasattr(segm, "make_source_mask")
-            else np.asarray(segm.data) > 0,
-        )
+    psf = _psf(obs, image, mask, config)
+    settings = settings_for(
+        obs, config.threshold_sigma, config.n_pixels, config.kernel_fwhm_px, psf.used_fwhm_px, psf.used_source
+    )
+    settings.deblend, settings.tile_size = config.deblend, config.tile_size
+    logger.info("PSF FWHM %.2f px (%s). Detecting sources.", psf.used_fwhm_px, psf.used_source)
+    found = detect_two_scales(image, mask, bkg.rms, settings)
+    if found is not None and config.refine_background:
+        logger.info("%d segments. Repeating with the sources masked.", found.segmentation.n_labels)
+        source_mask = binary_dilation(np.asarray(found.segmentation.data) > 0, np.ones((5, 5), bool))
+        bkg = estimate_background(obs.science, mask, config.background_box, source_mask=source_mask)
         image = subtract_background(obs.science, bkg)
-        segm = detect(image, mask, bkg.rms, pre)
-
-    psf_info: dict[str, Any] = {"status": "NOT_ATTEMPTED"}
-    measured_px = None
-    final = pre
-    if segm is not None and config.measure_psf and obs.beam is None and config.kernel_fwhm_px is None:
-        first, _ = build_catalog(obs, image, segm, mask, bkg.rms, pre.kernel_fwhm_px)
-        measured, psf_info = measure_psf_fwhm(first, obs.pixel_scale_or_none())
-        measured_px = psf_info.get("fwhm_px")
-        if measured_px:
-            final = settings_for(
-                obs, config.threshold_sigma, config.n_pixels, None, measured_fwhm_px=measured_px
-            )
-            final.deblend = config.deblend
-            if abs(final.kernel_fwhm_px - (pre.kernel_fwhm_px or 0)) / final.kernel_fwhm_px > 0.1:
-                segm = detect(image, mask, bkg.rms, final)
-    psf_fwhm_px = measured_px or obs.resolution_fwhm_px() or final.kernel_fwhm_px
+        found = detect_two_scales(image, mask, bkg.rms, settings)
+    segm = found.segmentation if found else None
+    psf_fwhm_px = psf.used_fwhm_px
 
     if segm is None:
         catalog = pd.DataFrame(
@@ -143,7 +131,10 @@ def analyze(
         candidates = catalog.copy()
         logger.info("No sources detected above threshold. Writing an empty catalogue.")
     else:
+        logger.info("Measuring %d sources.", segm.n_labels)
         catalog, cat_meta = build_catalog(obs, image, segm, mask, bkg.rms, psf_fwhm_px)
+        catalog["extended_region"] = np.isin(catalog["label"], found.extended_labels)
+        logger.info("Ranking.")
         catalog, anomaly_info = score(catalog, config.anomaly)
         candidates = (
             select_candidates(catalog, config.anomaly) if "anomaly_rank" in catalog else catalog.iloc[0:0]
@@ -159,8 +150,8 @@ def analyze(
         "dq_policy_applied": applied_policy(config.dq_policy, obs.dq is not None, obs.dq_dictionary),
         "n_masked_pixels": int(mask.sum()),
         "background": bkg.to_dict(),
-        "detection": _settings_dict(final),
-        "psf_measurement": psf_info,
+        "detection": _settings_dict(settings),
+        "psf_measurement": psf.to_dict(),
         "psf_fwhm_px_used": psf_fwhm_px,
         "catalog": {k: v for k, v in cat_meta.items() if k != "column_docs"},
         "column_docs": cat_meta.get("column_docs", {}),
@@ -174,6 +165,24 @@ def analyze(
     if output_dir is not None:
         result.write(output_dir)
     return result
+
+
+def _psf(obs: Observation, image: np.ndarray, mask: np.ndarray, config: AnalysisConfig) -> PsfEstimate:
+    """The PSF width for the kernel, the apertures and the shape tests."""
+    reference = obs.resolution_fwhm_px()
+    known = obs.resolution_fwhm_arcsec().source if reference else ""
+    if obs.beam is None and config.measure_psf:
+        psf = choose_psf(image, mask, reference, f"reference value: {known}")
+        if reference is None and psf.fwhm_px is None and config.kernel_fwhm_px:
+            psf.used_fwhm_px, psf.used_source = config.kernel_fwhm_px, "the kernel width given by the user"
+        return psf
+    width, source = (
+        (reference, known) if reference else (config.kernel_fwhm_px, "kernel width given by the user")
+    )
+    if not width:
+        width, source = FALLBACK_FWHM_PX, "fallback kernel"
+    why = "the image has a synthesised beam" if obs.beam is not None else "switched off in the settings"
+    return PsfEstimate("NOT_ATTEMPTED", width, source, why, reference_fwhm_px=reference)
 
 
 def _settings_dict(settings: DetectionSettings) -> dict[str, Any]:

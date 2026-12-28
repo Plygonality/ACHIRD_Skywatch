@@ -88,6 +88,10 @@ COLUMN_DOCS = {
         "RANKED, or the reason the source was not ranked (low SNR, undefined feature).",
     ),
     "n_masked_pixels": ("MEASURED", "Masked (DQ or non-finite) pixels inside the segment."),
+    "extended_region": (
+        "CLASSIFIED",
+        "What is left of a very large segment after the sources in it were taken out; not a single source.",
+    ),
     "touches_edge": ("MEASURED", "Segment touches the image border or a masked region boundary."),
 }
 

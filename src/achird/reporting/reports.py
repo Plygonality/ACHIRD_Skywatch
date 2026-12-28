@@ -28,7 +28,7 @@ def write_injection_report(report: dict, out: Path) -> dict[str, Path]:
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     paths = {"json": out / "injection_recovery.json", "table": out / "injections.csv"}
-    write_json(paths["json"], _strip(report))
+    write_json(paths["json"], _strip({k: v for k, v in report.items() if k != "stamps"}))
     report["table"].to_csv(paths["table"], index=False)
     paths["plot"] = figures.completeness_plot(report, out / "completeness.png")
     o = report["observation"]
@@ -51,6 +51,15 @@ def write_injection_report(report: dict, out: Path) -> dict[str, Path]:
     d.image(paths["plot"], "Completeness versus injected flux with Wilson 95% intervals.")
     d.h("Completeness by flux bin")
     d.table(pd.DataFrame(report["completeness_by_flux"]))
+    d.h("Completeness by local signal-to-noise ratio and crowding")
+    d.table(pd.DataFrame(report["completeness_by_local_snr"]))
+    d.table(pd.DataFrame(report["completeness_by_crowding"]))
+    d.kv(report["crowding_definitions"])
+    d.h("What happened to the injections")
+    d.kv({f"{k} ({report['outcome_definitions'][k]})": v for k, v in report["outcomes"].items()})
+    if report["stamps"]:
+        paths["stamps"] = figures.injection_stamps(report, out / "injection_stamps.png")
+        d.image(paths["stamps"], "Some injections before, after and as a difference; lost ones first.")
     d.h("Positional accuracy (recovered injections)")
     d.kv(report["positional_accuracy"] or {"status": "no recoveries"})
     d.h("Photometric accuracy")

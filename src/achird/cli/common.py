@@ -21,6 +21,9 @@ def analysis_options(s) -> None:
     s.add_argument(
         "--kernel-fwhm", dest="kernel_fwhm_px", type=float, help="force the detection kernel FWHM [px]"
     )
+    s.add_argument(
+        "--tile-size", dest="tile_size", type=int, help="work in overlapping tiles of this many pixels"
+    )
     s.add_argument("--adapter", help="force an adapter (see 'achird observatories')")
 
 
@@ -29,7 +32,7 @@ def analysis_settings(args):
     from achird.core.config import analysis_config, load_config_file
 
     data = load_config_file(args.config) if getattr(args, "config", None) else {}
-    for key in ("threshold_sigma", "dq_policy", "kernel_fwhm_px", "n_pixels"):
+    for key in ("threshold_sigma", "dq_policy", "kernel_fwhm_px", "n_pixels", "tile_size"):
         val = getattr(args, key, None)
         if val is not None:
             data[key] = val

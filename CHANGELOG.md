@@ -4,7 +4,29 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
+### Added
+- `--tile-size` (and `tile_size` in the settings) computes the smoothed image and
+  the local background in overlapping tiles. Every stage reports its progress.
+- Injections: the signal-to-noise ratio at the place itself, completeness per
+  local signal-to-noise ratio and per crowding class, what happened to every
+  injection, and images before, after and of the difference.
+- `candidate_category`, `extended_region` and the flags `BROADER_THAN_PSF` and
+  `EXTENDED_REGION`. Extended regions, such as the rest of a spiral arm, are not
+  ranked and come after the sources in the candidate list.
+
+### Changed
+- The width of the PSF comes from fits to bright, isolated, round, unsaturated
+  stars, and not from detection segments. It has to agree with the value of the
+  instrument; if not, or without enough stars, that value or the fallback kernel is
+  used. Log, run record and report give the measured value, the one used and why.
+- Very large segments are searched again above the local background and noise.
+  Stars in a spiral arm are now found one by one, and deblending no longer takes
+  most of the time. Catalogues of crowded images have more sources than before.
+- Injected sources may lie near existing ones. Before, only the emptiest gaps of
+  the image were tested. A source that was already there is no recovery any more.
+
 ### Fixed
+- `SHARPER_THAN_PSF` is no longer set for a source that is wider than the PSF.
 - Achird Transient Hunter also sends the alert "Transient Hunter is down" when
   three cycles in a row fail because the dashboard cannot be written. Before,
   only failures in the search counted.

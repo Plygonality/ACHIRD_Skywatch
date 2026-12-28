@@ -118,6 +118,9 @@ def analysis_document(result, cands: pd.DataFrame, inspections, cut_paths, out: 
     d = Document(f"ACHIRD analysis: {obs.provenance.filename}")
     if obs.data_kind.value != "OBSERVATION":
         d.warn(f"Data kind {obs.data_kind.value}: {obs.data_kind_note or ''}")
+    psf = rr.get("psf_measurement") or {}
+    if psf.get("warning"):
+        d.warn(psf["warning"])
     d.h("Observation")
     s = obs.summary()
     d.kv(
@@ -146,7 +149,8 @@ def analysis_document(result, cands: pd.DataFrame, inspections, cut_paths, out: 
             "adapter": obs.provenance.adapter,
             "pixel scale [arcsec]": obs.pixel_scale_or_none(),
             "PSF FWHM used [px]": rr.get("psf_fwhm_px_used"),
-            "PSF source": (rr.get("psf_measurement") or {}).get("status"),
+            "PSF FWHM measured [px]": psf.get("fwhm_px"),
+            "PSF source": f"{psf.get('used_source')} ({psf.get('status')}: {psf.get('reason')})",
             "DQ policy": rr.get("dq_policy_applied"),
             "masked pixels": rr.get("n_masked_pixels"),
         }
